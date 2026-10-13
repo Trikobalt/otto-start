@@ -29,6 +29,19 @@ public sealed class StartMenuScannerTests : IDisposable
         Assert.Equal(icon, app.IconPath, ignoreCase: true);
         Assert.Equal(2, app.IconIndex);
         Assert.Null(app.Url);
+        Assert.Null(app.AppUserModelId);
+        Assert.False(app.IsPackaged);
+    }
+
+    [Fact]
+    public void ShortcutAppUserModelId_IsCarriedIntoTheEntry()
+    {
+        _fx.CreateLink(_fx.CommonRoot, "Tools\\App.lnk", _fx.Target("app.exe"), appUserModelId: "Contoso.App");
+
+        var app = Assert.Single(Scan().Apps);
+
+        Assert.Equal("Contoso.App", app.AppUserModelId);
+        Assert.False(app.IsPackaged);
     }
 
     [Fact]
@@ -297,6 +310,49 @@ public sealed class StartMenuScannerTests : IDisposable
         var inventory = new StartMenuScanner([Path.Combine(_fx.Base, "nope"), "", _fx.CommonRoot]).Scan();
 
         Assert.Single(inventory.Apps);
+        // A root that does not exist (e.g. no per-user Programs folder) is complete and empty.
+        Assert.True(inventory.IsComplete);
+    }
+
+    [Fact]
+    public void NormalScan_IsComplete_EvenWithAnUnreadableShortcut()
+    {
+        _fx.CreateLink(_fx.CommonRoot, "App.lnk", _fx.Target("app.exe"));
+        _fx.WriteBytes(_fx.CommonRoot, "Corrupt.lnk", [1, 2, 3]);
+
+        var inventory = Scan();
+
+        Assert.Single(inventory.Apps);
+        Assert.True(inventory.IsComplete);
+    }
+
+    [Theory]
+    [InlineData(typeof(DirectoryNotFoundException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(IOException))]
+    public void RootFailingMidListing_IsIncomplete_AndKeepsWhatWasListed(Type exceptionType)
+    {
+        var first = _fx.CreateLink(_fx.CommonRoot, "A.lnk", _fx.Target("a.exe"));
+        _fx.CreateLink(_fx.CommonRoot, "B.lnk", _fx.Target("b.exe"));
+        _fx.CreateLink(_fx.UserRoot, "C.lnk", _fx.Target("c.exe"));
+
+        IEnumerable<string> List(string root)
+        {
+            if (root != _fx.CommonRoot)
+            {
+                foreach (var file in Directory.EnumerateFiles(root))
+                    yield return file;
+                yield break;
+            }
+
+            yield return first;
+            throw (Exception)Activator.CreateInstance(exceptionType)!;
+        }
+
+        var inventory = new StartMenuScanner(_fx.Roots, List).Scan();
+
+        Assert.False(inventory.IsComplete);
+        Assert.Equal(["A", "C"], inventory.Apps.Select(a => a.Name));
     }
 
     [Fact]

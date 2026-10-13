@@ -1,8 +1,9 @@
 namespace OttoStart.Core.Inventory;
 
 /// <summary>
-/// One launchable app. Desktop apps come from Start Menu shortcuts; packaged apps (step 3)
-/// use the same type with <see cref="ShortcutPath"/> and <see cref="TargetPath"/> left null.
+/// One launchable app. Desktop apps come from Start Menu shortcuts; packaged apps use the same
+/// type with <see cref="IsPackaged"/> set and the shortcut fields (<see cref="ShortcutPath"/>,
+/// <see cref="TargetPath"/>, <see cref="Arguments"/>, <see cref="Url"/>, <see cref="IconPath"/>) left null.
 /// </summary>
 public sealed record AppEntry
 {
@@ -33,4 +34,16 @@ public sealed record AppEntry
     public string? IconPath { get; init; }
 
     public int IconIndex { get; init; }
+
+    /// <summary>True for packaged (Store/MSIX) apps from shell:AppsFolder; <see cref="AppId"/> is then the AUMID.</summary>
+    public bool IsPackaged { get; init; }
+
+    /// <summary>
+    /// The AUMID. Packaged apps: always set (equal to <see cref="AppId"/>). Shortcuts: the .lnk's
+    /// System.AppUserModel.ID property, if it has one (used to dedupe against packaged apps).
+    /// </summary>
+    public string? AppUserModelId { get; init; }
+
+    /// <summary>The package's install folder (packaged apps only), for "Open file location".</summary>
+    public string? InstallFolder { get; init; }
 }

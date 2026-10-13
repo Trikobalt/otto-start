@@ -1,18 +1,20 @@
 # Status
 
-_Last updated: 2026-10-12 by implementer (step 2, review fixes)_
+_Last updated: 2026-10-12 by implementer (step 3)_
 
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
 full v1 (14 steps). The orchestrator runs the cycle autonomously (DECISIONS 2026-10-12).
-Step 2 (Shortcut inventory) implemented and reviewed (approve with fixes); all three REVIEW.md findings fixed. Not committed.
+Step 2 (Shortcut inventory) committed. Step 3 (Packaged apps) implemented and reviewed (approve
+with fixes); REVIEW.md findings 1–3 fixed (4 was an orchestrator CLAUDE.md edit). Not committed.
 
 ## Plan progress
 | Step | State | Notes |
 |------|-------|-------|
 | 1 | done (2026-10-12) | Scaffold |
-| 2 | review fixes done (2026-10-12), ready to commit | Shortcut inventory in `src/OttoStart.Core/Inventory/`; 57 tests pass |
-| 3–14 | not started | |
+| 2 | done (2026-10-12) | Shortcut inventory in `src/OttoStart.Core/Inventory/` |
+| 3 | review fixes done (2026-10-12), ready to commit | Packaged apps + merge + scan completeness; 101 tests pass (5 integration) |
+| 4–14 | not started | |
 
 ## Step 2 — what was built
 - `Inventory/AppEntry` (record): `AppId`, `Name` (original name), `FolderName` (null = folderless),
@@ -24,7 +26,7 @@ Step 2 (Shortcut inventory) implemented and reviewed (approve with fixes); all t
   into each entry's `FolderName`), exposes `Apps`, `Folders`, `FolderlessApps`, all sorted by name
   (current culture, ignore case). Folders exist only if they hold an app, so empty folders,
   folders of junk/corrupt files, and folders whose only app was a duplicate all disappear.
-  Step 3 merges with `new AppInventory(shortcutInventory.Apps.Concat(packagedApps))`.
+  Step 3 merges via `AppInventoryBuilder.Merge` (see below).
 - `Inventory/AppIds`: `ForTarget` (expand env vars, `Path.GetFullPath`, trim quotes and trailing
   separators, **lower-case**, then `" " + trimmed args` if any), `ForShortcutPath` (lower-cased path
   relative to the root, e.g. `office\word.lnk`), `ForUrl`, and `AppIds.Comparer`
@@ -68,14 +70,100 @@ Step 2 (Shortcut inventory) implemented and reviewed (approve with fixes); all t
   drive-letter paths such as `C:\manual.pdf`. A `.url` app has `Url` set and `AppId` = the URL.
   Everything else is ignored: desktop.ini, .txt, .chm, .pdf, bare .exe, `.appref-ms`.
 - **One bad file never aborts a scan.** `ScanRoot` wraps each file in a catch for `IOException`,
-  `UnauthorizedAccessException`, `COMException`, and `ArgumentException`, and treats a root that
-  disappears during enumeration as empty. A file deleted between being read and being dated is
+  `UnauthorizedAccessException`, `COMException`, and `ArgumentException`. (Superseded in step 3: a
+  root that disappears during listing now makes the scan *incomplete* — see "Scan completeness".) A file deleted between being read and being dated is
   skipped (`File.GetCreationTimeUtc` returns 1601-01-01 for a missing file rather than throwing).
 - **Enumeration** uses `AttributesToSkip = None`: folders customized by desktop.ini carry the System
   attribute and the default options would skip them. Hidden .lnk files are therefore included.
   Inaccessible folders are skipped; recursion depth is capped at 32.
 - **Install date** = .lnk/.url creation time (UTC `DateTimeOffset`). `TargetPath`/`IconPath` are
   returned with env vars expanded; the appId alone is lower-cased.
+
+## Step 3 — what was built
+- **API approach: COM for shell:AppsFolder, C#/WinRT for package data.** All three projects now
+  target `net10.0-windows10.0.19041.0` (DECISIONS 2026-10-12, "All projects target
+  net10.0-windows10.0.19041.0"). AppsFolder is the one source that lists apps the way Start does (it
+  already hides AppListEntry="none" apps and has no framework packages), and plain COM
+  (`SHGetKnownFolderItem(FOLDERID_AppsFolder)` + `BHID_EnumItems` → `IEnumShellItems`) reads it with
+  no extra dependency, matching step 2's interop style. `Package.InstalledDate` has no Win32/COM
+  equivalent, so packages come from
+  `PackageManager.FindPackagesForUserWithPackageTypes("", PackageTypes.Main)` (current user, no
+  elevation). Both work on MTA/thread-pool threads.
+- `Inventory/IPackagedAppSource`: raw data only — `GetAppsFolderItems()` → `AppsFolderItem(ParsingName,
+  DisplayName)`, `GetPackages()` → `PackageInfo(FamilyName, InstalledDate, InstallFolder)`.
+  `WindowsPackagedAppSource` is the real one (never throws; on failure returns what it read).
+  Tests use `FakePackagedAppSource`.
+- `Inventory/PackagedAppScanner`: the join, unit-tested with fakes. An AppsFolder item is a packaged
+  app only if its parsing name is `Family!App` **and** `Family` is an installed main package
+  (case-insensitive). Desktop entries (paths, `{KNOWNFOLDERID}\x.exe`, desktop AUMIDs such as
+  `Chrome` or `Microsoft.Windows.Explorer`, URLs) are dropped. One entry per AUMID; if a family has
+  two registered versions, the newer `InstalledDate` wins. Name = AppsFolder display name (localized,
+  as Start shows it); a blank name falls back to the app part of the AUMID.
+- `AppEntry` gained `IsPackaged`, `AppUserModelId` (packaged: = AppId; shortcuts: the .lnk's
+  `System.AppUserModel.ID`, if any) and `InstallFolder` (packaged only, `Package.InstalledPath`).
+  Packaged entries: `AppId` = AUMID, `FolderName` null, shortcut fields null.
+- `ShortcutReader.ReadLink` also reads `PKEY_AppUserModel_ID` through the loaded link's
+  `IPropertyStore` (GetValue only; a test checks the .lnk bytes are unchanged). New interop:
+  `IEnumShellItems`, `IPropertyStore`, `PropertyKey`, `PropVariant`, `SHGetKnownFolderItem`,
+  `PropVariantClear`. The fixture's `CreateLink` can write an AUMID into temp-dir links.
+- `Inventory/AppInventoryBuilder`: `Merge(shortcutApps, packagedApps)` and `ScanAll()` (both Start
+  Menu folders + packaged apps on this machine). Step 7 should call `ScanAll()` off the UI thread.
+- Tests: `PackagedAppScannerTests` and `AppInventoryBuilderTests` (fakes), plus
+  `PackagedAppsIntegrationTests` (`[Trait("Category", "Integration")]`, real machine, read-only):
+  Settings, Calculator, and Terminal (if installed) each appear exactly once, by AUMID and by name;
+  every packaged entry is unique and belongs to a package (revised in the review fixes below). They
+  run by default; skip them with `dotnet test --filter "Category!=Integration"`.
+
+## Step 3 — decisions (implementer)
+- **Dedupe: when a .lnk's AUMID equals a packaged app's AUMID, the packaged entry is kept and the
+  .lnk dropped, but the packaged entry takes the .lnk's Start Menu folder** (the first such .lnk that
+  is in a folder). Why: the plan makes the AUMID the appId of packaged apps (pins and renames stay
+  stable if the .lnk later disappears), the package has the real install date and install folder,
+  and the plan launches packaged apps through `IApplicationActivationManager`. Keeping the folder
+  preserves the on-disk folder layout (overrides #2). A .lnk with a desktop AUMID (Chrome, Office,
+  Firefox, ...) is never merged: only AUMIDs in the packaged list match. On this machine no .lnk
+  carries a packaged AUMID (every AUMID-bearing link has a desktop AUMID), so the rule is
+  exercised only by unit tests today.
+- `PackageTypes.Main`, plus an explicit skip of `IsFramework` / `IsResourcePackage` / `IsBundle`.
+  Apps with AppListEntry="none" have no AppsFolder item, so nothing extra is needed for them.
+- `InstallFolder` uses `Package.InstalledPath` (string), not `InstalledLocation` (a StorageFolder).
+
+## Step 3 — review fixes (2026-10-12)
+- **Scan completeness (finding 1), both scans.** `AppInventory.IsComplete` (new ctor parameter,
+  default true) and a new `ScanResult<T>(Items, IsComplete)` record. **Contract for step 4/7:** when
+  `IsComplete` is false the items are only what was read, so an appId missing from the result may
+  still be installed: skip uninstall cleanup (pins, renames, launched, firstSeen) for it.
+  - Packaged: `IPackagedAppSource` methods now return `ScanResult<T>`. `WindowsPackagedAppSource`
+    marks a result incomplete if the package query throws, a single package can't be read
+    (mid-update), AppsFolder can't be opened, `IEnumShellItems.Next` returns a failure HRESULT, or
+    one AppsFolder item can't be named. `PackagedAppScanner.Scan()` returns `ScanResult<AppEntry>`,
+    incomplete if either input was; the partial apps are still returned (useful on first run).
+  - Start Menu: `StartMenuScanner.Scan()` sets `IsComplete` false when listing a root throws
+    `IOException`/`UnauthorizedAccessException` (root vanished or became unreadable mid-listing), and
+    keeps the files listed so far. A root that doesn't exist is complete and empty. An unreadable
+    shortcut file, and a subfolder that is always inaccessible (`IgnoreInaccessible`, consistent on
+    every scan), still count as complete. An internal ctor takes a fake file lister for tests.
+  - `AppInventoryBuilder.Scan(StartMenuScanner, PackagedAppScanner)` (used by `ScanAll()`) is complete
+    only if both scans are; `Merge(..., isComplete)` carries the flag.
+  - Tests: incomplete package query (partial and empty), broken AppsFolder enumeration, empty-but-
+    complete source, root failing mid-listing (3 exception types, partial kept), missing root and a
+    corrupt .lnk stay complete, and the four completeness combinations through `AppInventoryBuilder.Scan`.
+- **Integration tests (finding 2):** Settings is found by AUMID and its name compared to the found
+  entry's own name (no English assumption); Calculator and Terminal are checked only if their package
+  is installed. New `Scan_IsComplete` test on the real machine.
+- **Runtime skip (finding 3): `Xunit.SkippableFact` 1.5.85** (`[SkippableFact]` + `Skip.IfNot`),
+  chosen over upgrading to xunit v3 to keep the change to one package reference and two attributes.
+  A missing optional app is now reported as Skipped (verified by temporarily pointing the Terminal
+  check at a non-existent family: "Passed 4, Skipped 1"). Note: CLAUDE.md conventions name
+  `[Fact]`/`[Theory]`; `[SkippableFact]` is used only for these optional-app integration checks.
+
+## Step 3 — timing (this machine, Release build, warm)
+- Packaged apps: ~0.5 s — AppsFolder enumeration 0.34–0.43 s (253 items), package query 0.13 s
+  (127 main packages; 48 packaged apps kept). First call in a process (JIT + WinRT activation):
+  ~0.72 s.
+- `ScanAll()` (Start Menu + packaged, sequential): 1.35–1.49 s → 248 apps (200 shortcut + 48
+  packaged), 39 folders. Reading the .lnk AUMID did not measurably slow the Start Menu scan (~1.0 s).
+  The two scans are independent and could run in parallel in step 7 if start-up time matters.
 
 ## For the next role
 - Review fixes (2026-10-12): (1) `ShortcutReader.GetDisplayName(path, fallback)` now also catches
@@ -91,8 +179,18 @@ Step 2 (Shortcut inventory) implemented and reviewed (approve with fixes); all t
 - A read-only scan of the real Start Menu on this machine (scratch console app, not in the repo):
   200 apps, 39 folders, 44 folderless, ~1.1 s including JIT and COM start-up. Step 7 should
   scan off the UI thread.
-- Step 3: .lnk files can carry an AUMID (`System.AppUserModel.ID` via `IPropertyStore`); the
-  dedupe against packaged apps needs that, and `ShortcutReader` does not read it yet.
+- `Package.InstalledDate` is the date of the latest install *or update*; resolved by DECISIONS
+  "Newly installed: first-seen date" (built in step 4). Step 4 must also honor
+  `AppInventory.IsComplete` before removing state for missing appIds.
+- Step 7: packaged apps have `IsPackaged = true` and `AppUserModelId`; launch via
+  `IApplicationActivationManager.ActivateApplication(AppUserModelId)`. "Open file location" uses
+  `InstallFolder`, usually under the ACL-protected `C:\Program Files\WindowsApps` (system apps are
+  under `C:\Windows\SystemApps` / `C:\Windows\ImmersiveControlPanel`); check that Explorer opens it
+  for a non-admin. "Run as administrator" is not meaningful for most packaged apps.
+- Reviewer: step 3 code is `src/OttoStart.Core/Inventory/{IPackagedAppSource, WindowsPackagedAppSource,
+  PackagedAppScanner, AppInventoryBuilder, AppsFolderItem, PackageInfo}.cs`, the AUMID read in
+  `ShortcutReader`, and the new `Interop/` files; tests in `tests/OttoStart.Core.Tests/Inventory`.
+  CLAUDE.md's layout lines were updated for the new TFM.
 - Observations for the orchestrator (not acted on; outside step 2's scope): the real menu contains
   many "Uninstall X", "Readme", "Manual", and "Website" shortcuts. All are kept (I did not verify
   whether Windows 11 filters any of them; nothing in the plan asks for filtering). Note that "Windows Tools" exists both as a folderless shortcut and as the
@@ -102,8 +200,8 @@ Step 2 (Shortcut inventory) implemented and reviewed (approve with fixes); all t
   is superseded.
 - Code layout: put code under `src/OttoStart.Core/<Folder>/` with matching namespaces, and mirror
   the folders in the test project.
-- Core targets `net10.0-windows` so it can use shell COM APIs (DECISIONS 2026-10-12). No WPF or
-  WinForms in Core.
+- All projects target `net10.0-windows10.0.19041.0` (DECISIONS 2026-10-12, step 3 entry). No WPF
+  or WinForms in Core.
 - SDK: `global.json` = 10.0.300 + latestFeature, which resolves to 10.0.401 today.
 - A short-lived second `OttoStart.exe` was seen during step 1 launches (likely an antivirus scan).
   Remember it for the step 7 single-instance tests.

@@ -147,3 +147,46 @@ the "Website"/"Manual" clutter, not apps.
 **Alternatives rejected:** .lnk only (drops Steam games); all .url files (web links appear as apps).
 **Open for Otto:** whether to also hide "Uninstall X" shortcuts the way Windows does (batched
 question, not blocking).
+
+## 2026-10-12 — All projects target net10.0-windows10.0.19041.0 (WinRT projection)
+**Decision:** `OttoStart`, `OttoStart.Core`, and `OttoStart.Core.Tests` target
+`net10.0-windows10.0.19041.0` (supersedes the `net10.0-windows` TFM in "Core and tests target
+net10.0-windows"; Core still has no WPF/WinForms). The Windows TFM brings in the built-in C#/WinRT
+projection, which Core uses for `Windows.Management.Deployment.PackageManager` (packaged apps:
+`Package.InstalledDate`, `InstalledPath`). shell:AppsFolder itself is still read with plain COM
+(`SHGetKnownFolderItem` + `IEnumShellItems`).
+**Why:** The plan's install date for packaged apps is `Package.InstalledDate`, which has no Win32
+equivalent; the supported way to call it from .NET 5+ is the Windows TFM. Referencing projects must
+target at least the same platform version, so the app and tests move too. 19041 (Windows 10 2004)
+covers every API used and is below any Windows 11 build.
+**Cost accepted:** `Microsoft.Windows.SDK.NET.dll` + `WinRT.Runtime.dll` ship with the app (build
+output grows from ~0.25 MB to ~25 MB); loaded once by the resident process.
+**Alternatives rejected:** hand-written COM vtables for the WinRT `IPackageManager`/`IPackage`
+interfaces via `RoActivateInstance` (fragile, a lot of interop for one date); install folder
+timestamps as the install date (not what the plan and DECISIONS specify).
+
+## 2026-10-12 — Newly installed: first-seen date (supersedes "uses install date")
+**Decision:** Otto Start stores a `firstSeen` date per appId in state.json (an addition to the
+designer's schema). When an appId is first observed, firstSeen = min(install date, now), where
+install date is the .lnk creation time or `Package.InstalledDate`. After that it never changes,
+so later updates don't affect it. New = firstSeen less than 4 local calendar days ago, never
+launched from Otto Start, and not pinned. firstSeen entries for uninstalled apps are removed with
+the rest of that app's state, so a reinstall counts as new again.
+**Why:** Step 3 found that `Package.InstalledDate` is the date of the latest install *or update*.
+Store auto-updates would keep putting apps back into Newly installed. The same problem affects
+installers that re-create their .lnk on update (the risk accepted earlier). Using install date at
+first observation keeps the first-run behavior correct: apps installed in the last 4 days still show.
+**Consequence for step 7:** packaged installs aren't seen by the FileSystemWatcher. Re-scan packaged
+apps in the background when the menu opens, or subscribe to PackageCatalog events.
+
+## 2026-10-12 — Uninstall cleanup only after a 24-hour grace period
+**Decision:** State for an appId (pins, rename, launched, firstSeen) is removed only when the app has
+been absent from *complete* scans for at least 24 hours. state.json stores `missingSince` per
+absent appId. It is set on the first complete scan without the app, cleared as soon as the app
+reappears, and never set from an incomplete scan. While an app is missing it is hidden from the
+UI (pins included) but its state is kept.
+**Why:** Some failures look like uninstalls even in a "complete" scan: a .lnk briefly locked or
+half-written by an updating installer, or an offline redirected folder. A grace period covers all of
+these without having to classify every error.
+**Alternatives rejected:** removing immediately on a complete scan (data loss on transient errors);
+"missing from two scans in a row" (two re-scans can happen within a second of each other).

@@ -50,7 +50,8 @@ internal static class ShortcutReader
                 Url: null,
                 iconPath is null ? null : Environment.ExpandEnvironmentVariables(iconPath),
                 iconIndex,
-                advertised);
+                advertised,
+                ReadAppUserModelId(link));
         }
         catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or InvalidCastException)
         {
@@ -150,6 +151,36 @@ internal static class ShortcutReader
         }
 
         return fallback;
+    }
+
+    /// <summary>
+    /// The link's System.AppUserModel.ID property, or null if it has none. Read through the loaded
+    /// link's <see cref="IPropertyStore"/>; only GetValue is called, never SetValue or Commit.
+    /// </summary>
+    private static string? ReadAppUserModelId(object link)
+    {
+        if (link is not IPropertyStore store)
+            return null;
+
+        var key = PropertyKey.AppUserModelId;
+        try
+        {
+            store.GetValue(ref key, out var value);
+            try
+            {
+                var id = value.AsString()?.Trim();
+                return string.IsNullOrEmpty(id) ? null : id;
+            }
+            finally
+            {
+                ShellNative.PropVariantClear(ref value);
+            }
+        }
+        catch (COMException)
+        {
+            // No property store data; the link is still usable without an AUMID.
+            return null;
+        }
     }
 
     private static bool HasIdList(IShellLinkW link)

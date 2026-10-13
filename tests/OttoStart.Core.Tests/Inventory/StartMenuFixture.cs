@@ -36,7 +36,7 @@ public sealed class StartMenuFixture : IDisposable
     }
 
     public string CreateLink(string root, string relativePath, string? target, string? arguments = null,
-        string? iconPath = null, int iconIndex = 0)
+        string? iconPath = null, int iconIndex = 0, string? appUserModelId = null)
     {
         var path = Prepare(root, relativePath);
         var link = new ShellLink();
@@ -49,6 +49,8 @@ public sealed class StartMenuFixture : IDisposable
                 shellLink.SetArguments(arguments);
             if (iconPath is not null)
                 shellLink.SetIconLocation(iconPath, iconIndex);
+            if (appUserModelId is not null)
+                SetAppUserModelId((IPropertyStore)link, appUserModelId);
             ((IPersistFile)link).Save(path, true);
         }
         finally
@@ -115,6 +117,22 @@ public sealed class StartMenuFixture : IDisposable
         foreach (var entry in Directory.EnumerateFileSystemEntries(root, "*", SearchOption.AllDirectories))
             File.SetAttributes(entry, File.GetAttributes(entry) & ~(FileAttributes.ReadOnly | FileAttributes.System | FileAttributes.Hidden));
         Directory.Delete(root, recursive: true);
+    }
+
+    /// <summary>Writes System.AppUserModel.ID into an unsaved link (fixtures only; the app never writes).</summary>
+    private static void SetAppUserModelId(IPropertyStore store, string aumid)
+    {
+        var key = PropertyKey.AppUserModelId;
+        var value = new PropVariant { VarType = PropVariant.VtLpwstr, Value = Marshal.StringToCoTaskMemUni(aumid) };
+        try
+        {
+            store.SetValue(ref key, ref value);
+            store.Commit();
+        }
+        finally
+        {
+            ShellNative.PropVariantClear(ref value);
+        }
     }
 
     private static string Prepare(string root, string relativePath)

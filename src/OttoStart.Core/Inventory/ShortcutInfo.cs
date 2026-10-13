@@ -7,4 +7,5 @@ internal sealed record ShortcutInfo(
     string? Url,
     string? IconPath,
     int IconIndex,
-    bool IsAdvertised);
+    bool IsAdvertised,
+    string? AppUserModelId = null);

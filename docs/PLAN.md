@@ -50,8 +50,10 @@ Each step is one implementer session, followed by an independent review.
    folders), drop (before/after/merge onto app → "Folder" / merge onto folder), and folder cleanup
    (1 app → the app, 0 → removed, no nested folders). Rename rules (trim, 1–64 characters, equal to
    the original clears it, empty folder name keeps the old one). Launched set. Removal of
-   uninstalled appIds with cleanup. Newly-installed rule and date text, using local calendar days
-   and an injected clock.
+   uninstalled appIds with cleanup, gated on scan completeness and the 24-hour grace period
+   (DECISIONS). Also fix the Start Menu scanner so that only a truly absent root counts as
+   complete and empty (see REVIEW of step 3). firstSeen map and the newly-installed rule (DECISIONS
+   "first-seen date") with date text, using local calendar days and an injected clock.
    Verify: unit tests that cover every rule in the handoff's Dragging, Rename, and Newly
    installed sections.
 5. **Search (Core)** — trimmed, case-insensitive "contains" match on the display name or the
@@ -114,6 +116,5 @@ None.
 - **Toggle race:** clicking the pin while the panel is open first deactivates the panel (which hides
   it), then sends the signal (which would reopen it). Treat a signal that arrives within about
   300 ms of a deactivate-hide as "stay closed".
-- **Shortcut recreated on update** can make an app show as new again (see DECISIONS).
 - **Stray second OttoStart.exe** seen during step 1 launches (likely an antivirus scan). Keep it in
   mind for the single-instance tests.

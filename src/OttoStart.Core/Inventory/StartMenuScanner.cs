@@ -27,6 +27,7 @@ public sealed class StartMenuScanner
     };
 
     private readonly IReadOnlyList<string> _roots;
+    private readonly Func<string, IEnumerable<string>> _listFiles;
 
     /// <summary>Scans the all-users and current-user Start Menu Programs folders.</summary>
     public StartMenuScanner()
@@ -36,8 +37,15 @@ public sealed class StartMenuScanner
 
     /// <summary>Scans the given roots, in order. Earlier roots win when an appId repeats.</summary>
     public StartMenuScanner(IEnumerable<string> roots)
+        : this(roots, ListFiles)
+    {
+    }
+
+    /// <summary>Tests: <paramref name="listFiles"/> replaces the recursive file listing of a root.</summary>
+    internal StartMenuScanner(IEnumerable<string> roots, Func<string, IEnumerable<string>> listFiles)
     {
         _roots = roots.Where(r => !string.IsNullOrWhiteSpace(r)).ToList();
+        _listFiles = listFiles;
     }
 
     public static IReadOnlyList<string> DefaultRoots() =>
@@ -46,7 +54,24 @@ public sealed class StartMenuScanner
         Environment.GetFolderPath(Environment.SpecialFolder.Programs),
     ];
 
-    public AppInventory Scan() => new(_roots.SelectMany(ScanRoot));
+    /// <summary>
+    /// Scans every root. The inventory is incomplete (<see cref="AppInventory.IsComplete"/> false) if
+    /// a root vanished or became unreadable while it was being listed; it then holds what was read.
+    /// A root that does not exist is complete and empty. Skipping one unreadable shortcut, or a
+    /// subfolder that is always inaccessible, still counts as complete.
+    /// </summary>
+    public AppInventory Scan()
+    {
+        var complete = true;
+        var entries = new List<AppEntry>();
+        foreach (var root in _roots)
+        {
+            entries.AddRange(ScanRoot(root, out var rootComplete));
+            complete &= rootComplete;
+        }
+
+        return new AppInventory(entries, complete);
+    }
 
     /// <summary>True if a .url file with this URL counts as an app (an app-protocol scheme).</summary>
     public static bool IsAppUrl(string url)
@@ -62,22 +87,27 @@ public sealed class StartMenuScanner
             && !ExcludedUrlSchemes.Contains(scheme);
     }
 
-    private static IEnumerable<AppEntry> ScanRoot(string root)
+    /// <summary>All files under the root; nothing if the root does not exist.</summary>
+    private static IEnumerable<string> ListFiles(string root) =>
+        Directory.Exists(root) ? Directory.EnumerateFiles(root, "*", Recursive) : [];
+
+    private List<AppEntry> ScanRoot(string root, out bool complete)
     {
-        List<string> files;
+        complete = true;
+        var files = new List<string>();
         try
         {
-            if (!Directory.Exists(root))
-                return [];
-            files = Directory.EnumerateFiles(root, "*", Recursive)
-                .Order(StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            foreach (var file in _listFiles(root))
+                files.Add(file);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // The root vanished or became unreadable mid-scan; the watcher will re-scan.
-            return [];
+            // The root vanished or became unreadable mid-listing: keep what was listed, but an app
+            // missing from this scan may still be installed. The watcher will re-scan.
+            complete = false;
         }
+
+        files.Sort(StringComparer.OrdinalIgnoreCase);
 
         var folderNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var entries = new List<AppEntry>();
@@ -147,6 +177,7 @@ public sealed class StartMenuScanner
             Url = info.Url,
             IconPath = info.IconPath,
             IconIndex = info.IconIndex,
+            AppUserModelId = info.AppUserModelId,
         };
     }
 

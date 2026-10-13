@@ -56,6 +56,28 @@ public sealed class ShortcutReaderTests : IDisposable
         Assert.Null(ShortcutReader.ReadLink(lnk));
     }
 
+    [Fact]
+    public void ReadLink_ReturnsTheAppUserModelId()
+    {
+        const string aumid = "Contoso.App_8wekyb3d8bbwe!App";
+        var lnk = _fx.CreateLink(_fx.CommonRoot, "App.lnk", _fx.Target("app.exe"), appUserModelId: aumid);
+        var before = File.ReadAllBytes(lnk);
+
+        var info = ShortcutReader.ReadLink(lnk);
+
+        Assert.NotNull(info);
+        Assert.Equal(aumid, info.AppUserModelId);
+        Assert.Equal(before, File.ReadAllBytes(lnk));
+    }
+
+    [Fact]
+    public void ReadLink_WithoutAppUserModelId_ReturnsNull()
+    {
+        var lnk = _fx.CreateLink(_fx.CommonRoot, "App.lnk", _fx.Target("app.exe"));
+
+        Assert.Null(ShortcutReader.ReadLink(lnk)!.AppUserModelId);
+    }
+
     [Theory]
     [InlineData("zero")]
     [InlineData("garbage")]
