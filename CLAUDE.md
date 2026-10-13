@@ -16,16 +16,21 @@ C# / .NET 10 (LTS) / WPF. Resident background process; menu window is created on
 shown/hidden. See docs/DECISIONS.md (2026-10-12).
 
 ## Commands
-- Build: <!-- FILL -->
-- Run: <!-- FILL -->
-- Test: <!-- FILL -->
+All from the project root. `global.json` pins the .NET 10 SDK (10.0.300, rollForward latestFeature).
+- Build: `dotnet build`
+- Run: `dotnet run --project src/OttoStart`
+- Test: `dotnet test`
 
 ## Layout
 ```
 CLAUDE.md        this file
 design/          Claude Design handoffs (source of truth for UI) — see design/README.md
 docs/            PLAN.md, STATUS.md, DECISIONS.md, REVIEW.md, QA.md — team handoff files
-src/             application code
+OttoStart.sln    solution (all projects below)
+global.json      SDK pin
+src/OttoStart/        WPF app (net10.0-windows): window, Win32 interop, icons, launching
+src/OttoStart.Core/   UI-free logic (net10.0-windows, no WPF/WinForms): inventory, search, config
+tests/OttoStart.Core.Tests/  xUnit tests for Core
 .claude/agents/  role instances for this project
 .claude/skills/  skills for this project
 ```
@@ -40,4 +45,10 @@ src/             application code
 - Never move, modify, or delete shortcut files. Renames, pins, etc. live in Otto Start's own config.
 
 ## Conventions
-<!-- FILL: once the stack is chosen -->
+- Namespaces match folders: `src/OttoStart.Core/Search/Foo.cs` → `namespace OttoStart.Core.Search;`.
+- File-scoped namespaces; one public type per file, file named after the type.
+- Nullable reference types and implicit usings are enabled in every project.
+- Core never references WPF or WinForms (`UseWPF`/`UseWindowsForms` stay off); the app depends
+  on Core, never the reverse.
+- Tests live in `tests/OttoStart.Core.Tests`, mirror Core's folders, and use xUnit `[Fact]`/`[Theory]`.
+  Tests that touch the file system use temp dirs, never the real Start Menu folders.

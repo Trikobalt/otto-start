@@ -104,3 +104,11 @@ recorded here when made.)
 containing the cursor at signal time), matching Windows' own Start menu.
 **Why:** Otto's choice.
 **Alternatives rejected:** Always the primary monitor.
+
+## 2026-10-12 — Core and tests target net10.0-windows
+**Decision:** `OttoStart.Core` and `OttoStart.Core.Tests` target `net10.0-windows` (not `net10.0`).
+Core still must not reference WPF or WinForms (CLAUDE.md conventions).
+**Why:** Steps 2–3 put .lnk resolution (IShellLink) and packaged-app enumeration in Core, and the
+tests exercise them against real .lnk files in temp dirs. The app is Windows-only anyway.
+**Alternatives rejected:** `net10.0` Core with all shell interop in the WPF project (Core logic
+would be untestable against real shortcuts).
