@@ -50,6 +50,31 @@
     <Thickness x:Key="CloseButtonPadding">8,4,8,4</Thickness>
     <Thickness x:Key="CloseGlyphMargin">6,1,0,0</Thickness>       <!-- the space in "Close ✕"; the glyph sits on the text's centre -->
     <Thickness x:Key="EmptyLinePadding">2,8,2,8</Thickness>       <!-- "Right-click an app and choose Pin to Start" -->
+    <Thickness x:Key="EmptyLineMargin">0,0,0,12</Thickness>      <!-- with the padding: 20 below, like the grid (step 10) -->
+
+    <!-- Newly installed, All and search results (Section header, Newly installed, All list, Search results) -->
+    <Thickness x:Key="SectionHeaderPadding">2,16,2,10</Thickness> <!-- Newly installed and All headers -->
+    <Thickness x:Key="SectionRuleThickness">0,1,0,0</Thickness>   <!-- the 1 px top line of those sections -->
+    <Thickness x:Key="NewlyInstalledGridMargin">0,0,0,16</Thickness> <!-- prototype: grid padding-bottom 16 -->
+    <Thickness x:Key="NewCellPadding">12,10,12,10</Thickness>
+    <sys:Double x:Key="NewIconSize">32</sys:Double>
+    <sys:Double x:Key="NewDotRingSize">12</sys:Double>           <!-- 8 px dot + 2 px ring in the panel colour -->
+    <sys:Double x:Key="NewDotSize">8</sys:Double>
+    <Thickness x:Key="NewDotMargin">0,-5,-5,0</Thickness>         <!-- the dot overhangs the icon's corner by 3 px (+2 ring) -->
+    <Thickness x:Key="NewDateMargin">0,2,0,0</Thickness>          <!-- 2 px between name and date line -->
+    <Thickness x:Key="RowContentGap">10,0,0,0</Thickness>         <!-- 10 px between the parts of a row or cell -->
+    <Thickness x:Key="RowGapMargin">0,1,0,0</Thickness>           <!-- 1 px between rows (on each row's top) ... -->
+    <Thickness x:Key="RowListMargin">0,-1,0,0</Thickness>         <!-- ... without one above the first row -->
+    <Thickness x:Key="ChildRowPadding">10,7,10,7</Thickness>
+    <sys:Double x:Key="CaretColumnWidth">12</sys:Double>
+    <Thickness x:Key="AppRowIconMargin">22,0,0,0</Thickness>      <!-- apps without a folder: the empty 12 px caret column + 10 gap -->
+    <sys:Double x:Key="ListIconSize">28</sys:Double>              <!-- folder rows, apps without a folder, search results -->
+    <sys:Double x:Key="ChildIconSize">24</sys:Double>
+    <Thickness x:Key="ChildListMargin">21,1,0,6</Thickness>       <!-- 21,2,0,6 minus the first child's 1 px row gap -->
+    <Thickness x:Key="ChildListPadding">16,0,0,0</Thickness>
+    <Thickness x:Key="IndentRuleThickness">1,0,0,0</Thickness>    <!-- the left line under the caret column -->
+    <Thickness x:Key="SearchLabelPadding">2,6,2,12</Thickness>    <!-- prototype: padding 6px 2px 12px -->
+    <Thickness x:Key="SearchFolderMargin">0,1,0,0</Thickness>     <!-- 1 px between name and folder line -->
 
     <!-- Sizes -->
     <sys:Double x:Key="HeaderControlSize">40</sys:Double>         <!-- search field height, power button -->

@@ -154,6 +154,8 @@ public sealed class PanelController : IDisposable
         var signal = _lastSignal();
         var started = Stopwatch.GetTimestamp();
         OpenCount++;
+        // Date-dependent parts (Newly installed, New tags) catch up if the day changed while closed.
+        ViewModel.PrepareToOpen();
         var monitor = ScreenQuery.AtCursor();
         var animate = SystemParameters.ClientAreaAnimation;
         _sliding = animate;
@@ -198,6 +200,7 @@ public sealed class PanelController : IDisposable
         _panel.Hide();
         _shadow.Hide();
         ViewModel.ResetTransientState();
+        _panel.ScrollBodyToTop();
         _log.Info($"Panel closed ({reason})");
     }
 

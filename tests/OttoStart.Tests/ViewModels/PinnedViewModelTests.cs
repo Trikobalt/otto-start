@@ -428,7 +428,8 @@ public class PinnedViewModelTests
         var ids = Ids(13);
         var state = WithFolder(Pinned(ids), "F", "x", "y");
         var pinned = NewViewModel();
-        var panel = new PanelViewModel(pinned);
+        var panel = new PanelViewModel(pinned, new NewlyInstalledViewModel(_icons.Get, _launch), new AllAppsViewModel(_icons.Get, _launch),
+            new SearchViewModel(_icons.Get, _launch), TimeProvider.System);
         pinned.Update(state, Inventory([.. ids, "x", "y"]), isReady: true);
 
         panel.IconScale = 2;
@@ -465,7 +466,7 @@ public class PinnedViewModelTests
     }
 
     [Fact]
-    public void FurtherClicks_AreIgnored_WhileALaunchIsRunning()
+    public void FurtherClicks_AreIgnored_WhileALaunchIsRunning_ThroughTheLaunchGate()
     {
         var pending = new TaskCompletionSource();
         _launch = app =>
@@ -473,7 +474,8 @@ public class PinnedViewModelTests
             _launched.Add(app);
             return pending.Task;
         };
-        var vm = NewViewModel();
+        var gate = new LaunchGate(app => _launch(app));
+        var vm = new PinnedViewModel(_icons.Get, gate.LaunchAsync);
         vm.Update(Pinned("a", "b"), Inventory("a", "b"), isReady: true);
         var a = (PinnedAppViewModel)vm.Tiles[0];
         var b = (PinnedAppViewModel)vm.Tiles[1];

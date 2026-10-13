@@ -172,6 +172,7 @@ internal static class NativeMethods
     public const int WmQueryEndSession = 0x0011;
     public const int WmEndSession = 0x0016;
     public const int WmSettingChange = 0x001A;
+    public const int WmTimeChange = 0x001E;
     public const int GwlpWndProc = -4;
     public const int WsExToolWindow = 0x80;
 

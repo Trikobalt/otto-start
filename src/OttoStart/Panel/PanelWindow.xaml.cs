@@ -16,6 +16,8 @@ public partial class PanelWindow : Window
     {
         InitializeComponent();
         SourceInitialized += (_, _) => AddExtendedStyle(WsExToolWindow);
+        // Every new query starts at the top of its results.
+        SearchBox.TextChanged += (_, _) => SearchScroller.ScrollToVerticalOffset(0);
     }
 
     /// <summary>Esc with nothing else to close (no popups exist yet; step 11 handles those first).</summary>
@@ -40,6 +42,9 @@ public partial class PanelWindow : Window
         SearchBox.CaretIndex = SearchBox.Text.Length;
         return SearchBox.IsKeyboardFocused;
     }
+
+    /// <summary>The menu closed: the next open starts at the top of the browse view (the All list keeps its folders open).</summary>
+    public void ScrollBodyToTop() => BodyScroller.ScrollToVerticalOffset(0);
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {

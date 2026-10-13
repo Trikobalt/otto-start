@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-10-13 by implementer (step 9)_
+_Last updated: 2026-10-13 by implementer (step 10)_
 
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
@@ -12,7 +12,9 @@ rules) implemented, including the scanner fix carried over from the step 3 re-re
 (approve with fixes); REVIEW.md findings 1–3 fixed. Step 6 (Icons) implemented and reviewed (approve with fixes); REVIEW.md findings 1–7 fixed.
 Step 7 (Resident host + system actions) implemented and reviewed (approve with fixes); REVIEW.md findings 1–5
 addressed, committed. Step 8 (Panel shell + theme) committed. Step 9 (Pinned) implemented and reviewed (approve
-with fixes); REVIEW.md findings 1 and 3 fixed (2 was an orchestrator DECISIONS/overrides edit); not committed.
+with fixes); REVIEW.md findings 1 and 3 fixed (2 was an orchestrator DECISIONS/overrides edit), committed. Step 10
+(Newly installed + All + search view) implemented and reviewed (approve with fixes); REVIEW.md findings 1-4 fixed;
+not committed.
 
 ## Plan progress
 | Step | State | Notes |
@@ -26,7 +28,8 @@ with fixes); REVIEW.md findings 1 and 3 fixed (2 was an orchestrator DECISIONS/o
 | 7 | review fixes done (2026-10-13), ready to commit | Host in `src/OttoStart/Host/`, actions in `src/OttoStart/Actions/`; 326 + 171 tests pass |
 | 8 | implemented (2026-10-13), ready for review | Panel shell + theme in `src/OttoStart/{Panel,Theme,ViewModels}/`; 326 + 283 tests pass |
 | 9 | review fixes done (2026-10-13), ready to commit | Pinned in `src/OttoStart/{ViewModels,Panel}/` (+ two step 8 fixes); 326 + 340 tests pass |
-| 10–14 | not started | |
+| 10 | review fixes done (2026-10-13), ready to commit | Newly installed, All, search view in `src/OttoStart/{ViewModels,Panel}/`; 326 + 372 tests pass |
+| 11–14 | not started | |
 
 ## Step 2 — what was built
 - `Inventory/AppEntry` (record): `AppId`, `Name` (original name), `FolderName` (null = folderless),
@@ -696,6 +699,130 @@ All five REVIEW.md findings:
   registry read; `HostWindowTests` for the messages and the guard on a stand-in `HwndSource`). The
   fallback, logger and scanner-log tests were updated.
 
+## Step 10 — what was built
+- **View models** (`src/OttoStart/ViewModels/`, UI-free, pattern of `PinnedViewModel`: `Update(...)`, reuse by key,
+  `CollectionSync`):
+  - `NewlyInstalledViewModel` (`PanelViewModel.NewlyInstalled`): `Items` (`NewAppViewModel`: 32 DIP icon, `DateText`)
+    from `StartState.NewlyInstalled`, newest first; `HasItems` hides the whole section (header and rule included).
+    Cells reused by appId.
+  - `AllAppsViewModel` (`PanelViewModel.All`): `Folders` (`AllFolderViewModel`: Name, Count, IsExpanded,
+    `ToggleCommand`, `Children`) and `Apps` (folderless, `ListAppViewModel`: 28 DIP, `IsNew`); `AnyExpanded`,
+    `ToggleLabel` ("Collapse all" while any folder is open, else "Expand all"), `ToggleAllCommand`. Folder children
+    (`ListAppViewModel`, 24 DIP) are created on a folder's **first expand** only, then kept in sync. Folders reused by
+    name (case-insensitive), apps by appId.
+  - `SearchViewModel` (`PanelViewModel.Search`): `Results` (`SearchResultViewModel`: 28 DIP, `FolderName`) from
+    `AppSearch.Search`, `Label` = `AppSearch.CountText` upper-cased ("2 APPS"), `LaunchFirst()`. Rows reused by appId
+    while typing.
+  - `PanelViewModel` now takes all four sections + a `TimeProvider`: `Update(state, inventory, isReady)` updates every
+    section (and re-runs the search while searching) and remembers its inputs; `SearchText` runs the search on each
+    keystroke; `IsSearch`; `LaunchFirstResultCommand`; `PrepareToOpen()` (day rollover, below); `IconScale` goes to
+    every section; `ResetTransientState` clears the search and Pinned's temporary state but **not** the All expand state.
+  - `LaunchGate`: one launch at a time for the whole panel (App passes `gate.LaunchAsync` to every section).
+- **Views** (`src/OttoStart/Panel/`): `NewlyInstalledView.xaml` (Rule + header, 3-column `UniformGrid`; cell = 32 px
+  icon with the New dot (8 px accent ellipse on a 12 px Surface ellipse = the 2 px ring, margin 0,-5,-5,0 = 3 px
+  overhang), name 13 Ink92 / date 11 Ink60, ellipsis), `AllAppsView.xaml` (Rule + header + Expand all button; folder
+  rows: caret E76C/E70D 9 px Ink78 in a 12 px column, 28 px Fill10 tile with E8B7 12 px Ink75, name 13.5 Ink92, count
+  Cascadia Mono 11 Ink68; children container margin 21,2,0,6 / 1 px IndentRule left line / 16 px padding with 24 px
+  child rows (13 Ink82); folderless rows with the empty 12 px caret column, 28 px icons, "New" tag 11 SemiBold accent),
+  `SearchResultsView.xaml` (label + rows: 28 px icon, name 13.5 Ink92, folder line 11 Ink42). `SpacedTextBlock`: a
+  small FrameworkElement for the label's letter spacing (WPF TextBlock has none; 0.14 em = 1.54 px). Every app
+  surface is a `Button` whose DataContext is an `AppItemViewModel` (App/AppId), the step 11 attach point.
+- **PanelWindow body**: two `ScrollViewer`s in one cell: `BodyScroller` (Pinned, Newly installed, All; collapsed
+  while `IsSearch`) and `SearchScroller` (results; visible while `IsSearch`). Enter in the search box =
+  `LaunchFirstResultCommand` (KeyBinding). A new query scrolls the results to the top. `ScrollBodyToTop()` is called
+  by `PanelController.Hide`; `PanelController.Show` calls `ViewModel.PrepareToOpen()` first.
+- **Theme**: `ListRowStyle`, `ChildRowStyle`, `NewCellStyle`, `SectionLabelStyle`, `NewTagStyle` (Controls.xaml); the
+  section/row/child/New-dot/search-label metrics (Metrics.xaml); `SearchLabelLetterSpacing` (Typography.xaml).
+- **Pinned tweak**: the empty line ("Right-click an app...") got a 12 px bottom margin so the next section's rule sits
+  20 px below it, as it does below the grid (it was cramped at 8 px; Otto's real state has nothing pinned).
+
+## Step 10 — decisions (implementer)
+- **Folders A→Z by name** (current culture, ignore case; the spec's fixed category order doesn't apply, overrides #2).
+  Children and folderless apps A→Z by **display name**, ties by appId.
+- **Expand state is session-only and kept across menu opens** (and across re-scans, searches, and a folder briefly
+  disappearing), keyed by folder name case-insensitively. All folders start collapsed when the app starts. The browse
+  view **scrolls back to the top on every close** (like Windows' Start; Show all and the open pinned folder reset too).
+- **"New" tag also on child rows** inside folders, not only folderless rows (the prototype only had loose apps; with
+  real Start Menu folders most new desktop apps live in a folder, and the acceptance criterion says "matching apps in
+  the All list"). No tag on folder rows.
+- **Day rollover:** the rule counts local calendar days, so it can change without any scan. `PrepareToOpen` compares
+  today's local date (injected clock) with the date of the last `Update` and updates everything if it changed; else it
+  costs one date comparison on the open path.
+- **Enter in the search field launches the first result** (the handoff leaves keyboard to the developer; step 13 does
+  the rest). No-op when not searching or with no results.
+- **Search swap/restore:** separate scrollers, so the browse view (expand state and scroll offset) is untouched while
+  searching; verified in the real app (identical frames before and after "s" + Backspace, apart from the caret).
+- **The panel shrinks to the search results** (it is content-sized up to the max height, as in the prototype); with
+  "No apps found" it is just the header + label. Re-anchored to the taskbar by the existing SizeChanged path.
+- **Expand all button hidden** (not collapsed) while there are no folders (before the first scan).
+- **Search runs regardless of `isReady`** (inventory only; the placeholder state has no renames); the browse sections
+  wait for `isReady` as Pinned does.
+
+## Step 10 — verification (2026-10-13, Release unless noted; real inventory 248 apps, 39 folders; secondary monitor 100 %)
+- `dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 326, app 361 (21 new in `BodyViewModelsTests`: All sort
+  (folders, folderless by display name, children), lazy children, collapsed default, Expand/Collapse-all label incl.
+  PropertyChanged, expand state across re-scan / case change / disappearing folder, item reuse with Add-only events,
+  rename re-sort in place, New tag rules on loose and child rows, not-ready; Newly installed order, date text, hidden
+  when empty, launch and pin removing one cell (Remove-only events), click launches; **day rollover with an injected
+  clock** (no work on the same day; after midnight an app ages out of both Newly installed and the New tag, and
+  "today" becomes "yesterday"); search swap + label texts + clearing keeps the expand state, row reuse while typing,
+  re-run on model change, Enter launches the first result only while searching, launch from every surface, reset keeps
+  the expand state, icon scale to every section, `LaunchGate`. Theme key test extended.)
+- **Real app** (state.json backed up first; restored afterwards, SHA-256 identical `325531bf...`):
+  - Default view: Pinned (empty line), Newly installed (Claude, Snipping Tool: real recent apps), All with 39 folders
+    collapsed, then the folderless apps. With a test state (Calculator renamed "Zeta Calculator" first seen today, VLC
+    2 days, Terminal 3 days): 5 cells in 2 rows, newest first, correct date lines, New dots; "New" tags on the
+    folderless rows (Snipping Tool, Terminal, ...).
+  - Expand all: every folder open with indented children and the left line under the caret column; label "Collapse
+    all"; reopening the menu keeps them open and starts at the top.
+  - Search "s": "149 APPS", rows with folder lines; Backspace restores the browse view with the same folders open and
+    the same scroll offset.
+  - Typing "zeta" + Enter launched Calculator (logged, recorded in the test state); on the next open it was gone from
+    Newly installed. Calculator was closed again.
+- **Compared with the screenshots:** 01: section order, rules, header sizes, 3-column cells with dot and date line
+  match; vertical offsets within 2-3 px (header text 27 px below the rule vs 24; icon row 45 below the header vs 43).
+  10: the handoff's PNG shows the same top-of-panel frame as 01 (only "Collapse all" visible), so it was compared via
+  the expanded list: caret, folder tile, counts, indent line and child rows as specified. 09: label 20 px from the
+  panel edge as in the reference, mono upper case with spacing; rows are 51 px apart vs 45 in the reference because
+  Segoe UI's line height (13.5/11 px text) is larger than the renderer's Helvetica/Arial fallback (same cause as the
+  step 9 tile labels). Kept: the spec names Segoe UI Variable.
+- **Measurements** (signal → first frame, from the log):
+  - Warm opens: **14-19 ms** with everything collapsed, **14-17 ms with all 39 folders expanded** (~210 extra rows);
+    step 8 was 11-18 ms. First open after start: 63-80 ms (step 8: 65-75).
+  - **Expand all, first time in a process: ~113-125 ms** click → frame presented (VM ~14 ms incl. JIT and ~210 child
+    VMs; WPF creating and laying out ~210 rows ~95 ms). Debug: ~500 ms. Every later Expand/Collapse all: **13-34 ms**.
+    First expand of a single folder: ~43 ms, later ~15 ms. Children are already lazy (VMs on first expand, containers
+    only once visible), so the remaining one-time cost is the row visuals themselves; accepted (once per process,
+    Expand all is rare). Option if QA disagrees: pre-realize the rows at idle after the first scan.
+  - Search: typing "s" (149 rows created) shows no visible lag; not separately timed.
+- Left on the machine: no OttoStart process, no Run entry, state.json byte-identical; temporary screenshots deleted;
+  the log has the test runs. **Incident:** once the panel had already closed (my own toggle) before a scripted click
+  + typing, so the click landed on an empty spot of the browser's tab strip on the second monitor and "zeta" + Enter
+  went to the browser page; nothing visible changed (same page, same address). Later input was sent only after
+  confirming the panel was open. The protected-service clone of OttoStart.exe (step 7) holds the exe for ~13 s after
+  the app is stopped, which blocks an immediate rebuild.
+
+## Step 10 — review fixes (2026-10-13)
+1. **Time-zone / clock changes.** `HostWindow` raises `TimeChanged` on WM_TIMECHANGE; `ResidentHost.OnTimeChanged` calls
+   `TimeZoneInfo.ClearCachedData()` (so `TimeProvider.System.LocalTimeZone` is the new zone), logs the new zone, and
+   raises `ResidentHost.TimeChanged`; App wires it to `PanelViewModel.InvalidateDate()`, which makes the next
+   `PrepareToOpen` re-evaluate unconditionally (a zone change can move first-seen dates to another local day while
+   today's date stays the same). Tests: `TimeZoneChange_ReevaluatesOnTheNextOpen_EvenWhenTodaysDateIsUnchanged`
+   (UTC−7 → UTC swapped on an injected clock: not re-evaluated without the signal, "Installed 3 days ago" + New tag
+   after it, then no further work) and WM_TIMECHANGE in `HostWindowTests`.
+2. **Clicks keep keyboard focus in the search field:** `Focusable=False` on `TextButtonStyle` (Show all, Expand all,
+   and `CloseButtonStyle`), `PinnedTileStyle` (and the folder / folder-panel tile styles) and `ListRowStyle` (and
+   `ChildRowStyle`, `NewCellStyle`). Mouse clicks still run the commands. Test: a theory over all eight styles.
+   Real-app check not possible: the panel opened without foreground rights (started from a background shell), so per
+   the input rule no click was sent.
+3. **Tests added:** `LaunchGate` reopens after a synchronously throwing and after a faulted launch (the exception
+   reaches the caller; App's `LaunchFromPanelAsync` catches everything anyway); a folder expanded then collapsed still
+   gets added and removed apps on a re-scan and shows them on the next expand; the time-zone change (1).
+4. **Pinned's own `_launching` guard removed:** `PinnedViewModel.Launch` is now `_ = _launch(item.App)` like the other
+   sections; the panel-wide `LaunchGate` is the only guard. The Pinned test for ignored clicks now goes through a gate.
+- `dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 326, app 372 (11 new). Left on the machine: no OttoStart
+  process, no Run entry, state.json unchanged (`325531bf...`).
+
 ## Step 9 — what was built
 - **View models** (`src/OttoStart/ViewModels/`, all UI-free except `AppIcon`; no dispatcher needed):
   - `PinnedViewModel` (the section, `PanelViewModel.Pinned`): `Update(state, inventory, isReady)` rebuilds from
@@ -955,14 +1082,10 @@ All five REVIEW.md findings:
   log has the test runs.
 
 ## For the next role
-- **Step 10 (body):** add Newly installed / All / search view models to `PanelViewModel` (pattern:
-  `PinnedViewModel` — `Update(state, inventory, isReady)` from `App.RefreshBody` on `AppModel.Changed`, reuse
-  item view models, `CollectionSync`), put the views after `PinnedView` in `PanelWindow`'s `Body`, and swap the
-  browse sections for search results on `IsSearch` (Pinned is still shown while searching today). Reuse
-  `AppIconView`, `TextButtonStyle` (Expand all), `AppItemViewModel` (24/28/32 DIP via its IconSize) and
-  `App.LaunchFromPanelAsync`. Add their temporary state to `PanelViewModel.ResetTransientState` (but All's
-  expand state is session-only per overrides #3, so keep it across closes). Use the theme keys
-  (`DynamicResource` for brushes, `StaticResource` for sizes/radii/fonts/glyphs), never literal colours.
+- **Step 11 (right-click on the step 10 surfaces):** every app row/cell is a `Button` with an `AppItemViewModel`
+  DataContext (`NewAppViewModel` in NewlyInstalledView, `ListAppViewModel` in AllAppsView's `ChildRowTemplate` /
+  `AppRowTemplate`, `SearchResultViewModel` in SearchResultsView). Folder rows in All get no menu (only pinned
+  folders have one). After a Core change, `AppModel.Changed` → `PanelViewModel.Update` refreshes all sections in place.
 - **Steps 11–12 (right-click, drag) on Pinned:** the tile Buttons in `PinnedView.xaml`'s DataTemplates are the
   attach points (ContextMenuOpening / MouseRightButtonUp; PreviewMouseLeftButtonDown + MouseMove →
   DoDragDrop). Targets: `PinnedAppViewModel.Key`/`AppId`, `PinnedFolderViewModel.Key`, and
@@ -974,6 +1097,9 @@ All five REVIEW.md findings:
 - **Step 11 (popups):** Esc currently goes straight to `PanelWindow.EscapePressed`; popups must take Esc first.
   The power button's "menu open" look (= hover) is still to add. Popups will need to keep the panel active
   (or the panel's Deactivated will close everything).
+- **Step 13 (focus model):** every clickable row, tile and header text button is `Focusable=False` for now (step 10
+  review fix 2, so a click leaves focus in the search field). Step 13 must make them focusable again together with
+  arrow-key navigation and the focus outlines, and keep typing routed to the search field.
 - **Step 13:** high contrast goes into `ThemeResources.ApplyContrastMode` (TODO there); focus outlines
   (the search field's focus visual is off, see decisions).
 - Review fixes (2026-10-12): (1) `ShortcutReader.GetDisplayName(path, fallback)` now also catches
@@ -1017,7 +1143,6 @@ All five REVIEW.md findings:
   Remember it for the step 7 single-instance tests.
 
 ## Known issues
-- Step 9: Pinned is not hidden while searching yet (step 10 swaps the body on `IsSearch`).
 - Step 8: click-to-panel is ~100–120 ms end to end, dominated by the second process's .NET start-up (~80–100 ms
   to the signal); the panel itself shows its first frame 11–18 ms after the signal. See step 8 verification.
 - Step 8: activation can fail if the second instance has no foreground rights (seen once on a first open);

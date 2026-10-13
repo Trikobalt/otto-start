@@ -1,0 +1,122 @@
+<!--
+  The All list (handoff "Section header", "All list"; overrides #2, #3): top line, header with Expand all / Collapse
+  all, the folder rows (caret, folder tile, name, count) each with its indented children, then the apps without a
+  folder (an empty caret column so the icons line up, and the "New" tag). DataContext: ViewModels.AllAppsViewModel.
+  Rows are Buttons; the whole folder row toggles it, an app row launches. Step 11 attaches the right-click menu to the
+  app row templates (ListAppViewModel).
+-->
+<UserControl x:Class="OttoStart.Panel.AllAppsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:panel="clr-namespace:OttoStart.Panel"
+             xmlns:vm="clr-namespace:OttoStart.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance vm:AllAppsViewModel}">
+
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleIfTrue" />
+
+        <!-- Child row: padding 10,7, 24 px icon (radius 7), 10 gap, 13 px Ink82 label; the New tag on the right. -->
+        <DataTemplate x:Key="ChildRowTemplate" DataType="{x:Type vm:ListAppViewModel}">
+            <Button Style="{StaticResource ChildRowStyle}" Command="{Binding ActivateCommand}"
+                    AutomationProperties.Name="{Binding Name}">
+                <DockPanel LastChildFill="True">
+                    <panel:AppIconView DockPanel.Dock="Left" Icon="{Binding Icon}" Width="{StaticResource ChildIconSize}"
+                                       Height="{StaticResource ChildIconSize}" CornerRadius="{StaticResource SmallIconRadius}" />
+                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource NewTagStyle}"
+                               Visibility="{Binding IsNew, Converter={StaticResource VisibleIfTrue}}" />
+                    <TextBlock Text="{Binding Name}" Margin="{StaticResource RowContentGap}" FontSize="{StaticResource TextFontSize}"
+                               Foreground="{DynamicResource Ink82Brush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </Button>
+        </DataTemplate>
+
+        <!-- App without a folder: like a folder row (padding 10,8) with an empty 12 px caret column, 28 px icon (radius 7),
+             13.5 px Ink92 name, and the New tag on the right. -->
+        <DataTemplate x:Key="AppRowTemplate" DataType="{x:Type vm:ListAppViewModel}">
+            <Button Style="{StaticResource ListRowStyle}" Command="{Binding ActivateCommand}"
+                    AutomationProperties.Name="{Binding Name}">
+                <DockPanel LastChildFill="True">
+                    <panel:AppIconView DockPanel.Dock="Left" Icon="{Binding Icon}" Width="{StaticResource ListIconSize}"
+                                       Height="{StaticResource ListIconSize}" CornerRadius="{StaticResource SmallIconRadius}"
+                                       Margin="{StaticResource AppRowIconMargin}" />
+                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource NewTagStyle}"
+                               Visibility="{Binding IsNew, Converter={StaticResource VisibleIfTrue}}" />
+                    <TextBlock Text="{Binding Name}" Margin="{StaticResource RowContentGap}" FontSize="{StaticResource RowNameFontSize}"
+                               Foreground="{DynamicResource Ink92Brush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </Button>
+        </DataTemplate>
+
+        <!-- Folder: the row (caret 9 px Ink78 in a 12 px column; 28 px Fill10 tile with a Fill10 edge, radius 7, folder
+             glyph 12 px Ink75; name 13.5 Ink92; count in Cascadia Mono 11 Ink68), then its children when open: margin
+             21,2,0,6, a 1 px IndentRule line on the left under the caret column, 16 px left padding. -->
+        <DataTemplate x:Key="FolderTemplate" DataType="{x:Type vm:AllFolderViewModel}">
+            <StackPanel>
+                <Button Style="{StaticResource ListRowStyle}" Command="{Binding ToggleCommand}"
+                        AutomationProperties.Name="{Binding Name}">
+                    <DockPanel LastChildFill="True">
+                        <TextBlock x:Name="Caret" DockPanel.Dock="Left" Width="{StaticResource CaretColumnWidth}"
+                                   Text="{StaticResource CaretClosedGlyph}" FontFamily="{StaticResource IconFont}"
+                                   FontSize="{StaticResource CaretFontSize}" Foreground="{DynamicResource Ink78Brush}"
+                                   TextAlignment="Center" VerticalAlignment="Center" />
+                        <Border DockPanel.Dock="Left" Width="{StaticResource ListIconSize}" Height="{StaticResource ListIconSize}"
+                                Margin="{StaticResource RowContentGap}" CornerRadius="{StaticResource SmallIconRadius}"
+                                Background="{DynamicResource Fill10Brush}" BorderBrush="{DynamicResource Fill10Brush}"
+                                BorderThickness="{StaticResource HairlineThickness}">
+                            <TextBlock Text="{StaticResource FolderGlyph}" FontFamily="{StaticResource IconFont}"
+                                       FontSize="{StaticResource FolderGlyphFontSize}" Foreground="{DynamicResource Ink75Brush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" Margin="{StaticResource RowContentGap}"
+                                   FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource CaptionFontSize}"
+                                   Foreground="{DynamicResource Ink68Brush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Name}" Margin="{StaticResource RowContentGap}" FontSize="{StaticResource RowNameFontSize}"
+                                   Foreground="{DynamicResource Ink92Brush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                </Button>
+                <Border x:Name="Children" Visibility="Collapsed" Margin="{StaticResource ChildListMargin}"
+                        Padding="{StaticResource ChildListPadding}" BorderBrush="{DynamicResource IndentRuleBrush}"
+                        BorderThickness="{StaticResource IndentRuleThickness}">
+                    <ItemsControl ItemsSource="{Binding Children}" ItemTemplate="{StaticResource ChildRowTemplate}" Focusable="False" />
+                </Border>
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                    <Setter TargetName="Caret" Property="Text" Value="{StaticResource CaretOpenGlyph}" />
+                    <Setter TargetName="Children" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <!-- Header: 1 px Rule on top, padding 2,16,2,10; label and the Expand all / Collapse all text button (hidden, not
+             collapsed, while there are no folders, so the header keeps its height). -->
+        <Border BorderBrush="{DynamicResource RuleBrush}" BorderThickness="{StaticResource SectionRuleThickness}"
+                Padding="{StaticResource SectionHeaderPadding}">
+            <DockPanel LastChildFill="True">
+                <Button DockPanel.Dock="Right" Content="{Binding ToggleLabel}" Command="{Binding ToggleAllCommand}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource TextButtonStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Folders.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Hidden" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <TextBlock Text="All" Style="{StaticResource SectionLabelStyle}" />
+            </DockPanel>
+        </Border>
+
+        <!-- Folders, then the apps without a folder; 1 px between rows. -->
+        <StackPanel Margin="{StaticResource RowListMargin}">
+            <ItemsControl ItemsSource="{Binding Folders}" ItemTemplate="{StaticResource FolderTemplate}" Focusable="False" />
+            <ItemsControl ItemsSource="{Binding Apps}" ItemTemplate="{StaticResource AppRowTemplate}" Focusable="False" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

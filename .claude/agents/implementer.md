@@ -31,3 +31,6 @@ Implement exactly the step(s) of `docs/PLAN.md` named in your task. Nothing more
 - Do not commit unless the task says to.
 - Run the build and tests before reporting. Report actual results, including failures.
 - Match the surrounding code: naming, comment density, idiom.
+- This runs on Otto's real desktop. Before sending any synthesized input (clicks, keys, text),
+  verify that the foreground window belongs to the OttoStart process you started, and check again
+  immediately before each input batch. If it doesn't, send nothing. Never type into other apps.

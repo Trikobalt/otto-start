@@ -33,6 +33,11 @@ public class HostWindowTests
             window.EnvironmentChanged += () => environment++;
             window.SessionEnding += () => ending++;
             window.SessionEnded += ended.Add;
+            var timeChanged = 0;
+            window.TimeChanged += () => timeChanged++;
+
+            SendMessage(window.Handle, WmTimeChange, IntPtr.Zero, IntPtr.Zero);
+            Assert.Equal(1, timeChanged);
 
             SendString(window.Handle, WmSettingChange, "Environment");
             SendString(window.Handle, WmSettingChange, "Policy");

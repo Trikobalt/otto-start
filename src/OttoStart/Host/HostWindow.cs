@@ -6,7 +6,7 @@ namespace OttoStart.Host;
 
 /// <summary>
 /// An invisible top-level window (top-level so that it receives broadcasts) for the system messages the
-/// host needs: WM_SETTINGCHANGE "Environment", and the session-end pair WM_QUERYENDSESSION /
+/// host needs: WM_SETTINGCHANGE "Environment", WM_TIMECHANGE (clock or time zone changed), and the session-end pair WM_QUERYENDSESSION /
 /// WM_ENDSESSION. WM_QUERYENDSESSION always answers TRUE: Otto Start never blocks or delays a sign-out
 /// or shutdown. Create and use on the UI thread.
 /// </summary>
@@ -31,6 +31,9 @@ public sealed class HostWindow : IDisposable
     /// <summary>WM_SETTINGCHANGE with lParam "Environment".</summary>
     public event Action? EnvironmentChanged;
 
+    /// <summary>WM_TIMECHANGE: the system time or time zone changed.</summary>
+    public event Action? TimeChanged;
+
     /// <summary>WM_QUERYENDSESSION: the session may end (save now; the answer is always "yes").</summary>
     public event Action? SessionEnding;
 
@@ -49,6 +52,9 @@ public sealed class HostWindow : IDisposable
         {
             case WmSettingChange when lParam != IntPtr.Zero && Marshal.PtrToStringUni(lParam) == "Environment":
                 EnvironmentChanged?.Invoke();
+                break;
+            case WmTimeChange:
+                TimeChanged?.Invoke();
                 break;
             case WmQueryEndSession:
                 SessionEnding?.Invoke();

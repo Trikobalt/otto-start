@@ -241,3 +241,16 @@ a C launcher (another toolchain; C# AOT is enough).
 - Show all, the open pinned folder, and the search text reset each time the menu closes (the
   handoff lists them as temporary state).
 **Why:** Step 9 judgment calls by the implementer, accepted by the orchestrator; recorded so QA doesn't flag them.
+
+## 2026-10-13 — All list and search details (step 10)
+**Decision:**
+- All-list folders are sorted A→Z by name. Child rows and folderless apps are sorted A→Z by
+  display name, with appId breaking ties.
+- Which folders are open lasts for the whole session, across menu opens, re-scans and searches.
+  All folders start collapsed at app start, and the browse view scrolls to the top on close.
+- The **"New" tag also appears on rows inside All-list folders**, not only on folderless rows.
+  Most real desktop installs live in a folder, and the acceptance criterion says matching apps in
+  the All list show the tag.
+- Enter in the search box launches the first result. The panel shrinks to fit search results.
+**Why:** The handoff leaves these open or is built around fixed categories; these are the
+implementer's calls, accepted by the orchestrator.

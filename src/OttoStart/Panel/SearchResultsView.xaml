@@ -1,0 +1,47 @@
+<!--
+  The search results view (handoff "Search results"): the count label (Cascadia Mono 11 px, upper case, ~1.5 px letter
+  spacing, Ink45) and the result rows (28 px icon, name 13.5 Ink92 over the folder line 11 Ink42). Shown instead of the
+  browse view while the trimmed query is non-empty. DataContext: ViewModels.SearchViewModel.
+  Rows are Buttons (click = launch); step 11 attaches the right-click menu, step 13 the live region on the label.
+-->
+<UserControl x:Class="OttoStart.Panel.SearchResultsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:panel="clr-namespace:OttoStart.Panel"
+             xmlns:vm="clr-namespace:OttoStart.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance vm:SearchViewModel}">
+
+    <StackPanel>
+        <!-- Label: padding 2,6,2,12. -->
+        <Border Padding="{StaticResource SearchLabelPadding}">
+            <panel:SpacedTextBlock Text="{Binding Label}" LetterSpacing="{StaticResource SearchLabelLetterSpacing}"
+                                   FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource CaptionFontSize}"
+                                   Foreground="{DynamicResource Ink45Brush}" HorizontalAlignment="Left" />
+        </Border>
+
+        <!-- Rows: padding 10,8, 1 px apart. -->
+        <ItemsControl ItemsSource="{Binding Results}" Margin="{StaticResource RowListMargin}" Focusable="False">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:SearchResultViewModel}">
+                    <Button Style="{StaticResource ListRowStyle}" Command="{Binding ActivateCommand}"
+                            AutomationProperties.Name="{Binding Name}">
+                        <DockPanel LastChildFill="True">
+                            <panel:AppIconView DockPanel.Dock="Left" Icon="{Binding Icon}" Width="{StaticResource ListIconSize}"
+                                               Height="{StaticResource ListIconSize}" CornerRadius="{StaticResource SmallIconRadius}" />
+                            <StackPanel Margin="{StaticResource RowContentGap}" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Name}" FontSize="{StaticResource RowNameFontSize}"
+                                           Foreground="{DynamicResource Ink92Brush}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding FolderName}" FontSize="{StaticResource CaptionFontSize}"
+                                           Foreground="{DynamicResource Ink42Brush}" TextTrimming="CharacterEllipsis"
+                                           Margin="{StaticResource SearchFolderMargin}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

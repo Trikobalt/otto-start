@@ -39,10 +39,10 @@ public sealed class PinnedViewModel : ObservableObject
     private bool _isEmpty;
     private PinnedFolderViewModel? _openFolder;
     private double _iconScale = 1;
-    private bool _launching;
 
     /// <param name="icons">Icon source (the app's IconCache).</param>
-    /// <param name="launch">Launches an app and closes the menu if that worked (SystemActions + PanelController).</param>
+    /// <param name="launch">Launches an app and closes the menu if that worked (SystemActions + PanelController), through the
+    /// panel-wide <see cref="LaunchGate"/>.</param>
     public PinnedViewModel(IconProvider icons, Func<AppEntry, Task> launch)
     {
         _icons = icons;
@@ -178,21 +178,8 @@ public sealed class PinnedViewModel : ObservableObject
         ShowAll = false;
     }
 
-    /// <summary>A tile was clicked: launch it, ignoring further clicks until that launch has finished.</summary>
-    internal async void Launch(AppItemViewModel item)
-    {
-        if (_launching)
-            return;
-        _launching = true;
-        try
-        {
-            await _launch(item.App);
-        }
-        finally
-        {
-            _launching = false;
-        }
-    }
+    /// <summary>A tile was clicked: launch it (the app's <see cref="LaunchGate"/> ignores clicks while a launch runs).</summary>
+    internal void Launch(AppItemViewModel item) => _ = _launch(item.App);
 
     private PinnedAppViewModel? UpdateApp(PinnedAppViewModel? existing, PinnedApp entry, StartState state, AppInventory inventory)
     {

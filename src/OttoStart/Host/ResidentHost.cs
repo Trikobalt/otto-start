@@ -79,6 +79,12 @@ public sealed class ResidentHost : IDisposable
     /// </summary>
     public event Action? ToggleRequested;
 
+    /// <summary>
+    /// The system time or time zone changed (WM_TIMECHANGE). Raised on the UI thread after
+    /// <see cref="TimeZoneInfo.ClearCachedData"/>, so <c>TimeProvider.System.LocalTimeZone</c> is the new zone.
+    /// </summary>
+    public event Action? TimeChanged;
+
     /// <summary>Raised on the UI thread when the tray's Exit was chosen, after <see cref="Dispose"/>.</summary>
     public event Action? ExitRequested;
 
@@ -108,6 +114,7 @@ public sealed class ResidentHost : IDisposable
         // has created WPF's hidden window (Start is called from OnStartup).
         _window = new HostWindow();
         _window.EnvironmentChanged += _environment.Refresh;
+        _window.TimeChanged += OnTimeChanged;
         _window.SessionEnding += OnSessionEnding;
         _window.SessionEnded += OnSessionEnded;
         _sessionGuard = new WpfSessionEndGuard(_window.Handle);
@@ -119,6 +126,14 @@ public sealed class ResidentHost : IDisposable
 
         _instance.Signaled += OnSignaled;
         _instance.StartListening(_dispatcher);
+    }
+
+    /// <summary>TimeZoneInfo.Local is cached until cleared; without this a zone change counts days in the old zone.</summary>
+    private void OnTimeChanged()
+    {
+        TimeZoneInfo.ClearCachedData();
+        Log.Info($"System time changed; local time zone now {TimeZoneInfo.Local.Id}");
+        TimeChanged?.Invoke();
     }
 
     /// <summary>The tray's Exit: tear everything down, save, and end the app.</summary>

@@ -20,8 +20,13 @@
         FontFamily="{StaticResource UiFont}" Foreground="{DynamicResource InkBrush}"
         UseLayoutRounding="True">
 
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleIfTrue" />
+    </Window.Resources>
+
     <!-- A Canvas measures the panel without a height limit, so the panel can grow with its content (up to
          MaxPanelHeight) and the controller then fits the window around it. -->
+
     <Canvas x:Name="Root" ClipToBounds="False">
         <Grid x:Name="PanelRoot" Width="{Binding PanelWidth}" MaxHeight="{Binding MaxPanelHeight}"
               RenderTransformOrigin="0.5,0.5">
@@ -54,18 +59,41 @@
                     <TextBox x:Name="SearchBox" Style="{StaticResource SearchBoxStyle}" Tag="Search apps"
                              FocusVisualStyle="{x:Null}"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                             AutomationProperties.Name="Search apps" />
+                             AutomationProperties.Name="Search apps">
+                        <!-- Enter launches the first search result (full keyboard navigation is step 13). -->
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Command="{Binding LaunchFirstResultCommand}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
                     <Button x:Name="PowerButton" Grid.Column="2" Style="{StaticResource PowerButtonStyle}"
                             ToolTip="Power" AutomationProperties.Name="Power" />
                 </Grid>
 
-                <!-- Body: the only part that scrolls. Steps 9 and 10 fill it (Pinned, open-folder panel, Newly
-                     installed, All; replaced by search results while PanelViewModel.IsSearch). -->
-                <ScrollViewer x:Name="BodyScroller" Grid.Row="1" Style="{StaticResource BodyScrollViewerStyle}">
-                    <StackPanel x:Name="Body" Margin="{StaticResource BodyPadding}">
-                        <panel:PinnedView DataContext="{Binding Pinned}" />
-                    </StackPanel>
-                </ScrollViewer>
+                <!-- Body: the only part that scrolls. The browse view (Pinned, Newly installed, All) and the search results
+                     have a scroller each: while PanelViewModel.IsSearch the browse scroller is collapsed, untouched, so
+                     clearing the search brings it back with the same folders open and the same scroll offset. -->
+                <Grid Grid.Row="1">
+                    <ScrollViewer x:Name="BodyScroller">
+                        <ScrollViewer.Style>
+                            <Style TargetType="ScrollViewer" BasedOn="{StaticResource BodyScrollViewerStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSearch}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ScrollViewer.Style>
+                        <StackPanel x:Name="Body" Margin="{StaticResource BodyPadding}">
+                            <panel:PinnedView DataContext="{Binding Pinned}" />
+                            <panel:NewlyInstalledView DataContext="{Binding NewlyInstalled}" />
+                            <panel:AllAppsView DataContext="{Binding All}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                    <ScrollViewer x:Name="SearchScroller" Style="{StaticResource BodyScrollViewerStyle}"
+                                  Visibility="{Binding IsSearch, Converter={StaticResource VisibleIfTrue}}">
+                        <panel:SearchResultsView DataContext="{Binding Search}" Margin="{StaticResource BodyPadding}" />
+                    </ScrollViewer>
+                </Grid>
             </panel:RoundedClipGrid>
 
             <Border BorderBrush="{DynamicResource BorderPanelBrush}" BorderThickness="{StaticResource HairlineThickness}"

@@ -166,6 +166,22 @@ public class ThemeDictionaryTests
         Assert.Equal(2 + 1, VisualTreeHelper.GetChildrenCount(track)); // 2 page buttons + thumb
     });
 
+    [Theory]
+    [InlineData("TextButtonStyle")]
+    [InlineData("CloseButtonStyle")]
+    [InlineData("PinnedTileStyle")]
+    [InlineData("PinnedFolderTileStyle")]
+    [InlineData("FolderPanelTileStyle")]
+    [InlineData("ListRowStyle")]
+    [InlineData("ChildRowStyle")]
+    [InlineData("NewCellStyle")]
+    public void ClickableRowsAndTiles_DoNotTakeKeyboardFocus(string key) => UiThread.Run(() =>
+    {
+        // Until step 13's focus model, a click must leave keyboard focus in the search field.
+        var button = new Button { Style = (Style)LoadAll()[key] };
+        Assert.False(button.Focusable);
+    });
+
     [Fact]
     public void ControlStyles_Exist() => UiThread.Run(() =>
     {
@@ -173,13 +189,22 @@ public class ThemeDictionaryTests
         Assert.IsType<Style>(all["SearchBoxStyle"]);
         Assert.IsType<Style>(all["PowerButtonStyle"]);
         Assert.IsType<Style>(all["BodyScrollViewerStyle"]);
-        foreach (var key in new[] { "TextButtonStyle", "CloseButtonStyle", "PinnedTileStyle", "PinnedFolderTileStyle", "FolderPanelTileStyle", "TileLabelStyle" })
+        foreach (var key in new[] { "TextButtonStyle", "CloseButtonStyle", "PinnedTileStyle", "PinnedFolderTileStyle", "FolderPanelTileStyle", "TileLabelStyle",
+                     "ListRowStyle", "ChildRowStyle", "NewCellStyle", "SectionLabelStyle", "NewTagStyle" })
             Assert.IsType<Style>(all[key]);
         Assert.IsType<Style>(all[typeof(OttoStart.Panel.AppIconView)]);
         Assert.Equal(44.0, all["PinnedHeaderMinHeight"]);
         Assert.Equal(new Thickness(0, -12, 0, 20), all["FolderPanelMargin"]);
         Assert.Equal(new Thickness(4, 12, 4, 14), all["TilePadding"]);
         Assert.Equal(11.0, all["MiniIconSize"]);
+        Assert.Equal(new Thickness(2, 16, 2, 10), all["SectionHeaderPadding"]);
+        Assert.Equal(new Thickness(12, 10, 12, 10), all["NewCellPadding"]);
+        Assert.Equal(new Thickness(10, 7, 10, 7), all["ChildRowPadding"]);
+        Assert.Equal(new Thickness(21, 1, 0, 6), all["ChildListMargin"]); // 21,2,0,6 minus the 1 px row gap
+        Assert.Equal(new Thickness(16, 0, 0, 0), all["ChildListPadding"]);
+        Assert.Equal(new Thickness(0, 0, 0, 16), all["NewlyInstalledGridMargin"]);
+        Assert.Equal(12.0, all["CaretColumnWidth"]);
+        Assert.Equal(1.54, all["SearchLabelLetterSpacing"]);
         Assert.Equal(14.0, all["SearchInputFontSize"]); // reachable through Controls' own merged dictionaries
         Assert.Equal(new CornerRadius(14), all["PanelRadius"]);
         Assert.Equal("", all["SearchGlyph"]);

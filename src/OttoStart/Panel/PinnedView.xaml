@@ -119,9 +119,11 @@
             </DockPanel>
         </Border>
 
-        <!-- Nothing pinned (Recommended defaults): 13 px Ink60, padding 2,8. -->
+        <!-- Nothing pinned (Recommended defaults): 13 px Ink60, padding 2,8; 12 below, so the next section's line is 20 below
+             the text as it is below the grid. -->
         <TextBlock Text="Right-click an app and choose Pin to Start" FontSize="{StaticResource TextFontSize}"
                    Foreground="{DynamicResource Ink60Brush}" Padding="{StaticResource EmptyLinePadding}"
+                   Margin="{StaticResource EmptyLineMargin}"
                    Visibility="{Binding IsEmpty, Converter={StaticResource VisibleIfTrue}}" />
 
         <!-- The grid: 6 columns, 2 px gaps (tile margin 1), bottom padding 20. Collapsed when there are no tiles. -->
