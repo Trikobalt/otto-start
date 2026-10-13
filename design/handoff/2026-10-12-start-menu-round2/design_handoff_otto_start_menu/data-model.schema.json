@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "otto-start-menu/user-state.json",
+  "title": "Otto Start Menu — persisted user state",
+  "description": "Written to %LOCALAPPDATA%\\Otto\\StartMenu\\state.json. App inventory is NOT stored here; it is enumerated from the system at runtime and joined by appId.",
+  "type": "object",
+  "required": ["version", "pinned", "renames", "launched"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "pinned": {
+      "description": "Ordered top-level pinned entries. Order = grid order (row-major, 6 columns).",
+      "type": "array",
+      "items": { "oneOf": [ { "$ref": "#/$defs/pinnedApp" }, { "$ref": "#/$defs/pinnedFolder" } ] }
+    },
+    "renames": {
+      "description": "User display-name overrides keyed by appId. Absent key = use the app's original name. Never store an override equal to the original name.",
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 64 }
+    },
+    "launched": {
+      "description": "appIds the user has launched from Otto at least once. Used only for the Newly installed rule.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/appId" },
+      "uniqueItems": true
+    },
+    "allFoldersOpen": {
+      "description": "Optional. Expand state of All-list category folders, keyed by category name. Session-only is acceptable; if persisted, default {\"Productivity\": true}.",
+      "type": "object",
+      "additionalProperties": { "type": "boolean" }
+    }
+  },
+  "$defs": {
+    "appId": {
+      "description": "Stable identifier: the AppUserModelID for packaged apps, or the normalized absolute target path of the Start Menu shortcut for desktop apps.",
+      "type": "string",
+      "minLength": 1
+    },
+    "entryKey": {
+      "description": "Opaque unique key for a pinned entry (GUID). Stable across sessions so the open folder and drag state can reference it.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "pinnedApp": {
+      "type": "object",
+      "required": ["key", "type", "appId"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "$ref": "#/$defs/entryKey" },
+        "type": { "const": "app" },
+        "appId": { "$ref": "#/$defs/appId" }
+      }
+    },
+    "pinnedFolder": {
+      "type": "object",
+      "required": ["key", "type", "name", "items"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "$ref": "#/$defs/entryKey" },
+        "type": { "const": "folder" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 64, "default": "Folder" },
+        "items": {
+          "description": "Ordered appIds. Invariant: length >= 2. A folder reduced to 1 item is replaced in place by that app; reduced to 0 it is removed.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/appId" },
+          "minItems": 2,
+          "uniqueItems": true
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "version": 1,
+      "pinned": [
+        { "key": "0b5f6a4e-1c1d-4f35-9a5b-0d0a8b3c1e01", "type": "app", "appId": "Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!App" },
+        { "key": "7d2c1f30-8f0a-4a8e-b3f1-55f0a7c4e902", "type": "folder", "name": "Office",
+          "items": ["C:\\Program Files\\Otto\\Sheets\\Sheets.exe", "C:\\Program Files\\Otto\\Editor\\Editor.exe"] }
+      ],
+      "renames": { "C:\\Program Files\\Otto\\Mail\\Mail.exe": "Inbox" },
+      "launched": ["C:\\Program Files\\Otto\\Podcasts\\Podcasts.exe"]
+    }
+  ]
+}

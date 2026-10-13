@@ -1,0 +1,20 @@
+# Round-2 handoff — overrides
+
+_2026-10-12, orchestrator. Applies to `handoff/2026-10-12-start-menu-round2/`, which supersedes the
+2026-09-20 handoff. Where this file and the handoff README disagree, this file wins. Each override
+is backed by an entry in `docs/DECISIONS.md`._
+
+| # | Handoff says | We do instead | Why |
+|---|---|---|---|
+| 1 | WPF on .NET 8 | .NET 10 | DECISIONS: stack |
+| 2 | **All** list = 5 fixed categories (Utilities & Tools, Productivity, …); source "open product decision" | **All** folders = the real top-level Start Menu folders (both locations merged, nested items flattened, empty folders hidden). Packaged apps with no folder go with the folderless apps. | DECISIONS: app inventory (Otto's answer) |
+| 3 | Productivity folder open by default | All folders start **collapsed**; expand state is session-only (not saved) | No "Productivity" folder exists in real Start Menu folders |
+| 4 | Enumerate everything from `shell:AppsFolder` | Desktop apps from the two Start Menu folders (needed for folder structure); packaged apps from `shell:AppsFolder` | Folder structure only exists on disk |
+| 5 | Desktop `appId` = normalized target path | Normalized target path **+ arguments**; for shortcuts with no resolvable target (e.g. MSI-advertised), the normalized .lnk path relative to its Start Menu root | Different shortcuts to the same exe (profiles, modes) must stay distinct |
+| 6 | Position from `SystemParameters.WorkArea` (primary monitor only) | Work area of the monitor whose taskbar was clicked (cursor's monitor), anchored to that taskbar's edge | DECISIONS: multi-monitor |
+| 7 | State file `%LOCALAPPDATA%\Otto\StartMenu\state.json` | `%LOCALAPPDATA%\OttoStart\state.json`, same schema (`data-model.schema.json`) minus `allFoldersOpen` | Matches the product identifier |
+| 8 | Accent: default `#8FB4FF`, Windows accent optional | Fixed `#8FB4FF` (no settings UI in v1); high-contrast rules still apply | No settings window in v1 |
+| 9 | Trigger mechanism left to developer | Taskbar-pinned resident app; single instance; tray icon with Exit | DECISIONS: launch method, tray |
+
+Everything else in the handoff README is followed as written, including its "Recommended defaults"
+and the Newly installed rule based on install date (local calendar days < 4, never launched, not pinned).

@@ -112,3 +112,27 @@ Core still must not reference WPF or WinForms (CLAUDE.md conventions).
 tests exercise them against real .lnk files in temp dirs. The app is Windows-only anyway.
 **Alternatives rejected:** `net10.0` Core with all shell interop in the WPF project (Core logic
 would be untestable against real shortcuts).
+
+## 2026-10-12 — Round-2 design adopted, with overrides
+**Decision:** `design/handoff/2026-10-12-start-menu-round2/` is the UI spec for v1 and supersedes the
+2026-09-20 handoff. Where it conflicts with earlier decisions, the overrides are listed in
+`design/notes/2026-10-12-round2-overrides.md`. Main ones: All-list folders are the real Start Menu
+folders, not the designer's fixed 5 categories (all start collapsed); .NET 10; multi-monitor
+positioning; state at `%LOCALAPPDATA%\OttoStart\state.json` using the designer's schema; fixed
+accent `#8FB4FF`.
+**Why:** Otto's earlier answers take precedence; the rest of the design is followed as written.
+
+## 2026-10-12 — Newly installed uses install date (supersedes first-seen baseline)
+**Decision:** Follow the handoff rule: new = installed less than 4 local calendar days ago, never
+launched from Otto Start, not pinned anywhere. Install date = `Package.InstalledDate` for packaged
+apps, the shortcut's creation time for desktop apps. Drop the first-seen baseline from the plan.
+**Why:** Simpler, needs no stored timestamps, and correct on the very first run. Same outcome Otto
+asked for (4 days, or until launched or pinned).
+**Risk accepted:** an installer that re-creates its shortcut on update can make an app show as new
+again (unless it was already launched from Otto Start).
+**Alternatives rejected:** first-seen timestamps stored in state (extra state, wrong on first run).
+
+## 2026-10-12 — Orchestrator runs the full dev cycle
+**Decision:** The orchestrator runs implement → review → fix → commit for every plan step without
+checking in, and stops to ask Otto only when the design is unclear or a decision lacks information.
+**Why:** Otto's instruction; Otto will check the work much later.

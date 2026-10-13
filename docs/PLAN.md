@@ -1,17 +1,16 @@
 # Plan
 
-_Last updated: 2026-10-12 by orchestrator_
+_Last updated: 2026-10-12 by orchestrator (rewritten for the round-2 design)_
 
 ## Goal
-Phase 1 of Otto Start: a resident WPF app that Otto pins to the taskbar. Clicking the pin opens the
-base menu panel from the 2026-09-20 design at once. The panel has search, Pinned, and All, filled
-with the real installed apps and their real icons, and clicking or pressing Enter launches the app.
-Phase 1 also builds all the data logic for the round-2 features (renames, pins, newly installed),
-so that when the round-2 design arrives, only UI work is left.
+Otto Start v1: a resident WPF app that Otto pins to the taskbar. Clicking the pin opens the menu at
+once. v1 implements the full round-2 design: search, power menu, Pinned (with folders and dragging),
+Newly installed, All, the right-click menu, and rename. Everything uses the real installed apps and
+their real icons.
 
-Out of phase 1 (waiting on Claude Design round 2): Newly installed UI, power button, right-click
-menu, rename UI, pinned drag-and-drop. Start-button/Win-key takeover is deferred further (see
-DECISIONS 2026-10-12).
+**UI spec:** `design/handoff/2026-10-12-start-menu-round2/design_handoff_otto_start_menu/README.md`,
+as modified by `design/notes/2026-10-12-round2-overrides.md` (the overrides file wins).
+**Deferred:** Start-button/Win-key takeover (DECISIONS 2026-10-12).
 
 ## Approach
 - **Resident process, pre-built window.** Started at login (HKCU Run key). The panel window is
@@ -19,76 +18,102 @@ DECISIONS 2026-10-12).
   a FileSystemWatcher keeps them current. The menu never reads the disk while opening.
 - **Single instance.** Clicking the taskbar pin starts a second process. It signals the running
   instance (named EventWaitHandle) and exits at once. The running instance toggles the panel.
-- **Two projects, so the logic is testable.** `OttoStart.Core` holds no UI: inventory model,
-  merge/flatten, search, config, the newly-installed rule, and an injectable clock and file system.
-  `OttoStart` (WPF) holds the window, Win32 interop, icons, and launching. Unit tests cover Core.
-- **Our own config, never the shortcuts.** `%LocalAppData%\OttoStart\config.json` stores pins
-  (an ordered list whose entries are an app or a folder of apps), custom names, first-seen times,
-  and launch records. Shortcut files are read-only to us.
-- **App identity** is the resolved target: the .lnk target path plus arguments, or the AUMID for
-  packaged apps. Identity is used to deduplicate, pin, rename, and track new apps.
+- **Core vs. app.** `OttoStart.Core` has no UI. It holds the inventory model and scanning, the
+  state model and all of its rules (pin/unpin, drop, folder cleanup, rename, newly installed),
+  search, and an injectable clock and file paths. `OttoStart` (WPF, MVVM) holds windows,
+  view models, icons, launching, and power commands. Unit tests cover Core thoroughly; the
+  handoff prototype's `<script>` (`isNew`, `applyDrop`, `normalize`, `saveRename`) is the
+  reference for the rules.
+- **Our own state, never the shortcuts.** `%LOCALAPPDATA%\OttoStart\state.json`, using the
+  handoff's `data-model.schema.json` (minus `allFoldersOpen`). Writes are atomic (temp file +
+  rename). Shortcut files are read-only to us.
+- **App identity (`appId`):** the AUMID for packaged apps. For desktop apps, the normalized target
+  path plus arguments; for shortcuts with no resolvable target, the .lnk path relative to its
+  Start Menu root. Used to deduplicate, pin, rename, and track launches.
 - Rejected: reading Windows' own pinned layout (an undocumented binary format). Pins start empty.
 
 ## Steps
-Each step is one implementer session. Steps 2–7 are Core/interop and independent of the UI design.
+Each step is one implementer session, followed by an independent review.
 
-1. **Scaffold** — `OttoStart.sln`; `src/OttoStart` (WPF, `net10.0-windows`);
-   `src/OttoStart.Core` (class library); `tests/OttoStart.Core.Tests` (xUnit). Fill in the Build,
-   Run, Test, and Conventions sections of CLAUDE.md.
-   Verify: `dotnet build` and `dotnet test` pass; the empty app runs.
-2. **Shortcut inventory** — scan both Start Menu Programs folders recursively. Flatten to a single
-   folder level (deeper items go to their top-level folder). Merge same-named top-level folders.
-   Deduplicate by identity. Drop empty folders. Skip shortcuts that can't be resolved, without crashing.
-   Verify: unit tests against temp-dir fixtures (nested, merged, duplicate, empty, broken .lnk).
-3. **Packaged (Store) apps** — enumerate shell:AppsFolder for packaged apps (AUMIDs). Merge them
-   into the inventory as uncategorized apps, deduplicated against .lnk entries.
-   Verify: on this machine Settings, Calculator, and Terminal appear exactly once.
-4. **Icons** — extract icons for .lnk and packaged apps (IShellItemImageFactory) at 24/28/32/34 px
-   × DPI scale. Cache them in memory, load them in the background, and show a placeholder until each
-   is ready. Verify: all apps get icons; the cold load finishes off the UI thread.
-5. **Config store + rules** — JSON config with atomic writes (temp file + replace). It holds the
-   pins model, custom names (set and reset), first-seen baseline, and launch records. Newly-installed
-   rule: an app counts as new if its first-seen time is within 4 days and it hasn't been launched or
-   pinned. **Everything present at the first run is the baseline and is not new.**
-   Verify: unit tests with an injected clock.
-6. **Search** — case-insensitive substring match on the original name or the custom name,
-   deduplicated by identity. Each result carries its folder name.
-   Verify: unit tests, including a renamed app found by both names.
-7. **Resident host** — single-instance mutex plus a show/toggle signal. HKCU Run key registration.
-   FileSystemWatcher with debounced re-scan. Launching: ShellExecute for .lnk, AUMID activation
-   for packaged apps, and a launch record for each. System tray icon with "Exit"
-   (DECISIONS 2026-10-12).
-   Verify: Exit from the tray ends the process; a second start exits quickly and the first instance logs the signal; adding or removing a
-   .lnk updates the inventory within about 1 s.
-8. **Panel shell** — borderless window with 14px radius, border, and shadow per the design tokens.
-   Positioned 8px above the taskbar, centered on the monitor whose taskbar was clicked (cursor's monitor; DECISIONS 2026-10-12), per-monitor DPI aware.
-   Show/hide, the riseIn animation, and hide on Esc or loss of focus.
-   Verify: opens and closes from the pin; correct position at 100%/150% scale and with auto-hide taskbar.
-9. **Pinned grid** — 6-column grid, "Show all"/"Show less" (12 tiles collapsed), folder tiles with
-   the 2×2 preview, the inline expanded-folder panel, and Close ✕. Data comes from config (pins are
-   edited by hand in config.json until round 2 delivers the right-click menu).
-   Verify: matches the design's spec values; a hand-edited config renders correctly.
-10. **All list + search view + keyboard** — collapsible folders with counts, Expand/Collapse all,
-    uncategorized apps after the folders, and the search results view with the "{n} apps" label.
-    Keyboard per the design: Esc, Up/Down, Left/Right, Enter. Accessibility tree roles.
-    Verify: keyboard-only use works end to end; the search swap restores the expand state.
+1. **Scaffold** — DONE 2026-10-12.
+2. **Shortcut inventory (Core)** — scan both Start Menu Programs folders recursively. Resolve each
+   .lnk (target, arguments, icon location). appId per Approach. Flatten to one folder level,
+   merge same-named top-level folders, deduplicate by appId, drop empty folders. Install date =
+   the .lnk creation time. Skip unresolvable or corrupt shortcuts without crashing.
+   Verify: unit tests on temp-dir fixtures (nested, merged, duplicate, empty, broken .lnk).
+3. **Packaged apps (Core)** — enumerate shell:AppsFolder for packaged apps (AUMID, display name,
+   install date from `Package.InstalledDate`, install folder). Merge them into the inventory as
+   folderless apps, deduplicated against .lnk entries that point at the same AUMID.
+   Verify: Settings, Calculator, and Terminal appear exactly once on this machine (integration test).
+4. **State + rules (Core)** — state.json load/save (atomic, tolerant of a missing or corrupt
+   file), the pinned model and its operations: pin (append), unpin (anywhere, including inside
+   folders), drop (before/after/merge onto app → "Folder" / merge onto folder), and folder cleanup
+   (1 app → the app, 0 → removed, no nested folders). Rename rules (trim, 1–64 characters, equal to
+   the original clears it, empty folder name keeps the old one). Launched set. Removal of
+   uninstalled appIds with cleanup. Newly-installed rule and date text, using local calendar days
+   and an injected clock.
+   Verify: unit tests that cover every rule in the handoff's Dragging, Rename, and Newly
+   installed sections.
+5. **Search (Core)** — trimmed, case-insensitive "contains" match on the display name or the
+   original name. Each app appears once, with its folder name (or "Apps"). The count label text.
+   Verify: unit tests.
+6. **Icons (app)** — `IShellItemImageFactory` at 24/28/32/34 px × DPI scale, with frozen
+   BitmapSources. Load in the background, cache in memory, and show a placeholder until each icon
+   is ready. Verify: every app gets an icon; nothing blocks the UI thread.
+7. **Resident host + system actions (app)** — single-instance mutex and show/toggle signal, HKCU
+   Run key, tray icon with Exit, and a debounced FileSystemWatcher re-scan. Launch (ShellExecute
+   the .lnk; packaged apps via `IApplicationActivationManager`), Run as administrator, Open file
+   location, and the power commands (sign out, sleep, restart, shut down). Launching records the
+   app as launched.
+   Verify: Exit ends the process; a second start exits within 1 s; adding or removing a .lnk updates
+   the inventory within about 1 s. Power commands are covered by code review only; never run them
+   during testing.
+8. **Panel shell + theme (app)** — a theme resource dictionary with every token from the handoff,
+   the Segoe Fluent Icons glyph map, and the scrollbar template. Borderless topmost window, panel
+   Border with its shadow, and the header row (search field with placeholder, power button).
+   Positioned on the clicked taskbar's monitor. Opening animation, and close on Deactivated, Esc,
+   or launch. Handle the toggle race (see Risks).
+   Verify: opens and closes from the pin; correct at 100/150/200% DPI and with an auto-hide taskbar.
+9. **Pinned (app)** — 6-column grid, Show all/Show less, folder tiles with the 2×2 preview, the
+   open-folder panel, the empty-state line, and clicking to launch.
+   Verify: matches the spec values; renders a hand-written state.json correctly.
+10. **Newly installed + All + search view (app)** — the 3-column Newly installed grid (New dot, date
+    text, hidden when empty), the All tree (folders collapsed by default, counts, Expand/Collapse
+    all, folderless apps A→Z by display name, New tag), and the search results view. Clearing the
+    search restores the expand state and scroll position.
+11. **Popups (app)** — the right-click menu (app and folder variants, kept on screen), the rename
+    popup (Reset, Enter/Esc), and the power menu. Wire them to the Core rules and save after every
+    change.
+12. **Drag and drop (app)** — DoDragDrop in Pinned and in the open-folder panel. 28/44/28 hit zones,
+    insertion line, merge highlight, 35% source fade, header drag hint. A new folder opens
+    automatically and shows the in-panel "Folder created — right-click it to rename" hint.
+13. **Keyboard + accessibility (app)** — focus model and arrow keys across the grids and the tree,
+    Enter, Menu key / Shift+F10, Esc order (popup first, then the menu). Focus outlines, UI
+    Automation names and patterns, the live region, high contrast, and reduced motion.
+14. **QA pass** — a QA role checks every acceptance criterion below and in the handoff. Fix rounds
+    follow as needed.
 
 ## Acceptance criteria
+- [ ] Every acceptance criterion in the handoff README, as modified by the overrides file.
 - [ ] Clicking the pinned taskbar icon shows the panel in under 100 ms when the app is already
-      running. Clicking again, or pressing Esc, hides it.
-- [ ] Only one Otto Start process stays running; extra starts exit within 1 s.
-- [ ] The app starts at login and the first click after login is fast.
-- [ ] The All list shows the apps from both Start Menu folders and the packaged apps, one folder
-      level deep, with same-named folders merged, no empty folders, and no duplicates.
-- [ ] Search matches only app names (original or custom), is case-insensitive, and returns nothing else.
-- [ ] Clicking or pressing Enter launches the app, including packaged apps.
+      running. Clicking it again, or pressing Esc, hides it.
+- [ ] Only one Otto Start process stays running; extra starts exit within 1 s. The tray icon's Exit
+      quits the app.
+- [ ] The app starts at login, and the first click after login is fast.
+- [ ] The All list shows the real Start Menu folders, one level deep, merged, with no empty folders
+      and no duplicates. Packaged apps are included.
+- [ ] Search matches only app names (display or original).
 - [ ] No shortcut file is ever created, modified, moved, or deleted.
 - [ ] Installing or removing an app updates the menu without a restart.
-- [ ] Core logic (inventory, search, config, newly-installed rule) has passing unit tests.
-- [ ] The visuals match the 2026-09-20 spec values (colors, sizes, radii, spacing).
+- [ ] Core rules have passing unit tests.
 
 ## Open questions
-None. Risks:
+None.
+
+## Risks
 - **Toggle race:** clicking the pin while the panel is open first deactivates the panel (which hides
-  it), then sends the signal (which reopens it). Step 7/8 must treat a signal that arrives within
-  ~300 ms of a deactivate-hide as "close". Noted as a risk, not a question.
+  it), then sends the signal (which would reopen it). Treat a signal that arrives within about
+  300 ms of a deactivate-hide as "stay closed".
+- **Shortcut recreated on update** can make an app show as new again (see DECISIONS).
+- **Stray second OttoStart.exe** seen during step 1 launches (likely an antivirus scan). Keep it in
+  mind for the single-instance tests.
