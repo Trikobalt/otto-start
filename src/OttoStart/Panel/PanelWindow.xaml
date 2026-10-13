@@ -84,7 +84,7 @@
                             </Style>
                         </ScrollViewer.Style>
                         <StackPanel x:Name="Body" Margin="{StaticResource BodyPadding}">
-                            <panel:PinnedView DataContext="{Binding Pinned}" />
+                            <panel:PinnedView x:Name="PinnedSection" DataContext="{Binding Pinned}" />
                             <panel:NewlyInstalledView DataContext="{Binding NewlyInstalled}" />
                             <panel:AllAppsView DataContext="{Binding All}" />
                         </StackPanel>

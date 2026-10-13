@@ -213,4 +213,61 @@ public sealed class AppModelTests : IDisposable
         Assert.False(model.State.IsPinned("a"));
         Assert.False(File.Exists(_statePath));
     }
+
+    [Fact]
+    public void Drop_MergeCreatesAFolder_SavesIt_AndRaisesChangedBeforeReturning()
+    {
+        var store = new StateStore(_statePath);
+        var model = new AppModel(store, TimeProvider.System, _log);
+        model.AdoptLoad(store.Load());
+        model.ChangeState(s => s.Pin("a") & s.Pin("b"));
+        var a = model.State.Pinned[0].Key;
+        var b = model.State.Pinned[1].Key;
+        var foldersSeenByChanged = new List<int>();
+        model.Changed += () => foldersSeenByChanged.Add(model.State.Pinned.OfType<PinnedFolder>().Count());
+
+        var result = model.Drop(DragSource.FromGrid(b), a, DropPosition.Merge);
+
+        Assert.True(result.Applied);
+        var folder = Assert.IsType<PinnedFolder>(Assert.Single(model.State.Pinned));
+        Assert.Equal(result.CreatedFolderKey, folder.Key);
+        Assert.Equal([1], foldersSeenByChanged);
+        var saved = Assert.IsType<PinnedFolder>(Assert.Single(Saved().Pinned));
+        Assert.Equal(folder.Key, saved.Key);
+        Assert.Equal(["a", "b"], saved.Items);
+        Assert.Contains("Drop:", LogText);
+    }
+
+    [Fact]
+    public void Drop_OutOfATwoAppFolder_TurnsItBackIntoAnApp_AndSaves()
+    {
+        var store = new StateStore(_statePath);
+        var model = new AppModel(store, TimeProvider.System, _log);
+        model.AdoptLoad(store.Load());
+        model.ChangeState(s => s.Pin("a") & s.Pin("b") & s.Pin("c"));
+        var created = model.Drop(DragSource.FromGrid(model.State.Pinned[1].Key), model.State.Pinned[0].Key, DropPosition.Merge);
+        var folderKey = created.CreatedFolderKey!.Value;
+
+        var result = model.Drop(DragSource.FromFolder(folderKey, "b"), model.State.Pinned[1].Key, DropPosition.After);
+
+        Assert.True(result.Applied);
+        Assert.Equal(["a", "c", "b"], Saved().Pinned.Select(e => ((PinnedApp)e).AppId));
+    }
+
+    [Fact]
+    public void Drop_InvalidOrOnThePlaceholder_ChangesNothing()
+    {
+        var model = new AppModel(new StateStore(_statePath), TimeProvider.System, _log);
+        Assert.False(model.Drop(DragSource.FromGrid(Guid.NewGuid()), Guid.NewGuid(), DropPosition.Before).Applied);
+        Assert.False(File.Exists(_statePath));
+
+        var store = new StateStore(_statePath);
+        model.AdoptLoad(store.Load());
+        model.ChangeState(s => s.Pin("a"));
+        var changes = 0;
+        model.Changed += () => changes++;
+        var key = model.State.Pinned[0].Key;
+        Assert.False(model.Drop(DragSource.FromGrid(key), key, DropPosition.Merge).Applied);
+        Assert.Equal(0, changes);
+    }
 }

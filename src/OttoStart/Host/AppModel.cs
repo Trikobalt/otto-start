@@ -124,6 +124,20 @@ public sealed class AppModel
     }
 
     /// <summary>
+    /// Applies a drop in Pinned (step 12) through <see cref="ChangeState"/>: saved and <see cref="Changed"/> raised (so the
+    /// views are up to date when this returns) if it was applied. Not applied while the state is a placeholder.
+    /// </summary>
+    public DropResult Drop(DragSource source, Guid targetKey, DropPosition position)
+    {
+        var result = DropResult.NotApplied;
+        ChangeState(state => (result = state.Drop(source, targetKey, position)).Applied);
+        var what = source.IsFromFolder ? $"app out of folder {source.Key}" : source.Key.ToString();
+        var created = result.CreatedFolderKey is { } key ? $", created folder {key}" : "";
+        _log.Info($"Drop: {what} {position} {targetKey}; applied {result.Applied}{created}");
+        return result;
+    }
+
+    /// <summary>
     /// If <see cref="NeedsReload"/>, loads state.json again on a thread-pool thread (Load can block about
     /// 1 s while retrying a locked file) and adopts the result on the calling (UI) thread. One reload at
     /// a time; otherwise a no-op.

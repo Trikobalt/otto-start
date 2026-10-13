@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using OttoStart.ViewModels;
 using static OttoStart.Interop.NativeMethods;
 
@@ -16,6 +17,7 @@ namespace OttoStart.Panel;
 public partial class PanelWindow : Window
 {
     private readonly RightReleaseSwallow _rightRelease = new();
+    private readonly DispatcherTimer _autoScroll;
 
     public PanelWindow()
     {
@@ -24,7 +26,33 @@ public partial class PanelWindow : Window
         // Every new query starts at the top of its results.
         SearchBox.TextChanged += (_, _) => SearchScroller.ScrollToVerticalOffset(0);
         PowerButton.Click += (_, _) => PowerClicked?.Invoke();
+
+        // Dragging in Pinned (step 12): DoDragDrop's modal loop still runs dispatcher timers, so the body auto-scrolls
+        // while the cursor rests near its top or bottom edge.
+        _autoScroll = new DispatcherTimer(DispatcherPriority.Input) { Interval = AutoScroll.Interval };
+        _autoScroll.Tick += (_, _) => AutoScrollTick();
+        PinnedSection.DragStarting += () =>
+        {
+            IsDragging = true;
+            _autoScroll.Start();
+            DragStarted?.Invoke();
+        };
+        PinnedSection.DragEnded += () =>
+        {
+            _autoScroll.Stop();
+            IsDragging = false;
+            DragEnded?.Invoke();
+        };
     }
+
+    /// <summary>A drag in Pinned is running (DoDragDrop's modal loop): Esc only cancels the drag.</summary>
+    public bool IsDragging { get; private set; }
+
+    /// <summary>A drag in Pinned started (the controller closes any popup).</summary>
+    public event Action? DragStarted;
+
+    /// <summary>The drag in Pinned is over.</summary>
+    public event Action? DragEnded;
 
     /// <summary>Esc in the panel (the controller closes an open popup first, then the panel).</summary>
     public event Action? EscapePressed;
@@ -96,7 +124,9 @@ public partial class PanelWindow : Window
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
-            EscapePressed?.Invoke();
+            // During a drag, Esc cancels the drag (DoDragDrop sees it) and must not also close the menu.
+            if (!IsDragging)
+                EscapePressed?.Invoke();
         }
         else if (IsContextMenuKey(e) && KeyboardMenuTarget() is var (target, element))
         {
@@ -108,6 +138,8 @@ public partial class PanelWindow : Window
     protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
     {
         base.OnPreviewMouseDown(e);
+        // The "Folder created" hint goes on the next press (step 12).
+        (DataContext as PanelViewModel)?.Pinned.DismissFolderHint();
         var closedPopup = DismissPopup?.Invoke() == true;
         _rightRelease.OnPress(closedPopup, e.ChangedButton == MouseButton.Right);
         if (closedPopup)
@@ -136,6 +168,22 @@ public partial class PanelWindow : Window
             e.Handled = true;
             ItemMenuRequested?.Invoke(target, element, false);
         }
+    }
+
+    /// <summary>One auto-scroll step for the cursor's position over the body (<see cref="AutoScroll"/>).</summary>
+    private void AutoScrollTick()
+    {
+        if (!IsDragging || !BodyScroller.IsVisible || !GetCursorPos(out var cursor))
+            return;
+        var at = BodyScroller.PointFromScreen(new System.Windows.Point(cursor.X, cursor.Y));
+        var step = AutoScroll.Step(at, BodyScroller.ActualWidth, BodyScroller.ViewportHeight);
+        if (step == 0)
+            return;
+        var before = BodyScroller.VerticalOffset;
+        BodyScroller.ScrollToVerticalOffset(before + step);
+        BodyScroller.UpdateLayout();
+        if (BodyScroller.VerticalOffset != before)
+            PinnedSection.RefreshDropTarget();
     }
 
     /// <summary>The Menu key or Shift+F10 (F10 arrives as a system key).</summary>

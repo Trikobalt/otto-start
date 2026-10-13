@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-10-13 by implementer (step 11)_
+_Last updated: 2026-10-13 by implementer (step 12)_
 
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
@@ -15,7 +15,7 @@ addressed, committed. Step 8 (Panel shell + theme) committed. Step 9 (Pinned) im
 with fixes); REVIEW.md findings 1 and 3 fixed (2 was an orchestrator DECISIONS/overrides edit), committed. Step 10
 (Newly installed + All + search view) implemented and reviewed (approve with fixes); REVIEW.md findings 1-4 fixed,
 committed. Step 11 (Popups) implemented and reviewed (approve with fixes); REVIEW.md findings 1-4 fixed (5 was a DECISIONS entry plus
-a STATUS wording fix); not committed.
+a STATUS wording fix), committed. Step 12 (Drag and drop) implemented and reviewed (approve with fixes); REVIEW.md findings 1-3 fixed; not committed.
 
 ## Plan progress
 | Step | State | Notes |
@@ -31,7 +31,8 @@ a STATUS wording fix); not committed.
 | 9 | review fixes done (2026-10-13), ready to commit | Pinned in `src/OttoStart/{ViewModels,Panel}/` (+ two step 8 fixes); 326 + 340 tests pass |
 | 10 | review fixes done (2026-10-13), ready to commit | Newly installed, All, search view in `src/OttoStart/{ViewModels,Panel}/`; 326 + 372 tests pass |
 | 11 | review fixes done (2026-10-13), ready to commit | Right-click menu, rename, power menu in `src/OttoStart/{Panel,ViewModels,Actions}/`; 326 + 499 tests pass |
-| 12–14 | not started | |
+| 12 | review fixes done (2026-10-13), ready to commit | Drag and drop in `src/OttoStart/{ViewModels,Panel}/` + `AppModel.Drop`; 326 + 592 tests pass |
+| 13–14 | not started | |
 
 ## Step 2 — what was built
 - `Inventory/AppEntry` (record): `AppId`, `Name` (original name), `FolderName` (null = folderless),
@@ -701,6 +702,131 @@ All five REVIEW.md findings:
   registry read; `HostWindowTests` for the messages and the guard on a stand-in `HwndSource`). The
   fallback, logger and scanner-log tests were updated.
 
+## Step 12 — what was built
+- **View models** (`src/OttoStart/ViewModels/`, UI-free):
+  - `PinnedViewModel` drag API: `BeginDrag(tile)` (grid app/folder tile or open-folder app; refused before the state is loaded,
+    for a tile not shown, or while a drag runs), `DragOver(tile, relativeX)` → `DropIndicator`, `ClearDropTarget()`,
+    `Drop(tile, relativeX)` → `DropResult`, `EndDrag()`; `IsDragging`, `Dragging`, `DragHint`; `HintFolder` +
+    `DismissFolderHint()`. The constructor takes a drop delegate (`AppModel.Drop` in the app). Hit zones come from Core
+    (`StartState.PositionFor` / `CanMerge`); nothing shows over the dragged tile itself, over no tile, or over a tile that isn't
+    shown (collapsed: only the first 12). A merge that created a folder opens it (`OpenFolder`) and sets `HintFolder`.
+    `ResetTransientState` (menu close) also ends a drag. A re-scan mid-drag keeps the source marked and drops a target that went away.
+  - `TileDragState` (`Indicator`, `IsSource`) on every grid tile (`IPinnedTileViewModel.Drag`) and on `FolderAppViewModel.Drag`;
+    `DropIndicator` enum (None/Before/After/Merge); `PinnedDrag` (pure: hint texts, position ↔ indicator, the hint duration);
+    `PinnedFolderViewModel.ShowsCreatedHint`.
+- **`AppModel.Drop(source, targetKey, position)`**: `StartState.Drop` through `ChangeState` (saved, `Changed` raised, so the views
+  are updated before it returns); refused on the placeholder state; logs one line per drop (keys only).
+- **View** (`src/OttoStart/Panel/`):
+  - `PinnedView.xaml`: each grid tile sits in a `DropTargetFrameStyle` ContentControl (the whole grid cell) that draws, from
+    `Drag.Indicator`, the 2 px accent line in the gap left/right of the tile (`DropLineBeforeMargin`/`AfterMargin`: 10 below the
+    tile top to 30 above its bottom, round ends) or the merge highlight (`AccentMergeBrush` fill + 1.5 px accent outline, radius 8,
+    inside the tile edge), and fades the tile to 0.35 while `Drag.IsSource`. Open-folder tiles fade the same way (DataTemplate
+    trigger). Header: the Show all button is hidden while dragging and the 12.5 px accent `DragHint` shows in its place. The open
+    folder's header shows "Folder created — right-click it to rename" after the name while `ShowsCreatedHint`. The grid has
+    `AllowDrop` and a transparent background (gaps are part of the target).
+  - `PinnedView.xaml.cs`: `DragGesture` on PreviewMouseLeftButtonDown/Move/Up for Buttons named `Tile`, then
+    `DragDrop.DoDragDrop(button, private format, Move)`; grid DragEnter/DragOver/DragLeave/Drop find the tile by position (its cell)
+    and call the view model; `RefreshDropTarget()` (after an auto-scroll); `DragStarting` / `DragEnded` events; the 6 s hint timer.
+  - `DragGesture` (pure): press → drag once either axis moved ≥ `SystemParameters.MinimumHorizontal/VerticalDragDistance` with
+    the button held; a move with the button up forgets the press.
+  - `AutoScroll` (pure): `Step(cursor, width, height)` for the body viewport.
+  - `PanelWindow`: `PinnedSection` name, `IsDragging`, `DragStarted`/`DragEnded`, a 16 ms Input-priority `DispatcherTimer` that
+    auto-scrolls `BodyScroller` while dragging; Esc during a drag does not raise `EscapePressed`; any press in the panel dismisses
+    the folder hint.
+  - `PanelController`: a drag start closes any open popup; no right-click menu / power menu opens during a drag; Deactivated during
+    a drag is remembered and decided when the drag ends (closes the menu then if the foreground isn't the panel).
+- **Theme**: `DropLineWidth`, `DropLineRadius`, `DropLineBeforeMargin`, `DropLineAfterMargin`, `MergeOutlineThickness`,
+  `DragSourceOpacity`, `FolderHintMargin` (Metrics.xaml). Colours already existed (`AccentBrush`, `AccentMergeBrush`, `Ink60Brush`).
+- **App**: `new PinnedViewModel(icons, launch, host.Model.Drop)`.
+
+## Step 12 — decisions (implementer)
+- **Drop visuals live in each tile's template (a per-cell frame), not an adorner layer or overlay canvas.** The tile view model
+  carries the indicator, so the visuals are plain triggers, move with the tile, need no coordinate math or re-layout handling, and
+  the mapping is unit-tested on the view model. The line is drawn half in each neighbouring cell's margin, i.e. exactly in the 2 px
+  gap (verified to the pixel, below).
+- **No ghost adorner.** The handoff makes it optional; the 35% source fade, the line/highlight and the system Move cursor are
+  enough, and a ghost could not leave the panel window anyway.
+- **Hit-testing by cell.** The relative X is measured across the tile's grid cell (tile + its 1 px margin), so the gaps between
+  tiles belong to a tile and the indicator never flickers off while crossing a gap. The difference from the tile itself is 1 px of
+  ~106.
+- **Collapsed grid: no auto-expand while dragging** (the prototype doesn't either). Only the 12 shown tiles are targets; dropping
+  "after" tile 12 still works, and Show all must be clicked before dragging to reach later positions (the button is replaced by
+  the hint during the drag).
+- **"Folder created" hint:** in the open folder's header, right after the folder name (11.5 px Ink60, the rename popup's "Original
+  name" style), so the panel's height doesn't change when it goes. It goes after **6 s**, on the next mouse press anywhere in the
+  panel, when the folder closes or another opens, when a new drag starts, or when the menu closes.
+- **Drop on the dragged tile, on no tile, outside the grid, or Esc → nothing changes** (and nothing is saved). The cursor shows
+  "no drop" there. Our drag data is a private clipboard format, so no other app accepts it, and the grid ignores foreign drags.
+- **Edge auto-scroll:** while dragging, a 16 ms timer checks the cursor against the body viewport: within 40 DIP of the top or
+  bottom edge (or up to 40 DIP outside it, e.g. over the header row), and within its width, the body scrolls 1–8 DIP per tick,
+  faster toward the edge. After a scroll the drop target under the still cursor is re-evaluated. The timer runs inside
+  DoDragDrop's modal loop (verified).
+- **Lifecycle inside the modal loop:** Esc cancels the drag (WPF's default QueryContinueDrag) and is not passed on to close the
+  menu; a popup open at drag start is closed (in practice a press with a popup open only closes the popup, so a drag can't even
+  start then); a Deactivated during the drag is deferred to its end (hiding the panel inside the loop would pull the drag source
+  away). The toggle guard isn't involved: a pin click needs the mouse, which the drag holds.
+- **Click vs drag:** the drag takes the mouse capture from the pressed Button, so the Button never sees a completed click; a drag
+  never launches or toggles. Verified live (no "Launch" in the log after 12 drags, incl. one released on its own tile).
+
+## Step 12 — verification (2026-10-13, Debug, real inventory; panel on the secondary 2560×1440 monitor at 100 %)
+- `dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 326, app 573 (74 new): `PinnedDragTests` (hit-zone → indicator theory
+  incl. the 28/72% boundaries and the 50% split, position ↔ indicator, hint texts; header hint for app / folder / folder-app,
+  source marking and clearing; refused BeginDrag cases; one target at a time; nothing over the dragged tile / no tile / a hidden
+  tile; folders split at 50%; no merge back into the own folder; merge onto a folder; drops with a real `StartState`: reorder,
+  merge creates "Folder" [target, dragged] + opens it + hint, hint dismissal (dismiss, close, other folder, next drag, menu
+  close), merge onto a folder appends, drag out of a 3-app folder keeps it open, out of a 2-app folder turns it back into the app
+  and closes it, merge out of one folder onto an app, folder reorder, drop on itself / nowhere / without a drag, refused drop,
+  menu close ends the drag, re-scan mid-drag), `DragGestureTests` (threshold per axis, click, once-only start, button-up reset),
+  `AutoScrollTests` (zones, speed ramp, outside, short viewport), `AppModelTests` (Drop saves and refreshes before returning,
+  folder cleanup saved, refused on the placeholder / invalid drop raises nothing).
+- **Real app** (state.json backed up, a 10-pin test state written directly, restored afterwards: SHA-256 `325531bf...` identical).
+  A scratch driver (scratchpad only) gave the panel the foreground with `AttachThreadInput` + `SetForegroundWindow` (no input) and
+  checked before every input batch that the foreground window **and** the window under every input point were OttoStart's.
+  Tile positions came from UI Automation. Drags were real `SendInput` press / 16 moves / release.
+  - Reorder (Calculator after Photos): mid-drag frame matches screenshot 07 — "Drop on an app to make a folder" in accent at the
+    header's right, Calculator at 35%, the accent line in the gap after Photos: pixel-measured at screen x 3941–3942 (Photos' right
+    edge 3941, Terminal's left 3943) from y 132 to 174 for a tile spanning 122–205, i.e. 10 below the top and 30 above the bottom.
+    Dropped: order updated, saved, nothing launched.
+  - Merge (Notepad onto Paint, middle): mid-drag frame matches 08 (accent 20% fill, accent outline, radius 8). Drop created
+    "Folder" [Paint, Notepad] in Paint's place, opened it at once with "Folder created — right-click it to rename" in its header;
+    the hint was gone ~6 s later without input.
+  - Firefox onto the folder → appended. Notepad dragged out of the open folder to before Thunderbird → moved, folder stayed open
+    with [Paint, Firefox], the dragged app faded in the folder panel during the drag.
+  - Folder dragged (hint "Drop to reorder", folder faded, 50% split) → moved after Terminal. Paint dragged out of the 2-app folder
+    → the folder turned back into Firefox in its spot and the folder panel closed.
+  - Esc mid-drag (over a merge target) → drag cancelled, nothing changed (state hash equal), panel stayed open; releasing on the
+    "Newly installed" header (not a tile) and on the dragged tile itself → nothing changed.
+  - Plain clicks on a folder tile still toggle it (closed, reopened) after drags.
+  - Auto-scroll: holding 26 px above the body's bottom edge scrolled the body ~210 px in 1.5 s; moving to the top edge scrolled it
+    back to the top; the drop afterwards applied.
+  - Esc with no drag closed the panel as before. Log: one "Drop:" line per drop, no Launch, no error.
+- Not exercised live: Deactivated during a drag (would need another window to take the foreground mid-drag), a popup open at drag
+  start (a press with a popup open only closes it), 125–200 % DPI (both monitors are 100 %).
+- Left on the machine: no OttoStart process, no Run entry, state.json byte-identical; the log has the test runs. Screenshots and
+  the driver are in the session scratchpad only. Never wrote to the Start Menu folders, never touched a power item.
+
+## Step 12 — review fixes (2026-10-13)
+1. **A dragged item that vanished mid-drag is not dropped.** `PinnedViewModel` checks that the source is still shown (its grid
+   tile is in `Tiles`, or its app is still in that shown folder) for every indicator and drop; otherwise no indicator and
+   `NotApplied` (nothing saved). A re-scan that hides the source also clears the indicator already shown. Target not shown →
+   refused, as before. Tests: the reviewer's scenario ([a, b, c], drag a, re-scan drops a, release on the middle of c → no folder,
+   nothing saved), the same for an app dragged out of a folder, and a target that vanished.
+2. **Drops only on the visible part of the grid.** New pure `Panel/DropHitArea.Contains(gridSize, viewportInGrid, point)`: the
+   grid rect intersected with the body's viewport (in grid coordinates). `PinnedView.TileAt` (DragOver, Drop, the auto-scroll
+   refresh) and `OnDragLeave` use it, so a cursor over the header/search field above a row scrolled under it, or below the
+   viewport, shows no indicator and drops nothing. Tests: `DropHitAreaTests` (fully visible, clipped at the top as in the
+   reviewer's scenario, clipped at the bottom, scrolled out).
+3. **Drag lifecycle is a pure type**, `Panel/DragActivation` (like `PopupActivation`): `OnDragStarted(popupOpen)` → close the popup;
+   `OnDeactivated(popupOpen, checkPending)` → `DeferToDragEnd` / `DeferToPopups` / `Close`; `OnDragEnded()` → whether to check;
+   `ShouldCloseAfterDrag(panelOpen, foreground)` (the foreground is classified with `PopupActivation.Classify`; panel or popup →
+   stay); `AllowsMenus(panelOpen)`. `PanelController` only wires it (the check still runs at Input priority after the drag); new
+   `PopupController.Handle`. Tests (`DragActivationTests`, with a real `PanelToggle` + `ToggleGuard`): deactivate mid-drag → no hide;
+   drag end with a foreign / no foreground → hide, reported to the toggle guard; panel or popup foreground → stays; panel already
+   hidden → nothing; no deactivation → no check; a stale flag from an earlier drag is forgotten; no drag → old behaviour; popup
+   closed on drag start; menus blocked during a drag.
+- `dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 326, app 592 (19 new). Unit tests only (no real-UI re-run); no
+  OttoStart process left, state.json untouched.
+
 ## Step 11 — what was built
 - **View models** (`src/OttoStart/ViewModels/`, UI-free): `PopupViewModel` (one popup at a time: `Kind` None/AppMenu/
   FolderMenu/Rename/Power, `Content`, `Width` 224/180/272, `Opener`, `IsPowerOpen`, `Changed` → Opened/Replaced/Closed;
@@ -1241,6 +1367,15 @@ All five REVIEW.md findings:
   log has the test runs.
 
 ## For the next role
+- **Reviewer (step 12, re-review):** fixes in `PinnedViewModel.IsShown`, `Panel/DropHitArea.cs`, `Panel/DragActivation.cs` and
+  their wiring in `PinnedView.xaml.cs` / `PanelController`; see "Step 12 — review fixes".
+- **Reviewer (step 12):** new code in `src/OttoStart/ViewModels/{PinnedViewModel (drag API),PinnedDrag,TileDragState,DropIndicator}.cs`,
+  `src/OttoStart/Panel/{PinnedView.xaml(.cs),DragGesture,AutoScroll}.cs`, the drag wiring in `PanelWindow`/`PanelController`,
+  `AppModel.Drop`, and the Metrics keys. The delicate part is the modal DoDragDrop loop (Esc, Deactivated deferral, auto-scroll timer).
+- **Step 13:** dragging is mouse-only (keyboard reordering is out of scope per the handoff). The drop line and merge outline use
+  `AccentBrush` and must switch to `SystemColors.HighlightBrush` in high contrast. The tile Buttons are now wrapped in a
+  `ContentControl` (`DropTargetFrameStyle`, `Focusable=False`) — the Button is still the element with the AutomationProperties
+  and the menu target. The "Folder created" hint is a plain TextBlock; consider a polite live region for it.
 - **Reviewer (step 11):** new code in `src/OttoStart/Panel/{PopupController,PopupPlacement,PopupWindow*,ResourceKeyConverter}.cs`,
   `src/OttoStart/ViewModels/{PopupViewModel,RenameViewModel,MenuItemViewModel,...}.cs`, `src/OttoStart/Actions/{PopupActions,IPanelCloser}.cs`,
   `AppModel.ChangeState`, and the popup wiring in `PanelController`/`PanelWindow`. The deferred activation check is the

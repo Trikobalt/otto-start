@@ -17,6 +17,7 @@ public sealed class PinnedFolderViewModel : ObservableObject, IPinnedTileViewMod
     private Dictionary<string, FolderAppViewModel> _byAppId = new(AppIds.Comparer);
     private string _name = "";
     private bool _isOpen;
+    private bool _showsCreatedHint;
 
     internal PinnedFolderViewModel(Guid key, IconProvider icons, Action<PinnedFolderViewModel> toggle,
         Action<AppItemViewModel> launch)
@@ -47,6 +48,18 @@ public sealed class PinnedFolderViewModel : ObservableObject, IPinnedTileViewMod
         get => _isOpen;
         internal set => Set(ref _isOpen, value);
     }
+
+    /// <summary>
+    /// The folder was just created by a drop: its open panel shows "Folder created — right-click it to rename"
+    /// (<see cref="PinnedViewModel.HintFolder"/>).
+    /// </summary>
+    public bool ShowsCreatedHint
+    {
+        get => _showsCreatedHint;
+        internal set => Set(ref _showsCreatedHint, value);
+    }
+
+    public TileDragState Drag { get; } = new();
 
     /// <summary>Opens the folder, or closes it if it is open.</summary>
     public ICommand ActivateCommand { get; }

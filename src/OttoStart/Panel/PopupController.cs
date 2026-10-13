@@ -86,6 +86,9 @@ public sealed class PopupController : IDisposable
     /// <summary>A deactivation is being checked (the panel must not close on its own meanwhile).</summary>
     public bool IsCheckPending => _checkPending;
 
+    /// <summary>The popup window's handle (for classifying the foreground window).</summary>
+    public IntPtr Handle => _popup.Handle;
+
     /// <summary>
     /// Opens the right-click menu of an app or a pinned folder. From the mouse it opens at the cursor; from the keyboard
     /// (Menu key, Shift+F10) at the element, with the first item focused.

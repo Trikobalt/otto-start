@@ -25,6 +25,9 @@ namespace OttoStart.Panel;
 /// <item>Popups (step 11, <see cref="PopupController"/>): Esc closes an open popup first, then the panel; closing the
 /// panel closes its popup; a popup taking activation does not close the panel (decided once the activation has
 /// settled).</item>
+/// <item>Dragging in Pinned (step 12) runs DoDragDrop's modal loop: a drag start closes any popup; no menu opens and Esc
+/// only cancels the drag (<see cref="PanelWindow.IsDragging"/>); a deactivation during the drag is decided when it ends
+/// (the menu closes then if the foreground went elsewhere).</item>
 /// </list>
 /// </summary>
 public sealed class PanelController : IDisposable, IPanelCloser
@@ -43,6 +46,7 @@ public sealed class PanelController : IDisposable, IPanelCloser
     private bool _placing;
     private bool _sliding;
     private int _opening;
+    private readonly DragActivation _drag = new();
     private bool _disposed;
 
     /// <param name="guard">The host's toggle-race guard; deactivate-hides are reported to it.</param>
@@ -65,11 +69,33 @@ public sealed class PanelController : IDisposable, IPanelCloser
         _popups = new PopupController(_panel, popups, log, () => Apply(_toggle.OnDeactivated(), "deactivated"));
         _panel.Deactivated += (_, _) =>
         {
-            // With a popup open, activation may just have moved to the popup: decided once it has settled.
-            if (PopupActivation.ShouldDefer(_popups.IsOpen, _popups.IsCheckPending))
-                _popups.OnDeactivated();
-            else
-                Apply(_toggle.OnDeactivated(), "deactivated");
+            // During a drag: decided at its end (DragActivation). With a popup open, activation may just have moved to the
+            // popup: decided once it has settled (PopupActivation).
+            switch (_drag.OnDeactivated(_popups.IsOpen, _popups.IsCheckPending))
+            {
+                case DeactivationHandling.DeferToPopups:
+                    _popups.OnDeactivated();
+                    break;
+                case DeactivationHandling.Close:
+                    Apply(_toggle.OnDeactivated(), "deactivated");
+                    break;
+            }
+        };
+        _panel.DragStarted += () =>
+        {
+            if (_drag.OnDragStarted(_popups.IsOpen))
+                popups.Close();
+        };
+        _panel.DragEnded += () =>
+        {
+            if (!_drag.OnDragEnded())
+                return;
+            _panel.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () =>
+            {
+                var foreground = PopupActivation.Classify(GetForegroundWindow(), _popups.Handle, _panel.Handle);
+                if (DragActivation.ShouldCloseAfterDrag(_toggle.IsOpen, foreground))
+                    Apply(_toggle.OnDeactivated(), "deactivated during a drag");
+            });
         };
         _panel.EscapePressed += () =>
         {
@@ -86,12 +112,12 @@ public sealed class PanelController : IDisposable, IPanelCloser
         _panel.IsPopupOpen = () => _popups.IsOpen;
         _panel.ItemMenuRequested += (target, element, fromKeyboard) =>
         {
-            if (_toggle.IsOpen)
+            if (_drag.AllowsMenus(_toggle.IsOpen))
                 _popups.OpenMenu(target, element, fromKeyboard);
         };
         _panel.PowerClicked += () =>
         {
-            if (_toggle.IsOpen)
+            if (_drag.AllowsMenus(_toggle.IsOpen))
                 _popups.TogglePower(_panel.PowerButton);
         };
         _panel.CloseRequested += () => Apply(_toggle.OnEscape(), "close request");

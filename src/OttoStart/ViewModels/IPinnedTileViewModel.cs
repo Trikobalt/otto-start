@@ -11,4 +11,7 @@ public interface IPinnedTileViewModel
 
     /// <summary>The label: the app's display name or the folder's name.</summary>
     string Name { get; }
+
+    /// <summary>Drag visuals (step 12): the drop indicator it shows as a target, and whether it is being dragged.</summary>
+    TileDragState Drag { get; }
 }

@@ -52,6 +52,15 @@
     <Thickness x:Key="EmptyLinePadding">2,8,2,8</Thickness>       <!-- "Right-click an app and choose Pin to Start" -->
     <Thickness x:Key="EmptyLineMargin">0,0,0,12</Thickness>      <!-- with the padding: 20 below, like the grid (step 10) -->
 
+    <!-- Dragging in Pinned (step 12). Measured in the grid cell, which is the tile plus its 1 px margin. -->
+    <sys:Double x:Key="DropLineWidth">2</sys:Double>              <!-- the 2 px insertion line in the 2 px gap -->
+    <sys:Double x:Key="DropLineRadius">1</sys:Double>             <!-- "radius 2" on a 2 px wide line: fully round ends -->
+    <Thickness x:Key="DropLineBeforeMargin">-1,11,0,31</Thickness> <!-- gap left of the tile; 10 below its top, 30 above its bottom -->
+    <Thickness x:Key="DropLineAfterMargin">0,11,-1,31</Thickness>  <!-- the same, right of the tile -->
+    <Thickness x:Key="MergeOutlineThickness">1.5</Thickness>      <!-- accent outline inside the tile edge -->
+    <sys:Double x:Key="DragSourceOpacity">0.35</sys:Double>       <!-- the tile being dragged -->
+    <Thickness x:Key="FolderHintMargin">10,0,0,0</Thickness>      <!-- "Folder created" hint after the folder name -->
+
     <!-- Newly installed, All and search results (Section header, Newly installed, All list, Search results) -->
     <Thickness x:Key="SectionHeaderPadding">2,16,2,10</Thickness> <!-- Newly installed and All headers -->
     <Thickness x:Key="SectionRuleThickness">0,1,0,0</Thickness>   <!-- the 1 px top line of those sections -->

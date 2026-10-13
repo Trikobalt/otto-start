@@ -13,4 +13,6 @@ public sealed class PinnedAppViewModel : AppItemViewModel, IPinnedTileViewModel
     }
 
     public Guid Key { get; }
+
+    public TileDragState Drag { get; } = new();
 }

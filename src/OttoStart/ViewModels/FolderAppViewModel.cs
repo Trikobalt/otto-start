@@ -16,4 +16,7 @@ public sealed class FolderAppViewModel : AppItemViewModel
     }
 
     public Guid FolderKey { get; }
+
+    /// <summary>Drag visuals: only <see cref="TileDragState.IsSource"/> applies (folder panel tiles are not drop targets).</summary>
+    public TileDragState Drag { get; } = new();
 }

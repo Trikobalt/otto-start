@@ -84,7 +84,8 @@ public partial class App : Application
         IconProvider icons = (app, dip, scale) => host.Icons.Get(app, dip, scale);
         var launch = new LaunchGate(LaunchFromPanelAsync).LaunchAsync;
         var body = new PanelViewModel(
-            new PinnedViewModel(icons, launch),
+            // Drops go through the model (saved, every view refreshed before it returns).
+            new PinnedViewModel(icons, launch, host.Model.Drop),
             new NewlyInstalledViewModel(icons, launch),
             new AllAppsViewModel(icons, launch),
             new SearchViewModel(icons, launch),

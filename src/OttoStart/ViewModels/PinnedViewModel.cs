@@ -18,6 +18,11 @@ namespace OttoStart.ViewModels;
 /// Start". Not before the first scan and state load, so a starting app never flashes it.</item>
 /// <item>Show all and the open folder are temporary (handoff "State and data"): <see cref="ResetTransientState"/>
 /// clears them when the menu closes.</item>
+/// <item>Dragging (step 12, handoff "Dragging in Pinned"): the view calls <see cref="BeginDrag"/>, <see cref="DragOver"/>
+/// for the tile under the cursor, then <see cref="Drop"/> or <see cref="EndDrag"/>. Meanwhile the header shows
+/// <see cref="DragHint"/> instead of Show all, the dragged tile is marked <see cref="TileDragState.IsSource"/> and the
+/// target shows its <see cref="TileDragState.Indicator"/>. Only the tiles shown (<see cref="Tiles"/>) are targets. A drop
+/// that creates a folder opens it and shows the "Folder created" hint on it (<see cref="HintFolder"/>).</item>
 /// </list>
 /// UI thread.
 /// </summary>
@@ -33,6 +38,12 @@ public sealed class PinnedViewModel : ObservableObject
 
     private readonly IconProvider _icons;
     private readonly Func<AppEntry, Task> _launch;
+    private readonly Func<DragSource, Guid, DropPosition, DropResult> _drop;
+    private StartState? _state;
+    private DragSource? _drag;
+    private bool _dragIsFolder;
+    private IPinnedTileViewModel? _target;
+    private PinnedFolderViewModel? _hintFolder;
     private Dictionary<Guid, IPinnedTileViewModel> _byKey = [];
     private IReadOnlyList<IPinnedTileViewModel> _entries = [];
     private bool _showAll;
@@ -43,10 +54,14 @@ public sealed class PinnedViewModel : ObservableObject
     /// <param name="icons">Icon source (the app's IconCache).</param>
     /// <param name="launch">Launches an app and closes the menu if that worked (SystemActions + PanelController), through the
     /// panel-wide <see cref="LaunchGate"/>.</param>
-    public PinnedViewModel(IconProvider icons, Func<AppEntry, Task> launch)
+    /// <param name="drop">Applies a drop to the state, saves and refreshes (<c>AppModel.Drop</c>, which raises the update
+    /// that calls <see cref="Update"/> before it returns). Null: drops are not applied.</param>
+    public PinnedViewModel(IconProvider icons, Func<AppEntry, Task> launch,
+        Func<DragSource, Guid, DropPosition, DropResult>? drop = null)
     {
         _icons = icons;
         _launch = launch;
+        _drop = drop ?? ((_, _, _) => DropResult.NotApplied);
         ToggleShowAllCommand = new RelayCommand(() => ShowAll = !ShowAll);
         CloseFolderCommand = new RelayCommand(CloseFolder);
     }
@@ -97,10 +112,37 @@ public sealed class PinnedViewModel : ObservableObject
                 old.IsOpen = false;
             if (value is not null)
                 value.IsOpen = true;
+            if (_hintFolder is not null && _hintFolder != value)
+                DismissFolderHint();
         }
     }
 
     public ICommand CloseFolderCommand { get; }
+
+    /// <summary>A drag is in progress (the header shows <see cref="DragHint"/> instead of Show all / Show less).</summary>
+    public bool IsDragging => _drag is not null;
+
+    /// <summary>What is being dragged, or null.</summary>
+    public DragSource? Dragging => _drag;
+
+    /// <summary>The header hint while dragging: "Drop to reorder" for a folder, else "Drop on an app to make a folder".</summary>
+    public string DragHint => PinnedDrag.HintText(_dragIsFolder);
+
+    /// <summary>The folder whose open panel shows the "Folder created — right-click it to rename" hint, or null.</summary>
+    public PinnedFolderViewModel? HintFolder
+    {
+        get => _hintFolder;
+        private set
+        {
+            var old = _hintFolder;
+            if (!Set(ref _hintFolder, value))
+                return;
+            if (old is not null)
+                old.ShowsCreatedHint = false;
+            if (value is not null)
+                value.ShowsCreatedHint = true;
+        }
+    }
 
     /// <summary>DPI scale of the panel's monitor; icons are requested at it (PanelViewModel.IconScale).</summary>
     public double IconScale
@@ -132,6 +174,7 @@ public sealed class PinnedViewModel : ObservableObject
     /// </summary>
     public void Update(StartState state, AppInventory inventory, bool isReady)
     {
+        _state = isReady ? state : null;
         var visible = isReady ? state.VisiblePinned(inventory) : [];
         var next = new Dictionary<Guid, IPinnedTileViewModel>();
         var entries = new List<IPinnedTileViewModel>(visible.Count);
@@ -163,6 +206,8 @@ public sealed class PinnedViewModel : ObservableObject
         if (_openFolder is { } open && (!next.TryGetValue(open.Key, out var current) || current != open))
             OpenFolder = null;
         ApplySlice();
+        if (_drag is not null)
+            ApplyDragVisuals();
     }
 
     /// <summary>Opens <paramref name="folder"/> (closing any other), or closes it if it is the open one.</summary>
@@ -171,11 +216,155 @@ public sealed class PinnedViewModel : ObservableObject
 
     public void CloseFolder() => OpenFolder = null;
 
-    /// <summary>The menu closed: back to collapsed, no folder open (temporary state, handoff "State and data").</summary>
+    /// <summary>The menu closed: back to collapsed, no folder open, no drag (temporary state, handoff "State and data").</summary>
     public void ResetTransientState()
     {
+        EndDrag();
         OpenFolder = null;
         ShowAll = false;
+    }
+
+    /// <summary>
+    /// A drag starts on <paramref name="tile"/>: a grid tile (<see cref="PinnedAppViewModel"/>,
+    /// <see cref="PinnedFolderViewModel"/>) or an app in the open-folder panel (<see cref="FolderAppViewModel"/>). Returns
+    /// false (nothing starts) for anything else, a tile no longer shown, before the state is loaded, or while a drag runs.
+    /// </summary>
+    public bool BeginDrag(object tile)
+    {
+        if (_drag is not null || _state is null)
+            return false;
+        DragSource? source = tile switch
+        {
+            FolderAppViewModel app when _byKey.TryGetValue(app.FolderKey, out var entry) &&
+                                        entry is PinnedFolderViewModel folder && folder.Items.Contains(app)
+                => DragSource.FromFolder(app.FolderKey, app.AppId),
+            IPinnedTileViewModel grid when _byKey.TryGetValue(grid.Key, out var entry) && entry == grid && Tiles.Contains(grid)
+                => DragSource.FromGrid(grid.Key),
+            _ => null,
+        };
+        if (source is null)
+            return false;
+
+        DismissFolderHint();
+        _drag = source;
+        _dragIsFolder = tile is PinnedFolderViewModel;
+        ApplyDragVisuals();
+        OnPropertyChanged(nameof(IsDragging));
+        OnPropertyChanged(nameof(Dragging));
+        OnPropertyChanged(nameof(DragHint));
+        return true;
+    }
+
+    /// <summary>
+    /// The cursor is over <paramref name="target"/> (null: over no tile) at <paramref name="relativeX"/> across it (0 = its
+    /// left edge, 1 = its right edge). Shows and returns the indicator: insertion line before/after, or the merge
+    /// highlight (left 28% / middle 44% / right 28%, or a 50% split when the drop can't merge). Nothing over the dragged
+    /// tile itself or a tile not shown.
+    /// </summary>
+    public DropIndicator DragOver(IPinnedTileViewModel? target, double relativeX)
+    {
+        var indicator = IndicatorFor(target, relativeX);
+        SetTarget(indicator == DropIndicator.None ? null : target, indicator);
+        return indicator;
+    }
+
+    /// <summary>The cursor left the grid: no tile shows an indicator.</summary>
+    public void ClearDropTarget() => SetTarget(null, DropIndicator.None);
+
+    /// <summary>
+    /// Drops on <paramref name="target"/> at <paramref name="relativeX"/> (see <see cref="DragOver"/>) and ends the drag.
+    /// Where no indicator would show (no tile, the dragged tile itself) nothing changes. Otherwise the drop is applied,
+    /// saved and the section updated; if it created a folder, that folder opens and shows the "Folder created" hint.
+    /// </summary>
+    public DropResult Drop(IPinnedTileViewModel? target, double relativeX)
+    {
+        var source = _drag;
+        var position = PinnedDrag.PositionOf(IndicatorFor(target, relativeX));
+        EndDrag();
+        if (source is null || target is null || position is not { } at)
+            return DropResult.NotApplied;
+
+        var result = _drop(source, target.Key, at);
+        if (result.CreatedFolderKey is { } created && _byKey.TryGetValue(created, out var entry) &&
+            entry is PinnedFolderViewModel folder && Tiles.Contains(folder))
+        {
+            OpenFolder = folder;
+            HintFolder = folder;
+        }
+
+        return result;
+    }
+
+    /// <summary>The drag ended (dropped, cancelled with Esc, released elsewhere, or the menu closed): clear its visuals.</summary>
+    public void EndDrag()
+    {
+        if (_drag is null)
+            return;
+        _drag = null;
+        _dragIsFolder = false;
+        SetTarget(null, DropIndicator.None);
+        ApplyDragVisuals();
+        OnPropertyChanged(nameof(IsDragging));
+        OnPropertyChanged(nameof(Dragging));
+        OnPropertyChanged(nameof(DragHint));
+    }
+
+    /// <summary>Hides the "Folder created" hint (its time is up, the next press in the panel, the folder closed, a new drag).</summary>
+    public void DismissFolderHint() => HintFolder = null;
+
+    private DropIndicator IndicatorFor(IPinnedTileViewModel? target, double relativeX)
+    {
+        if (_drag is not { } source || _state is not { } state || target is null || !Tiles.Contains(target))
+            return DropIndicator.None;
+        if (!source.IsFromFolder && source.Key == target.Key)
+            return DropIndicator.None;
+        // The dragged item vanished mid-drag (a re-scan hid it; its entry stays in the state for the grace period): a
+        // drop would move an entry the user can't see, so nothing is offered.
+        if (!IsShown(source))
+            return DropIndicator.None;
+        return PinnedDrag.IndicatorFor(relativeX, state.CanMerge(source, target.Key));
+    }
+
+    /// <summary>The dragged item is still on screen: its grid tile, or its app in a shown folder.</summary>
+    private bool IsShown(DragSource source)
+    {
+        if (!_byKey.TryGetValue(source.Key, out var entry) || !Tiles.Contains(entry))
+            return false;
+        return !source.IsFromFolder ||
+               (entry is PinnedFolderViewModel folder && folder.Items.Any(i => AppIds.Comparer.Equals(i.AppId, source.AppId)));
+    }
+
+    private void SetTarget(IPinnedTileViewModel? target, DropIndicator indicator)
+    {
+        if (_target is not null && _target != target)
+            _target.Drag.Indicator = DropIndicator.None;
+        _target = target;
+        if (target is not null)
+            target.Drag.Indicator = indicator;
+    }
+
+    /// <summary>
+    /// Marks the dragged tile (35% opacity) and drops the target if its tile, or the dragged item, went away (a re-scan
+    /// mid-drag).
+    /// </summary>
+    private void ApplyDragVisuals()
+    {
+        var source = _drag;
+        foreach (var entry in _entries)
+        {
+            entry.Drag.IsSource = source is { IsFromFolder: false } && source.Key == entry.Key;
+            if (entry is PinnedFolderViewModel folder)
+            {
+                foreach (var item in folder.Items)
+                {
+                    item.Drag.IsSource = source is { IsFromFolder: true } && source.Key == folder.Key &&
+                                         AppIds.Comparer.Equals(source.AppId, item.AppId);
+                }
+            }
+        }
+
+        if (_target is not null && (source is null || !Tiles.Contains(_target) || !IsShown(source)))
+            SetTarget(null, DropIndicator.None);
     }
 
     /// <summary>A tile was clicked: launch it (the app's <see cref="LaunchGate"/> ignores clicks while a launch runs).</summary>
