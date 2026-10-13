@@ -1,61 +1,72 @@
-# Review — Step 4: State + rules (Core), re-review after fixes
+# Review — Step 5: Search (Core)
 
-_2026-10-12, reviewer. Scope: the uncommitted working tree after the implementer's fixes for the
-first step 4 review (7 findings, plus the step 7 note about `AppInventory.Empty`). I re-read
-`StateStore`, the `StartState` validation changes, the `StartMenuScanner` and `AppInventory` diffs,
-and the new tests. I also read the "Step 4 — review fixes" notes in STATUS.md._
+_2026-10-12, reviewer_
 
-`dotnet build`: 0 warnings, 0 errors. `dotnet test`: 286 passed, 0 failed, 0 skipped (was 258).
+Scope: uncommitted working tree: `src/OttoStart.Core/Search/AppSearch.cs`, `SearchResult.cs`,
+`tests/OttoStart.Core.Tests/Search/AppSearchTests.cs`, `docs/STATUS.md`.
+Checked against PLAN step 5, the handoff README "Search results", the prototype's `renderVals()`
+filter, DECISIONS (search covers app names only, display or original), and the round-2 overrides.
 
-## First-review findings: status
-1. **Unverifiable or blank root counted as complete — fixed.** `DefaultRoots()` uses
-   `SpecialFolderOption.DoNotVerify`. Blank roots are no longer filtered out, and `ScanRoot`
-   reports them as incomplete. Invalid paths (`ArgumentException`) are also incomplete. Tested by
-   `BlankRoot_IsIncomplete_NotSkipped`.
-2. **Save could delete the only copy — fixed.** `File.Move(temp, path, overwrite: true)` renames in
-   one step. The temp file is deleted only while state.json exists. `Load` recovers from a temp file
-   that parses. Tested: recovery, a garbage temp file, a stale temp file, and
-   `FailedSave_WithNoStateFile_KeepsTheTempFile`.
-3. **`Load` could throw — fixed.** `InvalidOperationException` and `ArgumentException` are now
-   treated as `Corrupt`. Tested: lone surrogates and invalid UTF-8.
-4. **Unpaired-surrogate appIds — fixed.** Every entry point rejects them, so nothing about such an
-   app is saved, and no lossy round-trip can orphan its state.
-5. **Window between root probe and listing — fixed.** `RootExists` runs again after the listing.
-   Tested: deny ACE and deletion during the listing.
-6. **Locked file at start-up — fixed, with a deviation (see below).** `Load` makes 5 attempts,
-   250 ms apart. A later successful `Load` turns saving back on.
-7. **Missing tests — added.** A mixed random walk (3 seeds × 3000 steps, all invariants, including
-   pinned ⊆ dismissedNew), a clock moving backwards, non-ASCII round-trips, and the cases above.
-- **Step 7 note:** `AppInventory.Empty` is now `NotScanned`, which is incomplete. `isComplete` no
-  longer has a default. Tested by `NotScanned_NeverStartsTheGracePeriod`.
+`dotnet build`: 0 warnings, 0 errors. `dotnet test`: 321 passed, 0 failed, 0 skipped.
 
-## The deviation on #6 (Save does not re-try Load): accepted
-The implementer is right. After an `Unreadable` load, the in-memory state is an empty placeholder.
-Suppose `Save` re-read the file and then wrote. Writing the placeholder would overwrite the user's
-real state. Writing the file's contents would silently discard the session's changes, and `Save`
-cannot know which the caller wants. Only the caller can adopt the reloaded state. So the job of
-calling `Load` again and adopting its result belongs to the host (step 7), as STATUS describes.
-The two notes below are about how step 7 must do that.
+## Findings
 
-## Remaining findings
-1. **Performance (low, applies to step 7):** `src/OttoStart.Core/State/StateStore.cs:62-65`.
-   `Load` blocks with `Thread.Sleep` for up to about 1 s while the file stays locked. STATUS tells
-   step 7 to call `Load` again "on the next menu open". If that runs on the UI thread while the lock
-   persists, every menu open freezes for about 1 s, which breaks the < 100 ms acceptance criterion.
-   **Fix (in step 7, or here):** run that re-load off the UI thread and hand the result to the UI
-   thread, or add a single-attempt re-load for that path. Record this in the step 7 notes.
+1. **src/OttoStart.Core/Search/AppSearch.cs:53** (correctness, culture): matching uses
+   `CultureInfo.CurrentCulture.CompareInfo`, so on a Turkish or Azerbaijani culture a lower-case
+   `i` doesn't match an upper-case `I`. Under `tr-TR` (verified with a scratch program against the
+   built Core dll), `"int"` finds nothing in `"Internet Explorer"`, and `"i"` finds `"Visio"` but not
+   `"Instagram"` or `"Internet Explorer"`. Under `en-US` all of these match.
+   The prototype's `toLowerCase().includes()` does not depend on the locale, and the spec says
+   "case-insensitive", so English app names have to match on every culture. In WPF,
+   `CurrentCulture` follows the user's regional format, not the Windows display language, so an
+   English Windows with Turkish regional settings is affected too.
+   Fix: use `CultureInfo.InvariantCulture.CompareInfo` for `IndexOf` and for the ignorable-query
+   check. I verified that the invariant compare, with the thread culture set to `tr-TR`, still
+   meets every current test expectation: "int" finds "Internet Explorer", "über" finds
+   "Übersetzer", "ЖУР" finds "Журнал", "CAFÉ" finds "Café" but "cafe" does not, "abc" doesn't
+   find "ＡＢＣ" but "ａｂｃ" does, and a zero-width space compares equal to "". The A→Z sort can
+   stay culture-aware, which matches `StartState`'s All-list sort.
 
-## Notes (not defects)
-- **Adopt the state after a successful re-load.** `Load()` turns saving back on (`CanSave` = true)
-  whether or not the caller adopts the state it returns. If step 7 calls `Load()` but keeps the
-  empty placeholder, the next `Save` overwrites the user's real state. The XML doc says this, but
-  step 7 must replace its `StartState` with the result every time.
-- **Apps with an invalid appId can't be pinned or launched-marked.** `Pin` and `MarkLaunched`
-  return false for them. Such an app (an unpaired surrogate in its path) can't be pinned, and while
-  its install date is recent it stays in Newly installed. This is very rare and acceptable; the UI
-  may want to hide "Pin to Start" when `Pin` would fail.
+2. **tests/OttoStart.Core.Tests/Search/AppSearchTests.cs** (missing test): there is no test for the
+   Turkish-I case, so finding 1 passes the whole suite. Add a test that searches `"int"` (and
+   `"INST"`) under `culture: "tr-TR"` and expects `"Internet Explorer"` / `"Instagram"`.
+
+3. **src/OttoStart.Core/Search/AppSearch.cs:11-13** and **STATUS "Step 5 — decisions"**
+   (doc accuracy, minor): "case only" overstates it. ICU's `IgnoreCase` also treats ligatures and
+   ignorable characters as equal. `"fi"` finds `"ﬁle tool"` (U+FB01), and `"notepad"` finds
+   `"Note­pad"` (soft hyphen), but the prototype matches neither. This is harmless and arguably
+   better. Reword the comment to "case-insensitive; accents and width significant" so it doesn't
+   promise more than it does. No code change needed. Finding 1's fix keeps this behavior.
+
+## Checked and OK
+- **Spec match.** The query is trimmed with `string.Trim()`; inner spaces are kept. Blank means
+  no search (`IsSearch` false). The search is a "contains" match on the display name or, for a
+  renamed app, the original name. Folder names and appIds are not searched. Each app appears once,
+  because `AppInventory` is unique by appId. The second line is the folder name, or "Apps" for
+  folderless and packaged apps. The count text is "No apps found" / "1 app" / "N apps".
+- **Missing apps.** Only `inventory.Apps` is iterated, so a pinned or renamed appId that is absent
+  from the inventory can't be found by either name. A test covers this.
+- **Ordering.** The spec doesn't set an order; the prototype uses inventory order. Prefix matches
+  on either name come first, then the rest. Each group is sorted by display name, then folder line,
+  then appId, which is a strict total order (the appId tie-break uses `AppIds.Comparer`, the same
+  comparer the inventory dedupes with, so the order never depends on input order). The
+  prefix-on-original logic (lines 67–73) is correct: when the display name only contains the query
+  but the original name starts with it, the app moves into the prefix group.
+- **Ignorable-only query** (e.g. U+200B, which `Trim` keeps): it counts as a search and matches
+  nothing. It is handled before the loop.
+- **Culture in tests: restored, and safe under xUnit's parallel runs.** The `Search` helper sets
+  `CultureInfo.CurrentCulture` and restores it in `finally`. In .NET that setter only affects the
+  current thread's async flow; it does not change the process default
+  (`DefaultThreadCurrentCulture` is not touched). xUnit 2 runs test classes in parallel on separate
+  threads, so a culture set in one test can't leak into another. Tests that don't name a culture
+  are pinned to `en-US`, so the suite doesn't depend on the OS language. `NormalizeQuery`,
+  `IsSearch`, and `CountText` don't depend on culture.
+- **Conventions.** File-scoped namespaces match folders, one public type per file, and Core has no
+  WPF/WinForms reference.
 
 ## Verdict
-**approve.** All seven findings are fixed and tested. The deviation on #6 is the safer design. The
-one remaining item is a step 7 concern; record it in STATUS for step 7, and it doesn't block the
-commit.
+**approve with fixes**: fix finding 1 and add the test in finding 2. Finding 3 is a comment
+wording change.
+
+---
+_2026-10-12, orchestrator: findings 1–3 fixed and verified (invariant-culture matching, tr-TR tests, comment wording); 326/326 tests pass._

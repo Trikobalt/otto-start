@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-10-12 by implementer (step 4)_
+_Last updated: 2026-10-12 by implementer (step 5)_
 
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
@@ -8,7 +8,8 @@ full v1 (14 steps). The orchestrator runs the cycle autonomously (DECISIONS 2026
 Step 2 (Shortcut inventory) committed. Step 3 (Packaged apps) implemented and reviewed (approve
 with fixes); REVIEW.md findings 1–3 fixed (4 was an orchestrator CLAUDE.md edit). Step 4 (State +
 rules) implemented, including the scanner fix carried over from the step 3 re-review; reviewed
-(approve with fixes) and all REVIEW.md findings fixed. Not committed.
+(approve with fixes) and all REVIEW.md findings fixed. Step 5 (Search) implemented and reviewed
+(approve with fixes); REVIEW.md findings 1–3 fixed. Not committed.
 
 ## Plan progress
 | Step | State | Notes |
@@ -17,7 +18,8 @@ rules) implemented, including the scanner fix carried over from the step 3 re-re
 | 2 | done (2026-10-12) | Shortcut inventory in `src/OttoStart.Core/Inventory/` |
 | 3 | review fixes done (2026-10-12), ready to commit | Packaged apps + merge + scan completeness; 101 tests pass (5 integration) |
 | 4 | review fixes done (2026-10-12), ready to commit | State + rules in `src/OttoStart.Core/State/`; scanner root fix; `dismissedNew`; 286 tests pass (5 integration) |
-| 5–14 | not started | |
+| 5 | review fixes done (2026-10-12), ready to commit | Search in `src/OttoStart.Core/Search/`; 326 tests pass (5 integration) |
+| 6–14 | not started | |
 
 ## Step 2 — what was built
 - `Inventory/AppEntry` (record): `AppId`, `Name` (original name), `FolderName` (null = folderless),
@@ -299,6 +301,46 @@ All seven REVIEW.md findings, plus the step 7 note:
   placeholder can never start the grace period (test added). The constructor's `isComplete`
   parameter no longer has a default: a complete inventory, empty or not, is built explicitly with
   `isComplete: true`. All callers and tests updated.
+
+## Step 5 — what was built
+In `src/OttoStart.Core/Search/` (namespace `OttoStart.Core.Search`); tests in
+`tests/OttoStart.Core.Tests/Search/AppSearchTests.cs` (40 cases, incl. tr-TR and ligature/soft-hyphen
+  cases from the review).
+- **`AppSearch`** (static): `Search(query, AppInventory, StartState)` → `IReadOnlyList<SearchResult>`;
+  `NormalizeQuery(query)` (`string.Trim()`, null when blank) and `IsSearch(query)` (the UI switches to
+  the search view when true); `CountText(count)` → "No apps found" / "1 app" / "N apps" (the UI
+  upper-cases it); `NoFolderName` = "Apps".
+- **`SearchResult(App, DisplayName, FolderName)`**: display name via `StartState.DisplayName`; folder
+  line = `AppEntry.FolderName` or "Apps" (folderless and packaged apps).
+- Searches `inventory.Apps` only — every app the All list shows, packaged apps included. Apps hidden
+  as missing (state for an appId not in the current inventory: pins, renames) are never found, by
+  either name. The inventory is already unique by appId (`AppIds.Comparer`), so each app appears once,
+  also when it matches on both names. Folder names and appIds are not searched.
+- Threading: UI thread, like every `StartState` query.
+
+## Step 5 — decisions (implementer)
+- **Matching:** `CultureInfo.InvariantCulture.CompareInfo.IndexOf(name, query, CompareOptions.IgnoreCase)`
+  on the display name, and on the original name when the app is renamed (review fix 1: the
+  current culture broke English names under tr-TR, where "int" did not find "Internet Explorer").
+  It is case-insensitive; **accents and full-/half-width forms stay significant** ("cafe" does not
+  find "Café"; "CAFÉ" does). Being a linguistic (ICU) comparison, it also treats ligatures as their
+  letters ("fi" finds "\uFB01le") and skips ignorable characters such as a soft hyphen ("notepad" finds
+  "Note\u00ADpad"); the prototype's `toLowerCase().includes()` does neither — harmless. Why not
+  ignore accents: the spec says "case-insensitive", and this is the simplest rule to predict.
+  Easy to change later (`AppSearch.MatchOptions`). The A→Z sort stays current-culture, like the
+  All list.
+- **A query of only collation-ignorable characters** (e.g. a lone zero-width space, which `Trim` keeps)
+  is a search (`IsSearch` true) but matches nothing — culture-aware `IndexOf` would otherwise match
+  every name.
+- **Order (spec leaves it open):** apps whose display name **or original name** starts with the query
+  first, then the other matches; within each group A→Z by display name (current culture, ignore case),
+  then by folder line, then by appId — fully deterministic, independent of inventory order.
+  "Starts with" = `IndexOf` returns 0.
+- Measurement (this machine, Release, warm, real `ScanAll()` inventory of 248 apps, 10 renamed,
+  20 000 runs each): ASCII queries 17–51 µs per search ("s": 149 results, 51 µs, ~15 KB allocated;
+  "co": 33 results, 24 µs; no match: 22 µs, 64 B). A non-ASCII query ("é") takes the slower ICU path:
+  ~210 µs. All well under 1 ms. Allocation is the result list/records only. Scratch benchmark not in
+  the repo.
 
 ## For the next role
 - Review fixes (2026-10-12): (1) `ShortcutReader.GetDisplayName(path, fallback)` now also catches
