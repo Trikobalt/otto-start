@@ -95,4 +95,109 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool DestroyIcon(IntPtr hIcon);
+
+    // ---- Power (WindowsPowerActions) ----------------------------------------------------------
+
+    public const uint TokenAdjustPrivileges = 0x20;
+    public const uint TokenQuery = 0x8;
+    public const uint SePrivilegeEnabled = 0x2;
+    public const int ErrorNotAllAssigned = 1300;
+    public const string SeShutdownName = "SeShutdownPrivilege";
+
+    // InitiateShutdown flags.
+    public const uint ShutdownRestart = 0x4;
+    public const uint ShutdownPowerOff = 0x8;
+
+    // ExitWindowsEx.
+    public const uint EwxLogoff = 0x0;
+
+    /// <summary>SHTDN_REASON_FLAG_PLANNED | SHTDN_REASON_MAJOR_OTHER | SHTDN_REASON_MINOR_OTHER.</summary>
+    public const uint ShutdownReasonPlannedOther = 0x80000000;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Luid
+    {
+        public uint LowPart;
+        public int HighPart;
+    }
+
+    /// <summary>TOKEN_PRIVILEGES with exactly one LUID_AND_ATTRIBUTES.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct TokenPrivileges
+    {
+        public uint PrivilegeCount;
+        public Luid Luid;
+        public uint Attributes;
+    }
+
+    [DllImport("kernel32.dll")]
+    public static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool LookupPrivilegeValueW(string? systemName, string name, out Luid luid);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool AdjustTokenPrivileges(IntPtr tokenHandle, [MarshalAs(UnmanagedType.Bool)] bool disableAllPrivileges,
+        ref TokenPrivileges newState, uint bufferLength, IntPtr previousState, IntPtr returnLength);
+
+    /// <summary>Returns ERROR_SUCCESS (0) or a Win32 error code.</summary>
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    public static extern uint InitiateShutdownW(string? machineName, string? message, uint gracePeriod,
+        uint shutdownFlags, uint reason);
+
+    [DllImport("powrprof.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    public static extern bool SetSuspendState([MarshalAs(UnmanagedType.U1)] bool hibernate,
+        [MarshalAs(UnmanagedType.U1)] bool force, [MarshalAs(UnmanagedType.U1)] bool wakeupEventsDisabled);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool ExitWindowsEx(uint flags, uint reason);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetDpiForSystem();
+
+    // ---- Host window and session end (HostWindow, WpfSessionEndGuard) ---------------------------
+
+    public const int WmQueryEndSession = 0x0011;
+    public const int WmEndSession = 0x0016;
+    public const int WmSettingChange = 0x001A;
+    public const int GwlpWndProc = -4;
+    public const int WsExToolWindow = 0x80;
+
+    public delegate IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+
+    [DllImport("kernel32.dll")]
+    public static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool EnumThreadWindows(uint threadId, EnumWindowsProc callback, IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetClassNameW(IntPtr hwnd, [Out] char[] className, int maxCount);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    public static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    public static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr newLong);
+
+    [DllImport("user32.dll", EntryPoint = "CallWindowProcW")]
+    public static extern IntPtr CallWindowProc(IntPtr previous, IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    public static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
 }

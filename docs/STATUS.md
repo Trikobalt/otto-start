@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-10-13 by implementer (step 6 review fixes)_
+_Last updated: 2026-10-13 by implementer (step 7 review fixes)_
 
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
@@ -10,7 +10,8 @@ with fixes); REVIEW.md findings 1–3 fixed (4 was an orchestrator CLAUDE.md edi
 rules) implemented, including the scanner fix carried over from the step 3 re-review; reviewed
 (approve with fixes) and all REVIEW.md findings fixed. Step 5 (Search) implemented and reviewed
 (approve with fixes); REVIEW.md findings 1–3 fixed. Step 6 (Icons) implemented and reviewed (approve with fixes); REVIEW.md findings 1–7 fixed.
-Not committed.
+Step 7 (Resident host + system actions) implemented and reviewed (approve with fixes); REVIEW.md findings 1–5
+addressed. Not committed.
 
 ## Plan progress
 | Step | State | Notes |
@@ -21,7 +22,8 @@ Not committed.
 | 4 | review fixes done (2026-10-12), ready to commit | State + rules in `src/OttoStart.Core/State/`; scanner root fix; `dismissedNew`; 286 tests pass (5 integration) |
 | 5 | review fixes done (2026-10-12), ready to commit | Search in `src/OttoStart.Core/Search/`; 326 tests pass (5 integration) |
 | 6 | review fixes done (2026-10-13), ready to commit | Icons in `src/OttoStart/Icons/`; new `tests/OttoStart.Tests`; 326 + 57 tests pass |
-| 7–14 | not started | |
+| 7 | review fixes done (2026-10-13), ready to commit | Host in `src/OttoStart/Host/`, actions in `src/OttoStart/Actions/`; 326 + 171 tests pass |
+| 8–14 | not started | |
 
 ## Step 2 — what was built
 - `Inventory/AppEntry` (record): `AppId`, `Name` (original name), `FolderName` (null = folderless),
@@ -481,6 +483,215 @@ reboot would be slower).
 - Per-icon cost summed across workers rises a little with parallelism (5.7 vs 4.6 ms warm), but wall
   time scales almost linearly up to 4 workers. Packaged logos loaded from file are cheaper than the shell.
 - Memory: 4 sizes × 248 icons ≈ 1 MB of pixels at 100 %, ≈ 4 MB at 200 %.
+
+## Step 7 — what was built
+No window yet: the app runs in the tray. `MainWindow.xaml` is kept but never shown (step 8 can turn
+it into the panel or delete it).
+- **`Program.Main`** (custom entry point, `<StartupObject>OttoStart.Program</StartupObject>`): handles
+  `--register-startup` / `--unregister-startup` (write/remove the Run value, exit 0 or 1) and
+  `--icon-dump` first, then the single-instance check *before* WPF starts, so a second launch costs
+  only runtime start-up. **Step 8:** `App.xaml` is empty, so WPF generates no `InitializeComponent`;
+  once it gets resources (theme), call `app.InitializeComponent()` in `Program.RunApp` (comment there).
+- **`App`**: `ShutdownMode = OnExplicitShutdown`; creates `ResidentHost`; `ExitRequested` → `Shutdown(0)`;
+  `ToggleRequested` is a placeholder for step 8. `DispatcherUnhandledException` is logged and handled
+  (a bug in a handler must not end the resident app); `AppDomain.UnhandledException` is logged.
+  `OnExit` disposes the host. (Session end: see "Step 7 — review fixes".)
+- `Host/` (namespace `OttoStart.Host`):
+  - **`SingleInstance`**: named mutex `Local\OttoStart.<user SID>.Instance` + auto-reset event
+    `...Show`. The event is created by whichever process comes first, so a signal sent while the first
+    instance is still starting is seen once it listens. An abandoned mutex (crash) is taken over. A
+    background thread waits on the event and raises `Signaled` via `Dispatcher.BeginInvoke`.
+  - **`ToggleGuard`** (PLAN Risks): `NoteDeactivateHide()` and `ShouldToggle()` → false within 300 ms
+    after such a hide; the mark is used up either way. **Step 8 must call
+    `host.ToggleGuard.NoteDeactivateHide()`** when the panel hides because of Deactivated only (not on
+    Esc, launch, or toggle hides).
+  - **`ResidentHost`**: owns everything; `Start()`, `Exit()`, `Dispose()` (idempotent: watchers,
+    debouncers, scanner, save, `IconCache.Dispose`, tray). Exposes `Model`, `Icons`, `Actions`,
+    `ToggleGuard`, `Log`, and events `ToggleRequested` (UI thread, after the guard) and `ExitRequested`.
+    Optional `statePath` for tests.
+  - **`AppModel`** (UI thread): `Inventory` (starts as `AppInventory.NotScanned`), `State`,
+    `StateReady`, `NeedsReload`, `Changed` event, `AdoptLoad`, `AdoptInventory` (→ `InventoryDiff`),
+    `RecordLaunched`, `ReloadAsync`, `Save`. See decisions.
+  - **`InventoryScanner`**: serial background scans. `Request(ScanKind.Shortcuts|Packaged|All)`;
+    requests during a scan merge into one follow-up; the part not re-scanned is reused; the merge uses
+    `AppInventoryBuilder.Merge` with `IsComplete` = both parts' latest completeness. The first scan runs
+    both parts in parallel. `ScanReport` carries counts, completeness and timings for the log.
+  - **`InventoryDiff`**: added / removed / changed apps (changed = any field except `Name`/`FolderName`),
+    for the icon cache.
+  - **`StartMenuWatcher`**: one `FileSystemWatcher` per existing root (`StartMenuScanner.DefaultRoots()`),
+    subdirectories, FileName | DirectoryName | LastWrite, 64 KB buffer. `IsRelevant` (pure, tested):
+    .lnk/.url for any event; Created/Renamed of a folder; Deleted and renamed-away paths unless they
+    have a known non-app extension (they could have been folders); a folder's `Changed` is ignored.
+    `Error` (incl. buffer overflow) → log + change (full Start Menu re-scan); other errors also restart
+    the watcher.
+  - **`PackageWatcher`**: `PackageCatalog.OpenForCurrentUser()` **opens fine unpackaged** on this
+    machine ("PackageCatalog events: subscribed"); Installing / Uninstalling / Updating (on
+    `IsComplete`) and StatusChanged trigger a packaged re-scan. Not verified with a real install (we
+    don't install packages on Otto's machine), so the host *also* re-scans packaged apps when the menu
+    is toggled, at most once per 60 s (debounced 1 s so it doesn't compete with opening).
+  - **`Debouncer`**: quiet time + max delay, injectable `TimeProvider`. Start Menu: 200 ms quiet, 1 s
+    cap. Packages: 1 s quiet, 5 s cap.
+  - **`TrayIcon`**: WinForms `NotifyIcon`, tooltip "Otto Start", menu "Exit" (DECISIONS 2026-10-13
+    "Tray icon"). Icon = the exe's associated icon (the default apphost icon until we have our own).
+  - **`StartupRegistration`** + `IRunKey` / `RegistryRunKey`: value `OttoStart` = `"<full exe path>"`
+    under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. `Unregister` deletes the value whatever
+    it points at; a missing value is fine.
+  - **`Logger`**: `%LOCALAPPDATA%\OttoStart\log.txt` (path injectable), lines
+    `yyyy-MM-dd HH:mm:ss.fff zzz [pid] LEVEL message`, rolls to `log.1.txt` at 1 MB, never throws.
+    Opened per write with append-only rights (`FileSystemRights.AppendData`) so two processes can't
+    overwrite each other's lines (a plain `FileMode.Append` stream lost 9 of 200 lines in the
+    concurrency test).
+- `Actions/` (namespace `OttoStart.Actions`):
+  - **`SystemActions`** (UI thread): `LaunchAsync`, `RunAsAdministratorAsync`, `OpenFileLocationAsync`
+    (all `Task<bool>`, never throw; failures logged), `Power(PowerAction)`, and static
+    `CanRunAsAdministrator(app)` / `CanOpenFileLocation(app)` for enabling the right-click items. Shell
+    calls run on a short-lived background STA thread so a UAC prompt or a slow target never blocks the
+    UI. A *successful* launch or run-as calls `AppModel.RecordLaunched` (which saves).
+  - **`IShellLauncher`** / `ShellLauncher`: `Open(path, verb)` = `Process.Start` with
+    `UseShellExecute = true` on the .lnk/.url (no working directory, so the link's "Start in" applies);
+    `Activate(aumid)` = `IApplicationActivationManager.ActivateApplication` (new interop in
+    `Interop/IApplicationActivationManager.cs`); `Explorer(args)` = `%WINDIR%\explorer.exe args`.
+  - **`IPowerActions`** / `WindowsPowerActions` + `PowerAction` enum: sign out =
+    `ExitWindowsEx(EWX_LOGOFF)`; sleep = `SetSuspendState(false, false, false)`; restart / shut down =
+    `InitiateShutdownW(null, null, 0, SHUTDOWN_RESTART or SHUTDOWN_POWEROFF, planned/other)`. Sleep,
+    restart and shut down enable `SeShutdownPrivilege` first (`AdjustTokenPrivileges`, checking
+    `ERROR_NOT_ALL_ASSIGNED`). `SystemActions.Power` saves state first, then calls it; failures are
+    logged and return false. **Never run**: verified by code reading only; tests use `FakePower`.
+
+## Step 7 — decisions (implementer)
+- **Start-up order:** `StateStore.Load` and the first scan (both parts in parallel) start at once on the
+  thread pool. Each result is adopted on the UI thread as it arrives; `Reconcile` runs once both are in
+  (never against `NotScanned`) and saves if it changed anything. Every app's icon is then warmed at all
+  `IconCache.DipSizes` at the **system DPI** (`GetDpiForSystem`); the panel's monitor may differ, and
+  step 8 simply asks for that size (loaded on demand). On later scans: removed apps → `Icons.Remove`,
+  changed → `Icons.Refresh`, added → warmed.
+- **State placeholder (PLAN Risks):** until a load succeeds the state is a placeholder and **is never
+  saved** (`StateReady` false), regardless of `StateStore.CanSave` (that turns true inside the background
+  Load before the UI thread adopts the result, so relying on it would race). After an **Unreadable**
+  load, `NeedsReload` is true and `ReloadAsync` (thread-pool `Load`, adopted on the UI thread) runs after
+  every scan and on every toggle until it succeeds; the adopted state replaces the placeholder, is
+  reconciled with the current inventory and saved. Launches recorded meanwhile show at once (marked on
+  the placeholder) and are re-applied to the adopted state.
+- **Launch recording:** only on success. A cancelled UAC prompt or a missing target is logged and not
+  recorded. Packaged: if `ActivateApplication` fails, the explorer `shell:AppsFolder\<AUMID>` fallback
+  runs but is **not recorded** (review fix 2).
+- **Run as administrator (for the UI step):** enabled for .lnk shortcuts only (`CanRunAsAdministrator`).
+  **Disabled for packaged apps** (most can't elevate; the few that can, e.g. Terminal, would need a
+  manifest check; revisit if Otto asks) and **for .url apps** (protocol links have no `runas` verb).
+- **Open file location (for the UI step):** shortcuts → `explorer.exe /select,"<.lnk/.url path>"`.
+  Packaged apps → `explorer.exe "<InstallFolder>"`, enabled when `InstallFolder` is known
+  (`CanOpenFileLocation`). Checked as a standard user (Medium integrity, not elevated): listing
+  `C:\Program Files\WindowsApps` itself is denied, but a package folder
+  (`...\WindowsApps\Microsoft.WindowsCalculator_11.2607.0.0_x64__8wekyb3d8bbwe`) lists fine (21 entries),
+  and Explorer opened on it directly showed its contents (22 items, no permission prompt); the test
+  window was closed again. We never open the WindowsApps root itself.
+- **Power:** `InitiateShutdown` without `SHUTDOWN_HYBRID`, i.e. a full shutdown like the handoff's
+  `shutdown /s /t 0` (Windows' own Start uses Fast Startup when it is enabled; ours does not). No
+  "Update and shut down" variant. Sign out does not force apps closed (`EWX_LOGOFF` only).
+- **Exit path:** tray Exit → `ResidentHost.Exit()` → `Dispose()` (save; dispose icons, watchers,
+  tray) → `ExitRequested` → `Application.Shutdown(0)`; `Program` then releases the mutex.
+- **Missing Start Menu root:** not watched (logged). If it is created later it is only picked up by
+  the next scan (a change in the other root, or a restart). Both roots exist on any normal profile.
+- **Known limit:** a .lnk rewritten in place with identical fields (same target, icon path, creation
+  time) is re-scanned but its icon is not refreshed (the diff sees no change).
+
+## Step 7 — verification (2026-10-13)
+- `dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 326 passed; app 149 passed (57 icon tests +
+  92 new: ToggleGuard; Debouncer with a manual clock; Logger incl. rolling and two concurrent writers;
+  StartupRegistration with `FakeRunKey`; SystemActions with `FakeShell`/`FakePower` incl. launch →
+  record → save and the default STA runner; AppModel incl. Unreadable → reload → adopt on a locked temp
+  state file; InventoryScanner coalescing / reuse / completeness; InventoryDiff; SingleInstance (signal,
+  signal before listening, release, abandoned mutex); StartMenuWatcher on temp dirs; and one
+  `[Trait("Category", "Integration")]` test, `ResidentHostTests.StartToggleExit`, that runs the real host
+  on this machine with temp state and log: scan, toggle, guarded toggle, Exit).
+- **Watcher → inventory on a temp root** (real watcher + debouncer + scanner,
+  `AddOrRemoveShortcut_UpdatesInventoryWithinAboutOneSecond`): add a .lnk 390 ms, add a .url 243 ms,
+  remove the .lnk 220 ms. The real Start Menu was never written.
+- **Real run** (Debug exe): first scan adopted ~1.3–1.5 s after start ("Scan (All): 248 apps, 39
+  folders, complete True; shortcuts 200 (1203 ms), packaged 48 (736 ms), total 1215 ms"). Second
+  launches exited in **92–101 ms** (wall time incl. PowerShell's process start), exit code 0, and the
+  first instance logged "Toggle requested" for each. Exit via the tray menu could not be automated
+  (Windows 11 keeps new tray icons in the overflow, outside the UI Automation tree), so the real process
+  was **killed**; the Exit path is covered by the integration test. `--register-startup` wrote
+  `OttoStart = "<...>\bin\Debug\...\OttoStart.exe"` and `--unregister-startup` removed it (verified gone
+  with `reg query`). `--icon-dump` still works (248 apps, 0 fallbacks).
+- Left on the machine: `%LOCALAPPDATA%\OttoStart\state.json` (created by the real run: firstSeen for
+  248 apps, nothing else) and `%LOCALAPPDATA%\OttoStart\log.txt`. No OttoStart process, no Run entry.
+- **The stray second OttoStart.exe (PLAN Risks), mostly explained:** during each real run a second
+  `OttoStart.exe` existed for a few seconds with **our process as its parent**, an empty command line,
+  a working set like ours, and `Stop-Process` → "Access is denied". That matches a process
+  reflection/snapshot clone made by a protected service (antivirus or WER), not something our code
+  starts. It also appeared for the one-shot `--register-startup` and `--icon-dump` runs. A clone runs
+  none of our code, so it can't take the mutex; single-instance behaviour is unaffected.
+
+## Step 7 — review fixes (2026-10-13)
+All five REVIEW.md findings:
+1. **Environment refresh.** Launched apps inherit our environment, which was frozen at login. New
+   `Host/HostWindow` (an invisible top-level `HwndSource`, so it receives broadcasts) raises
+   `EnvironmentChanged` on WM_SETTINGCHANGE with lParam "Environment"; `EnvironmentRefresher` then reads
+   the registry (`RegistryEnvironmentSource`: HKLM `...\Session Manager\Environment`,
+   `HKCU\Volatile Environment` + its subkey for this session, `HKCU\Environment`; REG_SZ / REG_EXPAND_SZ,
+   read unexpanded) and applies the changes with `Environment.SetEnvironmentVariable`. The merge is a pure
+   function, `EnvironmentMerge.Compute(current, registry, previousRegistryNames)`:
+   - It starts from the current process environment, so per-session/per-process variables (SystemRoot,
+     COMPUTERNAME, ...) stay and can be used in expansions.
+   - It then applies machine, volatile and user variables in that order (REG_SZ before REG_EXPAND_SZ in
+     each), expanding `%NAME%` against what is built so far (unknown names stay as written, no recursive
+     expansion).
+   - User variables replace machine ones except `Path`, which becomes machine Path + ";" + user Path.
+   - **Removal is conservative:** a variable is removed only if the registry defined it at the previous
+     read (a snapshot of the registry's names is taken at start-up) and no longer does. Variables the
+     registry never defined are never touched.
+   - If any key can't be read (or the machine key is missing), nothing changes: a partial read would
+     look like deletions.
+   The log lists changed and removed names (never values). No refresh at start-up, as asked. Real check:
+   adding and deleting a test user variable (`[Environment]::SetEnvironmentVariable(..., 'User')`, which
+   broadcasts) logged "set ... OTTOSTART_ENVTEST2" and then "removed OTTOSTART_ENVTEST2". The test
+   variables were deleted again and HKCU\Environment is as before. Note that the first refresh of a
+   process started from a developer shell also resets Path/PATHEXT/PSModulePath to the registry's
+   values, which is what Explorer would give it.
+2. **Explorer fallback is not recorded.** If `ActivateApplication` fails, `explorer.exe
+   shell:AppsFolder\<AUMID>` still runs and `LaunchAsync` returns true (the menu closes), but the app is
+   not recorded as launched. The log line says "via explorer (fallback, unverified)".
+3. **Logger** writes the full `exception.ToString()` (type, message, HRESULT, stack, inner exceptions)
+   for every `Error(..., exception)`.
+4. **Session end: Otto Start now survives a cancelled sign-out or restart.**
+   - **Why WPF needs help:** WPF's `Application` handles WM_QUERYENDSESSION in its own hidden window (an
+     internal `HwndWrapper`, not an `HwndSource`, so it has no public hook). It raises `SessionEnding` and,
+     unless that is cancelled, calls `Shutdown()` immediately. Cancelling would block the user's session
+     end, which we never do.
+   - **`WpfSessionEndGuard`:** at start-up (from `OnStartup`, after `Application.Run` has created WPF's
+     windows) it subclasses the UI thread's existing top-level `HwndWrapper[...]` windows except our
+     host window. Three were found in the real run: WPF's application window, `MediaContextNotificationWindow`,
+     and one more. The guard answers WM_QUERYENDSESSION with TRUE itself and passes every other message
+     to the original window procedure. `Dispose` restores the original procedures where ours is still
+     current; the delegates stay referenced.
+   - **The host's own window:** on WM_QUERYENDSESSION it saves the state and answers TRUE (never
+     objects, never delays). On WM_ENDSESSION(TRUE) it exits (`Dispose` → `ExitRequested` →
+     `Shutdown(0)`). On WM_ENDSESSION(FALSE) it logs "Session end cancelled: still running".
+   - **App:** the `SessionEnding` handler is removed. With the guard, WPF never raises the event. If the
+     guard ever missed WPF's window, WPF's own `Shutdown()` still reaches `OnExit`, which disposes the
+     host, so the handler was redundant either way.
+   - **Real check:** WM_QUERYENDSESSION sent to all 10 top-level windows of the process: every one
+     answered 1 (TRUE), and the process stayed alive ("Session may end: state saved"). WM_ENDSESSION(FALSE)
+     → still alive, logged. WM_ENDSESSION(TRUE) to the host window → exit code 0 after 68 ms, log
+     "Session ending: exiting" → "Stopped". No real sign-out was performed.
+   - **Risk:** this relies on WPF's hidden windows being `HwndWrapper[...]` top-level windows that exist
+     when `OnStartup` runs (true for .NET 10 WPF). If a future WPF changes that, the guard finds nothing
+     and the old behaviour returns: exit on WM_QUERYENDSESSION, state saved. That costs a cold start
+     after a cancelled sign-out, nothing worse. The log line "Session-end guard on N WPF window(s)"
+     shows it working (N = 3 here).
+5. **Real-machine re-scan latency (for QA, step 15):** the temp-root figures above (220–390 ms) are not
+   what Otto gets. On this machine's real Start Menu, any shortcut change re-scans both Start Menu roots
+   (`ScanKind.Shortcuts`), which took 1203–1251 ms in the logged runs. End to end that is **about
+   1.4–1.5 s** (200 ms debounce quiet + ~1.2 s scan + adopt). PLAN says "about 1 s"; QA should judge
+   whether that is acceptable. If not, the fix is an incremental re-scan of only the changed top-level
+   folder.
+- Tests: app 171 (22 new: `EnvironmentMergeTests` incl. Path merge, expansion order, REG_SZ literal,
+  volatile, user-over-machine, conservative removal, name case, an `Expand` theory;
+  `EnvironmentRefresherTests` with a fake source and fake process environment, plus a read-only real
+  registry read; `HostWindowTests` for the messages and the guard on a stand-in `HwndSource`). The
+  fallback, logger and scanner-log tests were updated.
 
 ## For the next role
 - Review fixes (2026-10-12): (1) `ShortcutReader.GetDisplayName(path, fallback)` now also catches

@@ -202,3 +202,21 @@ these without having to classify every error.
   file at `%LOCALAPPDATA%\OttoStart\log.txt`. No UI for it in v1.
 **Why:** Otto's rule is "until used or moved to pinned", which reads as a one-way exit. The other two
 are low-stakes engineering calls.
+
+## 2026-10-13 — Start-at-login is registered explicitly, not on every run
+**Decision:** The HKCU Run entry is written only by an explicit command (`OttoStart.exe
+--register-startup` / `--unregister-startup`, used by the step 14 install script). It is never
+written automatically on launch.
+**Why:** Development builds run from `bin\Debug` many times. Auto-registering would point login
+startup at a throwaway build on Otto's machine.
+
+## 2026-10-13 — Tray icon: WinForms NotifyIcon
+**Decision:** The tray icon (see "Quit via system tray icon") is WinForms `NotifyIcon` with a
+`ContextMenuStrip` ("Exit"), enabled by `<UseWindowsForms>true</UseWindowsForms>` in the app project
+only. The two global usings that setting adds (`System.Drawing`, `System.Windows.Forms`) are removed
+in the csproj, and `Host/TrayIcon.cs` refers to WinForms through a `Forms` alias, so WPF names
+(`Application`, `Image`, ...) stay unambiguous. Core still has neither WPF nor WinForms.
+**Why:** Part of the Windows Desktop runtime the app already uses: no package, no extra files. Implementer's
+choice (step 7).
+**Alternatives rejected:** A third-party WPF tray library (an extra dependency for one menu item);
+hand-written `Shell_NotifyIcon` interop (more code to get right: taskbar re-creation, DPI, menu).

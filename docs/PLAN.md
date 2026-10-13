@@ -93,7 +93,11 @@ Each step is one implementer session, followed by an independent review.
 13. **Keyboard + accessibility (app)** — focus model and arrow keys across the grids and the tree,
     Enter, Menu key / Shift+F10, Esc order (popup first, then the menu). Focus outlines, UI
     Automation names and patterns, the live region, high contrast, and reduced motion.
-14. **QA pass** — a QA role checks every acceptance criterion below and in the handoff. Fix rounds
+14. **Install** — `dotnet publish` (Release, self-contained not required) into
+    `%LOCALAPPDATA%\Programs\OttoStart`, with a small install/uninstall script that copies the
+    files, registers the HKCU Run entry, and tells Otto how to pin the exe to the taskbar. Uninstall
+    removes the Run entry and the files but leaves state.json.
+15. **QA pass** — a QA role checks every acceptance criterion below and in the handoff. Fix rounds
     follow as needed.
 
 ## Acceptance criteria

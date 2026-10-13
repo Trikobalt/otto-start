@@ -18,7 +18,9 @@ shown/hidden. See docs/DECISIONS.md (2026-10-12).
 ## Commands
 All from the project root. `global.json` pins the .NET 10 SDK (10.0.300, rollForward latestFeature).
 - Build: `dotnet build`
-- Run: `dotnet run --project src/OttoStart`
+- Run: `dotnet run --project src/OttoStart` (resident, tray icon with Exit; a second start signals the first and exits).
+  Switches: `--register-startup` / `--unregister-startup` (HKCU Run value; never run on a normal launch).
+  Log: `%LOCALAPPDATA%\OttoStart\log.txt`.
 - Test: `dotnet test` (all), or `dotnet test --filter "Category!=Integration"` (unit tests only)
 
 ## Layout
@@ -31,7 +33,7 @@ global.json      SDK pin
 src/OttoStart/        WPF app (net10.0-windows10.0.19041.0): window, Win32 interop, icons, launching
 src/OttoStart.Core/   UI-free logic (net10.0-windows10.0.19041.0, no WPF/WinForms): inventory, search, config
 tests/OttoStart.Core.Tests/  xUnit tests for Core
-tests/OttoStart.Tests/       xUnit tests for the app (UseWPF; internals via InternalsVisibleTo): icons
+tests/OttoStart.Tests/       xUnit tests for the app (UseWPF; internals via InternalsVisibleTo): icons, host, actions
 .claude/agents/  role instances for this project
 .claude/skills/  skills for this project
 ```
