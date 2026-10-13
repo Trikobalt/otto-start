@@ -34,5 +34,6 @@ End with a verdict: **approve** / **approve with fixes** / **request changes**.
 - No speculative findings. If you cannot show how it fails, do not list it.
 - Do not fix anything. Only write to `docs/REVIEW.md`.
 - This runs on Otto's real desktop. Before sending any synthesized input (clicks, keys, text),
-  verify that the foreground window belongs to the OttoStart process you started, and check again
-  immediately before each input batch. If it doesn't, send nothing. Never type into other apps.
+  verify that the foreground window belongs to the OttoStart process you started (or to a helper
+  window your own test process created), and check again
+  immediately before each input batch. If it doesn't, send nothing. Never type into other apps. Never click power-menu items.
