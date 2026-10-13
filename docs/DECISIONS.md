@@ -91,3 +91,16 @@ Non-UI work (inventory, search, pin storage, resident process, base panel) can p
 No settings window in v1.
 **Why:** Keep one source of truth for the high-fidelity design.
 **Alternatives rejected:** Orchestrator designing the additions in the existing style.
+
+## 2026-10-12 — Quit via system tray icon
+**Decision:** Otto Start shows a system tray icon with an "Exit" item. (WPF has no built-in tray
+icon; use WinForms NotifyIcon via `<UseWindowsForms>` or a small library — implementer's choice,
+recorded here when made.)
+**Why:** Standard for resident apps; available in phase 1, before the round-2 power menu exists.
+**Alternatives rejected:** "Exit Otto Start" in the round-2 power menu only.
+
+## 2026-10-12 — Multi-monitor: open on the clicked taskbar's monitor
+**Decision:** The panel opens on the monitor whose taskbar was clicked (in practice: the monitor
+containing the cursor at signal time), matching Windows' own Start menu.
+**Why:** Otto's choice.
+**Alternatives rejected:** Always the primary monitor.

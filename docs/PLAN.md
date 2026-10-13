@@ -56,11 +56,12 @@ Each step is one implementer session. Steps 2–7 are Core/interop and independe
    Verify: unit tests, including a renamed app found by both names.
 7. **Resident host** — single-instance mutex plus a show/toggle signal. HKCU Run key registration.
    FileSystemWatcher with debounced re-scan. Launching: ShellExecute for .lnk, AUMID activation
-   for packaged apps, and a launch record for each.
-   Verify: a second start exits quickly and the first instance logs the signal; adding or removing a
+   for packaged apps, and a launch record for each. System tray icon with "Exit"
+   (DECISIONS 2026-10-12).
+   Verify: Exit from the tray ends the process; a second start exits quickly and the first instance logs the signal; adding or removing a
    .lnk updates the inventory within about 1 s.
 8. **Panel shell** — borderless window with 14px radius, border, and shadow per the design tokens.
-   Positioned 8px above the taskbar, centered on the taskbar's monitor, per-monitor DPI aware.
+   Positioned 8px above the taskbar, centered on the monitor whose taskbar was clicked (cursor's monitor; DECISIONS 2026-10-12), per-monitor DPI aware.
    Show/hide, the riseIn animation, and hide on Esc or loss of focus.
    Verify: opens and closes from the pin; correct position at 100%/150% scale and with auto-hide taskbar.
 9. **Pinned grid** — 6-column grid, "Show all"/"Show less" (12 tiles collapsed), folder tiles with
@@ -87,10 +88,7 @@ Each step is one implementer session. Steps 2–7 are Core/interop and independe
 - [ ] The visuals match the 2026-09-20 spec values (colors, sizes, radii, spacing).
 
 ## Open questions
-- **How do you quit the app?** The design has no tray icon. Options: a tray icon with "Exit", or
-  an entry in the round-2 power menu. Needed by step 7.
-- **Multi-monitor:** open on the monitor with the taskbar that was clicked (default), or always on
-  the primary monitor?
+None. Risks:
 - **Toggle race:** clicking the pin while the panel is open first deactivates the panel (which hides
   it), then sends the signal (which reopens it). Step 7/8 must treat a signal that arrives within
   ~300 ms of a deactivate-hide as "close". Noted as a risk, not a question.

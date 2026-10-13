@@ -11,7 +11,7 @@ Round-2 design brief written for Claude Design; Otto is taking it there.
 ## Plan progress
 | Step | State | Notes |
 |------|-------|-------|
-| 1–10 | not started | PLAN.md phase 1 written 2026-10-12; 2 open questions for Otto at the bottom |
+| 1–10 | not started | PLAN.md phase 1 written 2026-10-12; open questions resolved; ready for step 1 |
 
 ## For the next role
 - UI spec: `design/handoff/2026-09-20-start-menu-redesign/` (base) — round 2 pending, see
