@@ -1,72 +1,57 @@
-# Review — Step 5: Search (Core)
+# Review — Step 6: Icons (app), re-review after fixes
 
-_2026-10-12, reviewer_
+_2026-10-13, reviewer_
 
-Scope: uncommitted working tree: `src/OttoStart.Core/Search/AppSearch.cs`, `SearchResult.cs`,
-`tests/OttoStart.Core.Tests/Search/AppSearchTests.cs`, `docs/STATUS.md`.
-Checked against PLAN step 5, the handoff README "Search results", the prototype's `renderVals()`
-filter, DECISIONS (search covers app names only, display or original), and the round-2 overrides.
+Scope: the uncommitted working tree after the implementer's fixes to the first step 6 review:
+`src/OttoStart/Icons/` (IconCache, IconExtractor, PackagedLogo, AppIcon), `src/OttoStart/OttoStart.csproj`
+(InternalsVisibleTo), the new `tests/OttoStart.Tests/` project (57 tests), `OttoStart.sln`, `CLAUDE.md`
+(layout and test conventions), `docs/STATUS.md`. Checked against the previous review's findings 1-7,
+PLAN step 6 and the handoff README "Assets".
 
-`dotnet build`: 0 warnings, 0 errors. `dotnet test`: 321 passed, 0 failed, 0 skipped.
+`dotnet build`: 0 warnings, 0 errors. `dotnet test`, run 3 times: OttoStart.Tests 57/57 and
+OttoStart.Core.Tests 326/326 passed every time, so the timing-based IconCache tests did not flake.
 
-## Findings
+## Previous findings: status
 
-1. **src/OttoStart.Core/Search/AppSearch.cs:53** (correctness, culture): matching uses
-   `CultureInfo.CurrentCulture.CompareInfo`, so on a Turkish or Azerbaijani culture a lower-case
-   `i` doesn't match an upper-case `I`. Under `tr-TR` (verified with a scratch program against the
-   built Core dll), `"int"` finds nothing in `"Internet Explorer"`, and `"i"` finds `"Visio"` but not
-   `"Instagram"` or `"Internet Explorer"`. Under `en-US` all of these match.
-   The prototype's `toLowerCase().includes()` does not depend on the locale, and the spec says
-   "case-insensitive", so English app names have to match on every culture. In WPF,
-   `CurrentCulture` follows the user's regional format, not the Windows display language, so an
-   English Windows with Turkish regional settings is affected too.
-   Fix: use `CultureInfo.InvariantCulture.CompareInfo` for `IndexOf` and for the ignorable-query
-   check. I verified that the invariant compare, with the thread culture set to `tr-TR`, still
-   meets every current test expectation: "int" finds "Internet Explorer", "über" finds
-   "Übersetzer", "ЖУР" finds "Журнал", "CAFÉ" finds "Café" but "cafe" does not, "abc" doesn't
-   find "ＡＢＣ" but "ａｂｃ" does, and a zero-width space compares equal to "". The A→Z sort can
-   stay culture-aware, which matches `StartState`'s All-list sort.
+1. **Exceptions escaping TryExtract / no fallback**: fixed. `TryLoadDark` is now inside `TryExtract`'s
+   `try`, and both catch every exception. `IconCache.Load` uses the generic icon whenever the result
+   is null, including after an exception. Re-ran the 24000×24000-PNG reproduction: `TryExtract`
+   returns null and nothing is thrown, so the cache shows the generic icon.
+2. **Logo path escaping the install folder**: fixed. `ContainedPath` rejects rooted, drive-relative,
+   UNC and `..`-escaping paths before any file-system call. `IsLocalFolder` also rejects UNC and
+   `\\?\` install folders. Re-ran the reproductions: `..\outside\evil.png`, the absolute path and the
+   `\\127.0.0.1\c$\...` value all give `FindDarkLogo` = null, and a well-formed package still resolves.
+   Theory tests cover 13 path cases.
+3. **No size limit on the logo file**: fixed. Files over 1 MB are refused. Width and height are read
+   from the header with `BitmapCacheOption.None` and refused over 1024 px before any decode. Re-ran
+   the reproduction: the 560 KB PNG declaring 12000×12000 is rejected with a peak working set of
+   44 MB (was 1.7 GB). The 2.2 MB 24000×24000 file is rejected by the file-size limit.
+4. **Dispose draining the queue**: fixed. A `CancellationTokenSource` stops `GetConsumingEnumerable`,
+   finished loads are not posted after cancellation, and the joins share a single 0.5 s deadline.
+   `Dispose` can safely be called twice. A test checks that 2000 queued loads are abandoned and that
+   `Dispose` returns in under 1 s.
+5. **Refresh not merged**: fixed. `RequestVersion` is now `Interlocked`/`Volatile`. Workers skip an
+   item that is already stale when dequeued, and the UI-thread check stays. A test checks that 5
+   refreshes apply exactly one load.
+6. **Missing tests**: fixed. The new `tests/OttoStart.Tests` (UseWPF, InternalsVisibleTo) covers
+   FormatOf, IsFramed (positive and negative cases), PackagedLogo selection, qualifiers, language
+   folders, containment, limits and corrupt files, plus IconCache threading, Refresh and Dispose.
+   CLAUDE.md layout and conventions are updated to match.
+7. **Mini preview cell size**: fixed. `DipSizes` = 11/24/28/32/34. The dump now writes 11 px (and
+   17 px at 150 %).
 
-2. **tests/OttoStart.Core.Tests/Search/AppSearchTests.cs** (missing test): there is no test for the
-   Turkish-I case, so finding 1 passes the whole suite. Add a test that searches `"int"` (and
-   `"INST"`) under `culture: "tr-TR"` and expects `"Internet Explorer"` / `"Instagram"`.
+`--icon-dump` at scale 1 and 1.5: 248 apps, 0 generic fallbacks, 0 missing at every size. The
+failure checks get the generic icon. The 11 px and 51 px contact sheets look right. A normal start
+(no switch) shows the window, and closing it exits with code 0. No OttoStart process was left
+running, and the scratch output has been deleted.
 
-3. **src/OttoStart.Core/Search/AppSearch.cs:11-13** and **STATUS "Step 5 — decisions"**
-   (doc accuracy, minor): "case only" overstates it. ICU's `IgnoreCase` also treats ligatures and
-   ignorable characters as equal. `"fi"` finds `"ﬁle tool"` (U+FB01), and `"notepad"` finds
-   `"Note­pad"` (soft hyphen), but the prototype matches neither. This is harmless and arguably
-   better. Reword the comment to "case-insensitive; accents and width significant" so it doesn't
-   promise more than it does. No code change needed. Finding 1's fix keeps this behavior.
+## New findings
+None.
 
-## Checked and OK
-- **Spec match.** The query is trimmed with `string.Trim()`; inner spaces are kept. Blank means
-  no search (`IsSearch` false). The search is a "contains" match on the display name or, for a
-  renamed app, the original name. Folder names and appIds are not searched. Each app appears once,
-  because `AppInventory` is unique by appId. The second line is the folder name, or "Apps" for
-  folderless and packaged apps. The count text is "No apps found" / "1 app" / "N apps".
-- **Missing apps.** Only `inventory.Apps` is iterated, so a pinned or renamed appId that is absent
-  from the inventory can't be found by either name. A test covers this.
-- **Ordering.** The spec doesn't set an order; the prototype uses inventory order. Prefix matches
-  on either name come first, then the rest. Each group is sorted by display name, then folder line,
-  then appId, which is a strict total order (the appId tie-break uses `AppIds.Comparer`, the same
-  comparer the inventory dedupes with, so the order never depends on input order). The
-  prefix-on-original logic (lines 67–73) is correct: when the display name only contains the query
-  but the original name starts with it, the app moves into the prefix group.
-- **Ignorable-only query** (e.g. U+200B, which `Trim` keeps): it counts as a search and matches
-  nothing. It is handled before the loop.
-- **Culture in tests: restored, and safe under xUnit's parallel runs.** The `Search` helper sets
-  `CultureInfo.CurrentCulture` and restores it in `finally`. In .NET that setter only affects the
-  current thread's async flow; it does not change the process default
-  (`DefaultThreadCurrentCulture` is not touched). xUnit 2 runs test classes in parallel on separate
-  threads, so a culture set in one test can't leak into another. Tests that don't name a culture
-  are pinned to `en-US`, so the suite doesn't depend on the OS language. `NormalizeQuery`,
-  `IsSearch`, and `CountText` don't depend on culture.
-- **Conventions.** File-scoped namespaces match folders, one public type per file, and Core has no
-  WPF/WinForms reference.
+Observation, not a defect: `CandidateFolders` follows language subfolders without checking for
+reparse points. A symlinked subfolder inside an install folder could still point elsewhere. That
+needs write access to the install folder, which is beyond what finding 2 addressed (a crafted
+manifest value), and the shell has the same exposure. No action needed for v1.
 
 ## Verdict
-**approve with fixes**: fix finding 1 and add the test in finding 2. Finding 3 is a comment
-wording change.
-
----
-_2026-10-12, orchestrator: findings 1–3 fixed and verified (invariant-culture matching, tr-TR tests, comment wording); 326/326 tests pass._
+**approve**

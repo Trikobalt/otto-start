@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-10-12 by implementer (step 5)_
+_Last updated: 2026-10-13 by implementer (step 6 review fixes)_
 
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
@@ -9,7 +9,8 @@ Step 2 (Shortcut inventory) committed. Step 3 (Packaged apps) implemented and re
 with fixes); REVIEW.md findings 1–3 fixed (4 was an orchestrator CLAUDE.md edit). Step 4 (State +
 rules) implemented, including the scanner fix carried over from the step 3 re-review; reviewed
 (approve with fixes) and all REVIEW.md findings fixed. Step 5 (Search) implemented and reviewed
-(approve with fixes); REVIEW.md findings 1–3 fixed. Not committed.
+(approve with fixes); REVIEW.md findings 1–3 fixed. Step 6 (Icons) implemented and reviewed (approve with fixes); REVIEW.md findings 1–7 fixed.
+Not committed.
 
 ## Plan progress
 | Step | State | Notes |
@@ -19,7 +20,8 @@ rules) implemented, including the scanner fix carried over from the step 3 re-re
 | 3 | review fixes done (2026-10-12), ready to commit | Packaged apps + merge + scan completeness; 101 tests pass (5 integration) |
 | 4 | review fixes done (2026-10-12), ready to commit | State + rules in `src/OttoStart.Core/State/`; scanner root fix; `dismissedNew`; 286 tests pass (5 integration) |
 | 5 | review fixes done (2026-10-12), ready to commit | Search in `src/OttoStart.Core/Search/`; 326 tests pass (5 integration) |
-| 6–14 | not started | |
+| 6 | review fixes done (2026-10-13), ready to commit | Icons in `src/OttoStart/Icons/`; new `tests/OttoStart.Tests`; 326 + 57 tests pass |
+| 7–14 | not started | |
 
 ## Step 2 — what was built
 - `Inventory/AppEntry` (record): `AppId`, `Name` (original name), `FolderName` (null = folderless),
@@ -342,6 +344,144 @@ In `src/OttoStart.Core/Search/` (namespace `OttoStart.Core.Search`); tests in
   ~210 µs. All well under 1 ms. Allocation is the result list/records only. Scratch benchmark not in
   the repo.
 
+## Step 6 — what was built
+In `src/OttoStart/Icons/` (namespace `OttoStart.Icons`) and `src/OttoStart/Interop/` (app-side COM/GDI
+interop: `IShellItemImageFactory`, `NativeMethods`; Core's interop is internal and stays there).
+- **`IconCache`** (public, UI thread): `Get(AppEntry, int pixelSize)` / `Get(app, dipSize, dpiScale)`
+  returns at once the cached **`AppIcon`** for appId + pixel size (`AppIds.Comparer`), queueing the load
+  the first time. `PixelSize(dip, scale)` = ceil(dip × scale). `DipSizes` = 11/24/28/32/34 (11 = mini preview cells). `Refresh(app)`
+  reloads every cached size of an app (keeps the old image until the new one is ready; only the newest
+  load is applied), `Remove(appId)` drops it. `Dispose` cancels pending work (review fix 4).
+  Workers: `DefaultWorkerCount` = half the logical processors, clamped to 1..4 (4 here), dedicated
+  background **STA** threads draining a `BlockingCollection`. Results are applied with
+  `Dispatcher.BeginInvoke(DispatcherPriority.Background)` on the dispatcher passed to the constructor,
+  so input and rendering win over icon updates and the UI thread only sets the property. COM objects
+  are released on the worker (`FinalReleaseComObject`), never left to the finalizer.
+- **`AppIcon`** (INotifyPropertyChanged): `Image` (null while loading: the UI shows the placeholder,
+  a rounded square in Fill10 `#1AFFFFFF`; the placeholder itself is XAML for steps 8–10), `IsLoaded`,
+  `IsFallback`, `AppId`, `PixelSize`. Bind an `Image` element with explicit DIP Width/Height and
+  `RenderOptions.BitmapScalingMode="HighQuality"`: the bitmap can be slightly larger or smaller than the
+  request (see below).
+- **DPI (for step 8):** the API takes a pixel size, so a per-monitor DPI change is just a `Get` with the
+  new size (new `AppIcon` objects; rebind). Old sizes stay cached (a few KB each).
+- **`IconExtractor`** (internal): `SHCreateItemFromParsingName(path, IID_IShellItemImageFactory)` on the
+  `.lnk`/`.url` file itself, or on `shell:AppsFolder\<AUMID>` for packaged apps, then `GetImage`. The
+  HBITMAP is copied with `GetDIBits` (32bpp, negative height = top-down) and always `DeleteObject`ed.
+  Failure (missing or zero-byte .lnk, unknown AUMID, any COM error) gives the shell's generic application
+  icon (`SHGetStockIconInfo(SIID_APPLICATION)` + `SHDefExtractIconW` at the pixel size), cached per
+  size. Never throws. The dump's failure check confirms all three cases get the generic icon.
+- **`PackagedLogo`** (internal): see "Light-theme logos" below.
+- **`IconDump`** + `App.OnStartup`: hidden `OttoStart.exe --icon-dump <dir> [--scale <s>] [--workers <n>]`
+  scans the inventory, loads every icon at the four sizes × scale through `IconCache`, writes each as a
+  PNG (`<dir>/<px>/NNN-name.png`), contact sheets on `#151B26` magnified 3× nearest-neighbour
+  (`sheet-<px>-pN.png`), the generic icon, a failure check, and `timing.txt`, then exits. Writes only to
+  `<dir>`. `App.xaml` lost `StartupUri`; `OnStartup` shows `MainWindow` itself when there is no switch.
+
+## Step 6 — decisions and findings (implementer)
+- **Flags: `SIIGBF_RESIZETOFIT | SIIGBF_ICONONLY` for both kinds.** ICONONLY so a shortcut never
+  yields a thumbnail of its target. The shell item's image has **no shortcut-arrow overlay** (checked).
+  `SIIGBF_ICONBACKGROUND` for packaged apps was tried and rejected: it puts every logo on a Windows 10
+  style accent-blue plate. Without it, unplated logos are transparent; apps that only ship a plated
+  logo (HP Smart's blue square, Lenovo Vantage's red "L") keep their own plate, as Start shows them.
+  `SIIGBF_SCALEUP` makes no difference to the framing problem below.
+- **Alpha: the shell is not consistent.** Most icons come back with **straight** alpha (colour bytes
+  above alpha, up to 254 over), so reading them as premultiplied would give light halos; a few (e.g.
+  "Captain of Industry": 1091 partial-alpha pixels, not one colour byte above alpha) are
+  **premultiplied**. `IconExtractor.FormatOf` checks every pixel: any colour byte > alpha → `Bgra32`,
+  otherwise `Pbgra32` (for opaque, black or dark icons the two read the same or nearly so); an all-zero
+  alpha channel → `Bgr32` (opaque). Verified with zoomed composites on `#151B26` and on white: no black
+  boxes, no dark or light fringes.
+- **Per-size extraction, not one big bitmap scaled down.** Compared the 24/28/32/34 px icons with the
+  68 px icon scaled down by WPF (HighQuality): per-size is visibly crisper for legacy icons that have
+  hand-made 24/32 px frames, and the big bitmap hit the framing problem below for 26 apps. Cost is low
+  (~6 ms/icon warm, all in the background).
+- **Framing problem (high DPI).** When the request is larger than the icon's largest frame (legacy .ico
+  with 48 px max: PuTTY, Pageant, Magnifier.lnk, TI tools, several "Uninstall" links; 26 apps here),
+  the shell returns the small icon centred inside a thin grey frame (light edge up to ~96 px, darker with
+  a white inner ring above). It only happens from 150 % scaling up (34 × 1.5 = 51 px).
+  `IconExtractor.IsFramed` recognises the frame (a uniform faint grey 1px edge, checked per side; a dark
+  edge only counts with the white inner ring, so a real icon's dark drop-shadow edge, such as TI
+  Connect's at 48 px, is not mistaken for it) and re-requests 48, 32, 16 until unframed. The `AppIcon`
+  then holds a 48 px bitmap for a 51–119 px slot and WPF scales it up, as Start does. Checked at scales
+  1, 1.25, 1.5, 2, 2.5, 3, 3.5: the same 26 apps at every size from 51 to 119 px, none at 100–125 %;
+  the raw images of the detected apps I inspected were all really framed (no false positives). Above
+  ~200 px another frame style appears (not needed: 34 DIP × 3.5 = 119 px).
+- **Light-theme logos (packaged apps).** This machine runs Windows in light mode
+  (`SystemUsesLightTheme` = 1). The shell then returns the `altform-lightunplated` logo, drawn for a
+  light background; ChatGPT's is black and nearly invisible on `#151B26`. About 40 installed packages
+  ship such a variant. `PackagedLogo` reads the app's `Square44x44Logo` from `AppxManifest.xml` (cached
+  per install folder + app id) and, **only if a `*altform-lightunplated*` sibling exists**, loads the
+  dark-theme `<base>.targetsize-N_altform-unplated.<ext>` (smallest N ≥ the request, else the largest)
+  from the logo's folder or a language subfolder (current UI language first), at 96 DPI, Pbgra32,
+  frozen. Anything else (no light variant, other naming such as `scale-200` only, any read error) falls
+  back to the shell. Result: ChatGPT and Endel are white on the panel; colourful logos (Calculator,
+  Photos, Paint) are unchanged. It does not depend on the Windows theme (the panel is always dark), so a
+  theme change needs no refresh. MRT (`Windows.ApplicationModel.Resources.Core.ResourceManager`) would
+  resolve qualifiers properly but throws in an unpackaged process, so files are matched by name.
+- **Tests:** see "Step 6 — review fixes" (new `tests/OttoStart.Tests` project).
+
+## Step 6 — review fixes (2026-10-13)
+All seven REVIEW.md findings:
+1. **Never throws, never stuck on the placeholder.** `PackagedLogo.TryLoadDark` is called inside
+   `TryExtract`'s `try`; both, and `TryGenericIcon`, now catch every exception (a decoder can throw
+   `OverflowException` etc.), so a bad logo falls through to the shell image, then the generic icon.
+   The worker no longer applies `null`: whenever extraction yields nothing, *or* throws, it uses the
+   generic icon (`IsFallback` true).
+2. **Logo path containment.** `PackagedLogo.ContainedPath` rejects rooted logo values (absolute, UNC,
+   `\x`, `C:x`) and anything that resolves outside `GetFullPath(installFolder) + "\"` (e.g. `..\`).
+   `IsLocalFolder` rejects a non-fully-qualified, UNC, `//` or `\\?\` install folder before any
+   file-system call (manifest read included), so a crafted manifest can't reach SMB.
+3. **Limits.** Logo files over 1 MB (`MaxFileBytes`) are skipped; the frame header is read with
+   `BitmapCacheOption.None` and anything wider or taller than 1024 px (`MaxPixels`) is skipped before
+   any pixels are decoded. Both fall back to the shell image.
+4. **Dispose** cancels a `CancellationTokenSource`: workers stop taking items
+   (`GetConsumingEnumerable(token)`), queued loads are abandoned, no result is posted after Dispose, and
+   the joins share a 0.5 s budget. Idempotent. (Test: 2000 queued, Dispose < 1 s, < 100 loaded.)
+5. **Refresh coalesced.** `AppIcon` keeps the request version in an `Interlocked`/`Volatile` field; the
+   worker skips a dequeued item whose version is already stale, so a burst of N refreshes costs one
+   extraction per size. The UI-side check stays as a second guard.
+6. **Tests: new `tests/OttoStart.Tests`** (xUnit, `UseWPF`, references the app; the app has
+   `InternalsVisibleTo OttoStart.Tests`). Chosen over moving code to Core: it's one csproj, no code
+   moves, and it can also test `IconCache` with a real dispatcher. 57 tests: `FormatOf` (straight,
+   premultiplied, no alpha), `IsFramed` (light edge, light edge touching the icon, dark edge + white
+   ring, TI-style dark shadow, plain icon, coloured or uneven edge, tiny image), `TryExtract` failure
+   cases and the generic icon, `PackagedLogo` (size choice, no light variant, other qualifiers,
+   qualifier order/case, language subfolder, `/` separators, unknown app, `..` escapes, absolute logo,
+   a `ContainedPath` theory incl. UNC/`\\?\`/drive-relative, UNC install folder, >1 MB file, >1024 px
+   image, corrupt PNG, broken manifest), and `IconCache` (fallback on a broken app, change
+   notifications on the UI thread, Refresh ×5 → one applied load, Dispose, `PixelSize`). Fixtures use
+   temp dirs under `%TEMP%\OttoStartTests`. CLAUDE.md layout and test conventions updated.
+   Observation: a zero-byte .lnk gets the shell's blank-file icon on an MTA thread but fails on the
+   STA workers (→ generic icon); the test accepts either.
+7. **Mini preview cells:** `DipSizes` = 11/24/28/32/34 (11 = (34 − 2 border − 8 padding − 2 gap) / 2).
+   The dump covers it: at 11 px all 248 icons load (shell-scaled from the 16 px frame, recognisable);
+   17 px at 150 %. ~0.4–0.5 s extra background work with 4 workers.
+Re-verified: `dotnet build` 0 warnings; `dotnet test` 326 + 57 pass; `--icon-dump` at 100 % and 150 %:
+0 fallbacks, the same 26 unframed apps at 51 px, failure checks get the generic icon.
+
+## Step 6 — what the icons look like (this machine, 248 apps: 200 shortcuts + 48 packaged)
+Every app got its own icon at every size; 0 generic fallbacks, 0 missing. Desktop apps (Office, Adobe CC,
+Chrome, Firefox, Brave, VS/VS Code, Git, PuTTY, WinRAR, Control Panel, Event Viewer, ...) match Explorer,
+with no arrows. Packaged apps (1Password, Apple Music/TV, Calculator, Claude, Copilot, Settings,
+Terminal, Weather, Paint, Photos, ...) are correct and transparent, with no plates except apps whose
+logo is a plate. Doc-style links ("Documentation", "Sample UWP Apps", "Tools for UWP Apps") show the
+generic white page icon, which is their real icon (Explorer agrees).
+
+## Step 6 — timing (this machine, 20 logical processors, Release, `--icon-dump`)
+"Cold" = the first icon calls in the process (the Windows icon cache is warm; the first run after a
+reboot would be slower).
+
+| | 1 worker | 2 workers | 4 workers (default) |
+|---|---|---|---|
+| 248 icons @ 34 px, cold | 2.07–2.11 s (8.3–8.5 ms/icon) | 1.24–1.27 s | 0.75–0.78 s |
+| 248 icons @ 32/28/24 px, warm | 1.14–1.22 s (4.6–4.9 ms/icon) | 0.66 s | 0.36–0.37 s |
+
+- All four sizes at 100 % with 4 workers: ~1.9 s of background work after the ~1.6 s inventory scan.
+  At 200 %: 68 px cold 1.06 s, then 0.37–0.46 s per size.
+- Per-icon cost summed across workers rises a little with parallelism (5.7 vs 4.6 ms warm), but wall
+  time scales almost linearly up to 4 workers. Packaged logos loaded from file are cheaper than the shell.
+- Memory: 4 sizes × 248 icons ≈ 1 MB of pixels at 100 %, ≈ 4 MB at 200 %.
+
 ## For the next role
 - Review fixes (2026-10-12): (1) `ShortcutReader.GetDisplayName(path, fallback)` now also catches
   `IOException`/`UnauthorizedAccessException`, and `ScanRoot` guards each file (see "One bad file"
@@ -384,4 +524,7 @@ In `src/OttoStart.Core/Search/` (namespace `OttoStart.Core.Search`); tests in
   Remember it for the step 7 single-instance tests.
 
 ## Known issues
-- None.
+- Step 6: legacy icons whose largest frame is 48 px look soft at 150 % scaling and above (scaled up by
+  WPF, as in Start). Packaged apps that name their light-theme logos without `targetsize` (e.g. Xbox:
+  `scale-200_altform-lightunplated`) still get the shell's light-theme logo in light mode; none seen
+  here looked wrong on the dark panel.

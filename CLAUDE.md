@@ -31,6 +31,7 @@ global.json      SDK pin
 src/OttoStart/        WPF app (net10.0-windows10.0.19041.0): window, Win32 interop, icons, launching
 src/OttoStart.Core/   UI-free logic (net10.0-windows10.0.19041.0, no WPF/WinForms): inventory, search, config
 tests/OttoStart.Core.Tests/  xUnit tests for Core
+tests/OttoStart.Tests/       xUnit tests for the app (UseWPF; internals via InternalsVisibleTo): icons
 .claude/agents/  role instances for this project
 .claude/skills/  skills for this project
 ```
@@ -50,7 +51,8 @@ tests/OttoStart.Core.Tests/  xUnit tests for Core
 - Nullable reference types and implicit usings are enabled in every project.
 - Core never references WPF or WinForms (`UseWPF`/`UseWindowsForms` stay off); the app depends
   on Core, never the reverse.
-- Tests live in `tests/OttoStart.Core.Tests`, mirror Core's folders, and use xUnit `[Fact]`/`[Theory]` (`[SkippableFact]` from Xunit.SkippableFact only for integration
+- Tests live in `tests/OttoStart.Core.Tests` (Core) and `tests/OttoStart.Tests` (app), mirror the
+  tested project's folders, and use xUnit `[Fact]`/`[Theory]` (`[SkippableFact]` from Xunit.SkippableFact only for integration
   checks of optional apps).
   Tests that touch the file system use temp dirs, never the real Start Menu folders. Exception:
   tests marked `[Trait("Category", "Integration")]` may *read* the real machine (Start Menu,
