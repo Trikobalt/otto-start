@@ -11,7 +11,7 @@ Round-2 design brief written for Claude Design; Otto is taking it there.
 ## Plan progress
 | Step | State | Notes |
 |------|-------|-------|
-| —    | —     | No PLAN.md yet. Next: write PLAN.md for the non-UI core + base panel |
+| 1–10 | not started | PLAN.md phase 1 written 2026-10-12; 2 open questions for Otto at the bottom |
 
 ## For the next role
 - UI spec: `design/handoff/2026-09-20-start-menu-redesign/` (base) — round 2 pending, see
