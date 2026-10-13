@@ -6,3 +6,88 @@ Append-only. Newest last. Do not edit past entries; supersede them with a new on
 **Decision:**
 **Why:**
 **Alternatives rejected:**
+
+## 2026-10-12 — Stack: C# / .NET 10 / WPF, resident process
+**Decision:** Build in C# on .NET 10 (LTS) with WPF. The app runs as a resident background
+process started at login; the menu window is created once and shown/hidden, never recreated.
+App inventory and icons are cached in memory and kept current with a FileSystemWatcher.
+**Why:** Otto prefers C# and wants the menu to open instantly on every Start press. Perceived
+speed comes from the resident/pre-built architecture, not the language. WPF handles the
+high-fidelity custom design (solid dark panel, 14px radius, large shadow, entrance animation)
+well and is mature. Win32 interop (keyboard hook, shortcut icons) via P/Invoke is familiar to
+Otto from C.
+**Alternatives rejected:** C++ (Otto doesn't know it; no speed benefit given the resident
+design). WinUI 3 (main advantage is Mica/Acrylic, which the design doesn't use; slower cold
+start, more packaging friction, harder custom borderless windows). WinForms (precise custom
+styling is painful).
+
+## 2026-10-12 — Name: "Otto Start"
+**Decision:** Product name "Otto Start"; code identifier `OttoStart` (namespace, exe, startup entry).
+Project folder stays `projects/startmenu`.
+**Why:** Otto's choice; matches the design's "Otto menu". Explicitly provisional — can be renamed later.
+**Alternatives rejected:** Plainstart, QuietStart, StartLite, OttoMenu.
+
+## 2026-10-12 — Launch method: taskbar-pinned app now; Start-button takeover deferred
+**Decision:** v1 is a normal app Otto pins to the taskbar next to the Windows Start button; no
+keyboard/mouse hooks. Start-button takeover is deferred until after testing and most features are
+in. When it is done, use Option A: low-level keyboard + mouse hooks from our own process
+(lone Win press, Start-button click, Ctrl+Esc), non-elevated, accepting that an elevated focused
+window falls back to the real Start menu.
+**Why:** Get the menu itself right first; takeover is a separable, later concern.
+**Alternatives rejected:** Option B, DLL injection into explorer.exe à la Open-Shell (requires C++,
+breaks on Windows updates, can crash the taskbar). Running elevated (apps launched from the
+menu would inherit admin rights).
+**Implication for v1:** still keep the resident/pre-built design so the pinned icon opens the
+menu instantly (single instance; a second launch just signals the running one).
+
+## 2026-10-12 — v1 feature scope (Open-Shell feature review)
+**Decision:** Keep it basic. In scope:
+- **Pinned** works like the Windows 11 Start menu pinned area (pin/unpin, reorder, pinned folders
+  per the design).
+- **Newly installed** section, shown only when there are new apps; hidden otherwise.
+- **Rename** apps in the menu without touching the underlying .lnk shortcut.
+- **Empty folders are hidden** in the All list.
+- **Run line** (run a typed command, like Win+R).
+- **Search** matches only shortcut names and user-given names. Nothing else.
+- **Keyboard navigation** as specified in the design (Esc, Up/Down, Left/Right, Enter).
+Out of scope: recent files / jump lists ("this isn't for files").
+**Why:** Otto's answers to the Open-Shell feature list.
+**Alternatives rejected:** Recent files per app.
+
+## 2026-10-12 — Power button: in scope
+**Decision:** Add a power button (exact actions and placement TBD; the design omits it, so it
+needs a design addition).
+**Why:** Otto confirmed it is needed.
+
+## 2026-10-12 — Newly installed rule, run line dropped, right-click menu
+**Decision:**
+- An app stays in **Newly installed** until the first of: 4 days pass, it is launched, or it is
+  pinned. The section is hidden when empty.
+- **No run line.** Supersedes the "Run line" item in "v1 feature scope" above.
+- **Right-click menu on apps:** Pin / Unpin (whichever applies), Run as administrator, Open file
+  location. Rename also lives here, since renaming needs an entry point (confirm with Otto).
+**Why:** Otto's answers.
+**Alternatives rejected:** 7-day window; run line (prefix, separate field, or button); Uninstall
+and Hide-from-menu right-click items.
+
+## 2026-10-12 — App inventory: sources, folder flattening, merge
+**Decision:**
+- **Sources:** both Start Menu Programs folders (all users + current user), plus installed Store /
+  packaged apps from the shell's app list (shell:AppsFolder) so Settings, Calculator, Terminal etc.
+  appear. Search still matches only app names (or custom names).
+- **One folder level** in the All list. Shortcuts nested deeper are shown in their top-level folder.
+  Display only: shortcut files on disk are never moved or modified.
+- **Merge** same-named top-level folders from the two locations into one.
+- Defaults (not separately asked): the same target appearing twice (both locations, or both a .lnk and
+  a Store entry) is shown once; different apps that share a name after flattening are both shown.
+**Why:** Otto's answers to question 5.
+**Alternatives rejected:** Showing nested folders; shortcut folders only (would miss Store/built-in apps).
+
+## 2026-10-12 — Inventory edge cases confirmed; design additions go back to Claude Design
+**Decision:** Otto confirmed the duplicate/same-name defaults above. The new UI (Newly installed
+section, power button, right-click menu, rename, pinned drag interactions) goes back to Claude
+Design for a round-2 handoff; brief at `design/notes/2026-10-12-brief-for-claude-design.md`.
+Non-UI work (inventory, search, pin storage, resident process, base panel) can proceed meanwhile.
+No settings window in v1.
+**Why:** Keep one source of truth for the high-fidelity design.
+**Alternatives rejected:** Orchestrator designing the additions in the existing style.

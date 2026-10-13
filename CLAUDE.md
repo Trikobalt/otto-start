@@ -1,15 +1,19 @@
-# {{PROJECT_NAME}} — Windows Start Menu replacement
+# Otto Start — Windows Start Menu replacement
 
 ## Purpose
 A replacement for the Windows Start menu. No ads, no web results, no "recommended" feed.
-Search covers only the Start Menu shortcut folders and nothing else.
+Search covers only the Start Menu shortcuts (by shortcut name or the user's custom name) and
+nothing else. v1 scope: docs/DECISIONS.md (2026-10-12).
 
 ## Non-goals
 - Not a general launcher (no file search, no web search, no calculator).
+  No run line.
+- No recent files / jump lists.
 - Not a taskbar/shell replacement.
 
 ## Stack
-<!-- FILL: decided after the Claude Design handoff — see docs/DECISIONS.md -->
+C# / .NET 10 (LTS) / WPF. Resident background process; menu window is created once and
+shown/hidden. See docs/DECISIONS.md (2026-10-12).
 
 ## Commands
 - Build: <!-- FILL -->
@@ -27,10 +31,13 @@ src/             application code
 ```
 
 ## Key facts
-- Shortcut folders searched:
+- App sources:
   - `%ProgramData%\Microsoft\Windows\Start Menu\Programs` (all users)
   - `%AppData%\Microsoft\Windows\Start Menu\Programs` (current user)
-  <!-- FILL: any additional folders, and whether subfolders are recursed -->
+  - Installed Store/packaged apps (shell:AppsFolder), which have no .lnk in those folders
+- Folders are recursed, but the All list shows one folder level: deeper items appear in their
+  top-level folder. Same-named folders from both locations merge.
+- Never move, modify, or delete shortcut files. Renames, pins, etc. live in Otto Start's own config.
 
 ## Conventions
 <!-- FILL: once the stack is chosen -->
