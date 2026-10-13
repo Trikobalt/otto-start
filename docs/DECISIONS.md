@@ -136,3 +136,14 @@ again (unless it was already launched from Otto Start).
 **Decision:** The orchestrator runs implement → review → fix → commit for every plan step without
 checking in, and stops to ask Otto only when the design is unclear or a decision lacks information.
 **Why:** Otto's instruction; Otto will check the work much later.
+
+## 2026-10-12 — Which Start Menu files count as apps
+**Decision:** `.lnk` files are apps. `.url` files are apps only when their URL scheme is an
+app protocol (e.g. `steam://`, `com.epicgames.launcher://`, `ms-settings:`); web and document
+schemes are excluded: `http`, `https`, `file`, `ftp`, `mailto`, `news`. All other files (desktop.ini,
+.txt, .chm, .pdf, .exe, .appref-ms) are ignored.
+**Why:** Steam and other launchers install games as protocol `.url` files; web/document links are
+the "Website"/"Manual" clutter, not apps.
+**Alternatives rejected:** .lnk only (drops Steam games); all .url files (web links appear as apps).
+**Open for Otto:** whether to also hide "Uninstall X" shortcuts the way Windows does (batched
+question, not blocking).
