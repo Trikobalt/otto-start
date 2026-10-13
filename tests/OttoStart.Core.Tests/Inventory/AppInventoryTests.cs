@@ -15,7 +15,7 @@ public class AppInventoryTests
     [Fact]
     public void DuplicateAppIds_KeepTheFirstEntry()
     {
-        var inventory = new AppInventory([App("a", "First", "Tools"), App("A", "Second")]);
+        var inventory = new AppInventory([App("a", "First", "Tools"), App("A", "Second")], isComplete: true);
 
         var app = Assert.Single(inventory.Apps);
         Assert.Equal("First", app.Name);
@@ -25,7 +25,7 @@ public class AppInventoryTests
     [Fact]
     public void FoldersMergeCaseInsensitively_FirstSpellingWins()
     {
-        var inventory = new AppInventory([App("1", "B", "Tools"), App("2", "A", "TOOLS")]);
+        var inventory = new AppInventory([App("1", "B", "Tools"), App("2", "A", "TOOLS")], isComplete: true);
 
         var folder = Assert.Single(inventory.Folders);
         Assert.Equal("Tools", folder.Name);
@@ -36,7 +36,7 @@ public class AppInventoryTests
     [Fact]
     public void SplitsFolderlessAppsAndSortsByName()
     {
-        var inventory = new AppInventory([App("1", "zeta"), App("2", "Alpha"), App("3", "Mid", "Zed"), App("4", "x", "Ant")]);
+        var inventory = new AppInventory([App("1", "zeta"), App("2", "Alpha"), App("3", "Mid", "Zed"), App("4", "x", "Ant")], isComplete: true);
 
         Assert.Equal(["Alpha", "zeta"], inventory.FolderlessApps.Select(a => a.Name));
         Assert.Equal(["Ant", "Zed"], inventory.Folders.Select(f => f.Name));
@@ -46,15 +46,16 @@ public class AppInventoryTests
     [Fact]
     public void SameNameDifferentApps_AreBothKept()
     {
-        var inventory = new AppInventory([App("1", "Tool"), App("2", "Tool")]);
+        var inventory = new AppInventory([App("1", "Tool"), App("2", "Tool")], isComplete: true);
 
         Assert.Equal(2, inventory.Apps.Count);
     }
 
     [Fact]
-    public void Empty_HasNothing()
+    public void NotScanned_HasNothing_AndIsIncomplete()
     {
-        Assert.Empty(AppInventory.Empty.Apps);
-        Assert.Empty(AppInventory.Empty.Folders);
+        Assert.Empty(AppInventory.NotScanned.Apps);
+        Assert.Empty(AppInventory.NotScanned.Folders);
+        Assert.False(AppInventory.NotScanned.IsComplete);
     }
 }

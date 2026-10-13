@@ -1,12 +1,14 @@
 # Status
 
-_Last updated: 2026-10-12 by implementer (step 3)_
+_Last updated: 2026-10-12 by implementer (step 4)_
 
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
 full v1 (14 steps). The orchestrator runs the cycle autonomously (DECISIONS 2026-10-12).
 Step 2 (Shortcut inventory) committed. Step 3 (Packaged apps) implemented and reviewed (approve
-with fixes); REVIEW.md findings 1–3 fixed (4 was an orchestrator CLAUDE.md edit). Not committed.
+with fixes); REVIEW.md findings 1–3 fixed (4 was an orchestrator CLAUDE.md edit). Step 4 (State +
+rules) implemented, including the scanner fix carried over from the step 3 re-review; reviewed
+(approve with fixes) and all REVIEW.md findings fixed. Not committed.
 
 ## Plan progress
 | Step | State | Notes |
@@ -14,7 +16,8 @@ with fixes); REVIEW.md findings 1–3 fixed (4 was an orchestrator CLAUDE.md edi
 | 1 | done (2026-10-12) | Scaffold |
 | 2 | done (2026-10-12) | Shortcut inventory in `src/OttoStart.Core/Inventory/` |
 | 3 | review fixes done (2026-10-12), ready to commit | Packaged apps + merge + scan completeness; 101 tests pass (5 integration) |
-| 4–14 | not started | |
+| 4 | review fixes done (2026-10-12), ready to commit | State + rules in `src/OttoStart.Core/State/`; scanner root fix; `dismissedNew`; 286 tests pass (5 integration) |
+| 5–14 | not started | |
 
 ## Step 2 — what was built
 - `Inventory/AppEntry` (record): `AppId`, `Name` (original name), `FolderName` (null = folderless),
@@ -164,6 +167,138 @@ with fixes); REVIEW.md findings 1–3 fixed (4 was an orchestrator CLAUDE.md edi
 - `ScanAll()` (Start Menu + packaged, sequential): 1.35–1.49 s → 248 apps (200 shortcut + 48
   packaged), 39 folders. Reading the .lnk AUMID did not measurably slow the Start Menu scan (~1.0 s).
   The two scans are independent and could run in parallel in step 7 if start-up time matters.
+
+## Step 4 — what was built
+All in `src/OttoStart.Core/State/` (namespace `OttoStart.Core.State`); tests in
+`tests/OttoStart.Core.Tests/State/`.
+- **`StartState`**: the saved state and every rule. Read-only views `Pinned`, `Renames`, `Launched`,
+  `FirstSeen`, `MissingSince`, all keyed with `AppIds.Comparer`. **Threading:** not thread-safe.
+  The UI thread owns it and makes every call (scan off-thread, then `Reconcile` on the UI thread).
+  Every mutator returns whether something changed; save after every change.
+  - Pinned model: immutable records `PinnedApp(Key, AppId)` / `PinnedFolder(Key, Name, Items)`
+    (`PinnedEntry` base). Keys are GUIDs saved in state.json.
+  - `Pin` (append; no-op if pinned anywhere), `Unpin` (top level and inside folders, then cleanup),
+    `UnpinFolder` (the folder and its apps), `IsPinned`, `FindEntry`.
+  - Drag: `PositionFor(relativeX, canMerge)` (28/44/28 zones; 50% split when merge isn't allowed),
+    `CanMerge(DragSource, targetKey)` (folders never; not into the app's own folder; not onto itself),
+    `Drop(DragSource, targetKey, DropPosition)` → `DropResult(Applied, CreatedFolderKey)`. The UI opens
+    `CreatedFolderKey` and shows the "Folder created" hint. `DragSource.FromGrid(key)` /
+    `FromFolder(folderKey, appId)`. An app dragged out of a folder gets a new key.
+  - Cleanup after every change (and on load): folder with 1 app → that app (new key) in the same
+    spot, 0 → removed, apps only in folders, an appId pinned at most once (first wins), unique keys.
+  - Rename: `RenameApp(appId, originalName, text)`, `ResetRename`, `RenameFolder(key, text)` →
+    `RenameResult` (Changed / Unchanged / TooLong / NotFound). `DisplayName(app)` /
+    `DisplayName(appId, originalName)` is the shared helper for the UI and search (step 5).
+    `HasRename` drives the Reset button.
+  - `MarkLaunched` / `IsLaunched`. `DismissedNew`: appIds ever pinned (see decisions).
+  - `Reconcile(AppInventory, TimeProvider)` → `ReconcileResult(Changed, Purged)`; see decisions below.
+  - `VisiblePinned(inventory)`: the grid with apps not in the current inventory hidden.
+  - Newly installed: `NewlyInstalled(inventory, clock)` → `NewlyInstalledApp(App, FirstSeen, DaysAgo,
+    DateText)`, newest first; `IsNew(app, clock)` (also for the All list's "New" tag);
+    `DaysAgo(firstSeen, clock)` (local calendar days in `clock.LocalTimeZone`, never negative);
+    `InstalledText(days)`.
+- **Clock:** `System.TimeProvider` (`GetUtcNow()` + `LocalTimeZone`); tests use `FakeClock`. The app
+  passes `TimeProvider.System`.
+- **`StateStore(path, clock)`**: `DefaultPath` = `%LOCALAPPDATA%\OttoStart\state.json`. `Load()` never
+  throws → `StateLoadResult(State, Status, BackupPath)`; `Save(state)` → bool, never throws for I/O.
+  `StateJson` (internal) reads and writes the format.
+- `AppInventory` gained `Contains(appId)` and `Find(appId)` (dictionary lookup, `AppIds.Comparer`).
+- **Scanner fix (step 3 re-review, finding 1):** `StartMenuScanner.RootExists` probes the root with a
+  non-recursive listing that does *not* ignore access errors. Only "not found" with an existing parent
+  folder is complete and empty; access denied, an offline share, a missing drive or parent, or a file
+  in the root's place all throw, so the scan is incomplete. The old code had a second hole: the
+  recursive listing uses `IgnoreInaccessible`, which silently returns nothing for an unreadable
+  *root*. New tests: missing parent, a root that is a file, a root with a deny ACE (all three fail on
+  the old logic, verified), and `RootExists` directly.
+
+## Step 4 — decisions (implementer)
+- **state.json format:** the schema minus `allFoldersOpen`, plus `dismissedNew` (appId array) and
+  `firstSeen` and `missingSince` (appId → ISO 8601 timestamp, written in UTC). `version` stays 1 (the additions are additive).
+  Output is indented; dictionary keys and `launched` are sorted for stable diffs.
+- **Tolerant loading:** within a version-1 file, bad single entries are dropped or repaired (unknown
+  `type`, non-string or blank appIds, nested folders in `items`, a missing or invalid `key` → new GUID,
+  blank or overlong renames, unparseable dates, a blank folder name → "Folder", >64 → cut), then the
+  usual cleanup runs. A UTF-8 BOM, comments and trailing commas are accepted. Unknown top-level
+  properties (e.g. an old `allFoldersOpen`) are ignored and dropped on the next save.
+- **Corrupt file** (not JSON, not an object, no integer `version` ≥ 1, or a top-level property of the
+  wrong type) and **newer version** (`version` > 1): the file is *moved* to
+  `state.json.bad-<yyyyMMdd-HHmmss UTC>` (`-2`, `-3`, ... if taken) and the state starts empty;
+  status `Corrupt` / `NewerVersion`. If the file can't be read (locked or denied) or can't be moved
+  aside: status `Unreadable`, and **saving is disabled until a later Load reads the file** (review fix 6) (`CanSave` false) so the file
+  is never overwritten unseen. Nothing is shown to the user; step 7 logs the load status to
+  `%LOCALAPPDATA%\OttoStart\log.txt` (DECISIONS "Step 4 product details").
+- **Atomic save:** superseded by the review fixes below (single `File.Move(..., overwrite: true)`).
+- **Missing = not in the current inventory.** UI queries (`VisiblePinned`, `NewlyInstalled`) hide any
+  appId that is not in the latest scan, complete or not; `missingSince` only drives the purge. A pinned
+  folder whose apps are partly hidden keeps its key and shows the rest, **even when only one app is
+  visible** (the saved folder still has 2+ apps, so it isn't collapsed; confirmed in DECISIONS "Step 4
+  product details"). A fully hidden folder is hidden.
+- **Reconcile:** firstSeen = min(install date, now), set from complete *and* incomplete scans (what a
+  scan found is really there); an app found by any scan loses its `missingSince`. Complete scans only:
+  every other known appId (keys of firstSeen, renames, launched, missingSince, and pinned apps) gets
+  `missingSince = now` if unset; when `now − missingSince ≥ 24 h` the app is purged (pins + folder
+  cleanup, rename, launched, firstSeen, missingSince). A purge needs a complete scan at that moment;
+  an incomplete scan never starts, advances, or performs one. The grace period also covers the step 3
+  review's finding 2 (a .lnk briefly unreadable during an update).
+- **Rename:** the "same as original" check is exact (ordinal), like the prototype's `===`; changing
+  only the case is a real rename. Length is counted in Unicode code points (as JSON Schema's
+  `maxLength`). Over 64 → `TooLong` and nothing changes (the UI should set the TextBox `MaxLength` to
+  64). Renaming a folder to its current name is `Unchanged`.
+- **Newly installed: pinning dismisses an app for good** (DECISIONS 2026-10-12 "Step 4 product
+  details", replacing my first version, which re-evaluated pins live). `Pin` adds the appId to
+  `dismissedNew`; `IsNew`/`NewlyInstalled` exclude it, so unpinning (directly, or by unpinning its
+  folder) doesn't bring it back. `Pin` is the only way an app enters the grid; drops and merges only
+  move apps that are already pinned, so they need no extra handling. On load, every pinned appId is
+  added to `dismissedNew` too (older or hand-written files). It is purged with the rest of the app's
+  state and counts as "known" for `missingSince`. Ties on first-seen time sort by display name. Before an app's
+  first `Reconcile`, its first-seen falls back to min(install date, now).
+- `Drop` is `NotApplied` (nothing changes) for an unknown source or target, dropping onto itself, a
+  forbidden merge, or a folder source whose app isn't in that folder. A drop that leaves the order
+  unchanged (e.g. before the next tile) still reports `Applied`.
+- When a folder collapses to its one app, the app gets a **new** key (as the prototype's
+  `normalize`); the UI should close an open folder whose key no longer exists.
+
+## Step 4 — review fixes (2026-10-12)
+All seven REVIEW.md findings, plus the step 7 note:
+1. **Default roots:** `DefaultRoots()` uses `SpecialFolderOption.DoNotVerify`, so an unverifiable
+   folder (e.g. redirected to an offline share) reaches `RootExists` instead of coming back as "".
+   Blank roots are no longer filtered out: a blank root makes the scan incomplete. Tests: blank and
+   whitespace roots.
+2. **Save never deletes the only copy:** the temp file is renamed over state.json in one step,
+   `File.Move(temp, path, overwrite: true)` (`MoveFileEx` + `REPLACE_EXISTING`); `File.Replace` and
+   the exists/move branch are gone. On failure the temp file is deleted only while state.json exists.
+   `Load` recovers from `state.json.tmp` when state.json is missing and the temp file parses (new
+   status `RecoveredFromTemp`; the temp file is moved into place). A temp file that doesn't parse, or
+   a stale one next to an existing state.json, is ignored. Tests: recovery, garbage temp, stale temp,
+   and a failed save with no state.json (a folder in the way) keeping the temp file.
+3. **Load never throws:** `InvalidOperationException` (e.g. an escaped lone surrogate in a string or
+   property name) and `ArgumentException` (decoder failures) are treated like `JsonException`:
+   `Corrupt`, file moved aside. Tests: four lone-surrogate cases in the corrupt theory, invalid UTF-8.
+4. **Unpaired surrogates:** `StartState` rejects appIds that are not valid UTF-16 at every entry point
+   (`Pin` → false, `RenameApp` → new `RenameResult.Invalid`, `MarkLaunched` → false, `Reconcile`
+   skips them — no firstSeen/missingSince — and the constructor drops them). App and folder names
+   with an unpaired surrogate are `Invalid` too. Such an app can still be shown and launched; nothing
+   about it is saved. (Test note: xUnit `[InlineData]` strings pass through UTF-8 metadata, which
+   replaces a lone surrogate with U+FFFD, so those test strings are built in code.)
+5. **Probe/listing window:** after listing a root, `ScanRoot` calls `RootExists` again; if the root is
+   gone or unreadable now, the scan is incomplete. Tests: deny ACE applied during listing; root
+   deleted during listing.
+6. **Locked state.json:** `Load` tries 5 times, 250 ms apart (about 1 s). If it is still
+   `Unreadable`, saving stays disabled, but **only until a later `Load` reads the file**, which
+   re-enables saving. `Save` itself never re-reads or overwrites: the session's state was built on an
+   empty placeholder, so writing it would replace the user's real state. **Step 7:** when `Load`
+   returns `Unreadable`, log it and call `Load` again later (e.g. on the next menu open, or after a
+   `Save` returns false while `CanSave` is false), then adopt the returned state. Tests: a lock
+   released during the retries loads; a later `Load` after the lock is gone re-enables saving and
+   keeps the file's contents. `RetryDelay` is internal (tests shorten it).
+7. **Tests added:** the above, plus a mixed random walk (pin, unpin, unpin folder, drops, and
+   complete/incomplete reconciles with installs/uninstalls over time, 3 seeds × 3000 steps; checks
+   every invariant incl. pinned ⊆ dismissedNew), a clock that moves backwards after `missingSince`
+   (only delays the purge), and non-ASCII appIds round-tripping through save/load.
+- **`AppInventory.Empty` → `AppInventory.NotScanned`, which is incomplete**, so a "no scan yet"
+  placeholder can never start the grace period (test added). The constructor's `isComplete`
+  parameter no longer has a default: a complete inventory, empty or not, is built explicitly with
+  `isComplete: true`. All callers and tests updated.
 
 ## For the next role
 - Review fixes (2026-10-12): (1) `ShortcutReader.GetDisplayName(path, fallback)` now also catches

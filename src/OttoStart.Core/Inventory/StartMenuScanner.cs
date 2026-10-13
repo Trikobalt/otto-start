@@ -20,6 +20,16 @@ public sealed class StartMenuScanner
         MaxRecursionDepth = 32,
     };
 
+    /// <summary>
+    /// Probe of a root itself. Unlike <see cref="Recursive"/> it reports an inaccessible root (the
+    /// default would silently list nothing).
+    /// </summary>
+    private static readonly EnumerationOptions Probe = new()
+    {
+        IgnoreInaccessible = false,
+        AttributesToSkip = FileAttributes.None,
+    };
+
     /// <summary>URL schemes of web and document links, which are not apps.</summary>
     private static readonly HashSet<string> ExcludedUrlSchemes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -35,7 +45,10 @@ public sealed class StartMenuScanner
     {
     }
 
-    /// <summary>Scans the given roots, in order. Earlier roots win when an appId repeats.</summary>
+    /// <summary>
+    /// Scans the given roots, in order. Earlier roots win when an appId repeats. A blank root (e.g. a
+    /// known folder Windows could not resolve) is never skipped silently: it makes the scan incomplete.
+    /// </summary>
     public StartMenuScanner(IEnumerable<string> roots)
         : this(roots, ListFiles)
     {
@@ -44,21 +57,28 @@ public sealed class StartMenuScanner
     /// <summary>Tests: <paramref name="listFiles"/> replaces the recursive file listing of a root.</summary>
     internal StartMenuScanner(IEnumerable<string> roots, Func<string, IEnumerable<string>> listFiles)
     {
-        _roots = roots.Where(r => !string.IsNullOrWhiteSpace(r)).ToList();
+        _roots = roots.ToList();
         _listFiles = listFiles;
     }
 
+    /// <summary>
+    /// The all-users and current-user Start Menu Programs folders. <c>DoNotVerify</c>: without it
+    /// <see cref="Environment.GetFolderPath(Environment.SpecialFolder)"/> returns "" for a folder it
+    /// can't confirm (e.g. redirected to an offline share), which would hide the failure from
+    /// <see cref="RootExists"/>.
+    /// </summary>
     public static IReadOnlyList<string> DefaultRoots() =>
     [
-        Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
-        Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms, Environment.SpecialFolderOption.DoNotVerify),
+        Environment.GetFolderPath(Environment.SpecialFolder.Programs, Environment.SpecialFolderOption.DoNotVerify),
     ];
 
     /// <summary>
     /// Scans every root. The inventory is incomplete (<see cref="AppInventory.IsComplete"/> false) if
-    /// a root vanished or became unreadable while it was being listed; it then holds what was read.
-    /// A root that does not exist is complete and empty. Skipping one unreadable shortcut, or a
-    /// subfolder that is always inaccessible, still counts as complete.
+    /// a root could not be checked or listed (unreadable, offline network share, vanished
+    /// mid-listing); it then holds what was read. Only a root that is truly absent (see
+    /// <see cref="RootExists"/>) is complete and empty; a blank root is incomplete. Skipping one
+    /// unreadable shortcut, or a subfolder that is always inaccessible, still counts as complete.
     /// </summary>
     public AppInventory Scan()
     {
@@ -87,23 +107,75 @@ public sealed class StartMenuScanner
             && !ExcludedUrlSchemes.Contains(scheme);
     }
 
-    /// <summary>All files under the root; nothing if the root does not exist.</summary>
+    /// <summary>All files under the root.</summary>
     private static IEnumerable<string> ListFiles(string root) =>
-        Directory.Exists(root) ? Directory.EnumerateFiles(root, "*", Recursive) : [];
+        Directory.EnumerateFiles(root, "*", Recursive);
+
+    /// <summary>
+    /// True if the root can be opened. False only if it is truly absent: opening it reports "not
+    /// found" and its parent folder exists. Every other failure (access denied, an offline
+    /// redirected folder, a missing drive or parent, a file in its place) throws, so the caller
+    /// marks the scan incomplete. <see cref="Directory.Exists"/> is not used because it returns false
+    /// for any error.
+    /// </summary>
+    /// <exception cref="IOException">The root could not be checked.</exception>
+    /// <exception cref="UnauthorizedAccessException">The root is not readable.</exception>
+    internal static bool RootExists(string root)
+    {
+        try
+        {
+            using var entries = Directory.EnumerateFileSystemEntries(root, "*", Probe).GetEnumerator();
+            entries.MoveNext();
+            return true;
+        }
+        catch (DirectoryNotFoundException) when (ParentIsDirectory(root))
+        {
+            return false;
+        }
+    }
+
+    private static bool ParentIsDirectory(string root)
+    {
+        try
+        {
+            var parent = Path.GetDirectoryName(Path.GetFullPath(root));
+            return parent is not null && File.GetAttributes(parent).HasFlag(FileAttributes.Directory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
+        }
+    }
 
     private List<AppEntry> ScanRoot(string root, out bool complete)
     {
         complete = true;
+        if (string.IsNullOrWhiteSpace(root))
+        {
+            // Unresolvable folder: we can't tell whether its apps are still installed.
+            complete = false;
+            return [];
+        }
+
         var files = new List<string>();
         try
         {
+            if (!RootExists(root))
+                return [];
             foreach (var file in _listFiles(root))
                 files.Add(file);
+
+            // The recursive listing ignores an unreadable root (IgnoreInaccessible), so check again
+            // afterwards: if the root vanished or became unreadable meanwhile, the listing may be
+            // short.
+            if (!RootExists(root))
+                complete = false;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            // The root vanished or became unreadable mid-listing: keep what was listed, but an app
-            // missing from this scan may still be installed. The watcher will re-scan.
+            // The root could not be checked, or vanished or became unreadable mid-listing: keep
+            // what was listed, but an app missing from this scan may still be installed. The
+            // watcher will re-scan.
             complete = false;
         }
 

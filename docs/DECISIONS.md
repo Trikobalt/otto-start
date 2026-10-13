@@ -190,3 +190,15 @@ half-written by an updating installer, or an offline redirected folder. A grace 
 these without having to classify every error.
 **Alternatives rejected:** removing immediately on a complete scan (data loss on transient errors);
 "missing from two scans in a row" (two re-scans can happen within a second of each other).
+
+## 2026-10-12 — Step 4 product details
+**Decision:**
+- Pinning an app removes it from Newly installed **for good**. Unpinning it later does not bring
+  it back. This is stored in a `dismissedNew` set in state.json, separate from `launched`.
+- A pinned folder with only one installed app left (the other is within its 24-hour grace period)
+  is still shown as a one-app folder. It's a rare, temporary state, and showing it as a plain tile
+  would complicate dragging.
+- State-file problems (corrupt, newer version, unreadable) are logged. Step 7 adds a simple log
+  file at `%LOCALAPPDATA%\OttoStart\log.txt`. No UI for it in v1.
+**Why:** Otto's rule is "until used or moved to pinned", which reads as a one-way exit. The other two
+are low-stakes engineering calls.

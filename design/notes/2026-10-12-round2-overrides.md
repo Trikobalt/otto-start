@@ -15,6 +15,7 @@ is backed by an entry in `docs/DECISIONS.md`._
 | 7 | State file `%LOCALAPPDATA%\Otto\StartMenu\state.json` | `%LOCALAPPDATA%\OttoStart\state.json`, same schema (`data-model.schema.json`) minus `allFoldersOpen` | Matches the product identifier |
 | 8 | Accent: default `#8FB4FF`, Windows accent optional | Fixed `#8FB4FF` (no settings UI in v1); high-contrast rules still apply | No settings window in v1 |
 | 9 | Trigger mechanism left to developer | Taskbar-pinned resident app; single instance; tray icon with Exit | DECISIONS: launch method, tray |
+| 10 | Newly installed uses install date | Uses a stored **first-seen** date (min of install date and time first observed), so updates don't make apps "new" again. An app pinned once stays out of the section even if unpinned later. | DECISIONS: first-seen date; step 4 decisions |
+| 11 | Uninstalled apps removed from saved state on the next scan | Removed only after 24 h missing from complete scans; hidden meanwhile | DECISIONS: grace period |
 
-Everything else in the handoff README is followed as written, including its "Recommended defaults"
-and the Newly installed rule based on install date (local calendar days < 4, never launched, not pinned).
+Everything else in the handoff README is followed as written, including its "Recommended defaults".

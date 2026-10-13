@@ -63,7 +63,8 @@ Each step is one implementer session, followed by an independent review.
    BitmapSources. Load in the background, cache in memory, and show a placeholder until each icon
    is ready. Verify: every app gets an icon; nothing blocks the UI thread.
 7. **Resident host + system actions (app)** — single-instance mutex and show/toggle signal, HKCU
-   Run key, tray icon with Exit, and a debounced FileSystemWatcher re-scan. Launch (ShellExecute
+   Run key, tray icon with Exit, a debounced FileSystemWatcher re-scan, packaged-app re-scan (see
+   DECISIONS first-seen), and a small log file (`%LOCALAPPDATA%\OttoStart\log.txt`, incl. state load status). Launch (ShellExecute
    the .lnk; packaged apps via `IApplicationActivationManager`), Run as administrator, Open file
    location, and the power commands (sign out, sleep, restart, shut down). Launching records the
    app as launched.
@@ -118,3 +119,9 @@ None.
   300 ms of a deactivate-hide as "stay closed".
 - **Stray second OttoStart.exe** seen during step 1 launches (likely an antivirus scan). Keep it in
   mind for the single-instance tests.
+- **State reload (step 7):** when `StateStore.Load` returns Unreadable, reload later *off the UI
+  thread* (Load can block for about 1 s while retrying). The caller must adopt the state the reload
+  returns, because a successful Load re-enables saving. Keeping the empty placeholder would let it
+  overwrite the user's real state.
+- **`AppInventory.NotScanned`** is the "no scan yet" placeholder. Never pass a complete empty
+  inventory before the first real scan.

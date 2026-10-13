@@ -1,4 +1,6 @@
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using OttoStart.Core.Inventory;
 
 namespace OttoStart.Core.Tests.Inventory;
@@ -307,11 +309,131 @@ public sealed class StartMenuScannerTests : IDisposable
     {
         _fx.CreateLink(_fx.CommonRoot, "App.lnk", _fx.Target("app.exe"));
 
-        var inventory = new StartMenuScanner([Path.Combine(_fx.Base, "nope"), "", _fx.CommonRoot]).Scan();
+        var inventory = new StartMenuScanner([Path.Combine(_fx.Base, "nope"), _fx.CommonRoot]).Scan();
 
         Assert.Single(inventory.Apps);
         // A root that does not exist (e.g. no per-user Programs folder) is complete and empty.
         Assert.True(inventory.IsComplete);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void BlankRoot_IsIncomplete_NotSkipped(string blank)
+    {
+        // A known folder Windows couldn't resolve must not look like "no apps there".
+        _fx.CreateLink(_fx.CommonRoot, "App.lnk", _fx.Target("app.exe"));
+
+        var inventory = new StartMenuScanner([_fx.CommonRoot, blank]).Scan();
+
+        Assert.Single(inventory.Apps);
+        Assert.False(inventory.IsComplete);
+    }
+
+    [Fact]
+    public void RootBecomingUnreadableDuringListing_IsIncomplete()
+    {
+        // The listing itself ignores an unreadable root, so the re-check afterwards must catch it.
+        _fx.CreateLink(_fx.CommonRoot, "App.lnk", _fx.Target("app.exe"));
+        var root = new DirectoryInfo(_fx.CommonRoot);
+        var deny = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!,
+            FileSystemRights.ListDirectory | FileSystemRights.ReadData, AccessControlType.Deny);
+        var security = root.GetAccessControl();
+
+        IEnumerable<string> ListThenLock(string r)
+        {
+            var files = Directory.EnumerateFiles(r).ToList();
+            security.AddAccessRule(deny);
+            root.SetAccessControl(security);
+            return files;
+        }
+
+        try
+        {
+            var inventory = new StartMenuScanner([_fx.CommonRoot], ListThenLock).Scan();
+
+            Assert.False(inventory.IsComplete);
+        }
+        finally
+        {
+            security.RemoveAccessRule(deny);
+            root.SetAccessControl(security);
+        }
+    }
+
+    [Fact]
+    public void RootVanishingDuringListing_IsIncomplete()
+    {
+        _fx.CreateLink(_fx.UserRoot, "App.lnk", _fx.Target("app.exe"));
+
+        IEnumerable<string> ListThenDelete(string r)
+        {
+            var files = Directory.EnumerateFiles(r).ToList();
+            Directory.Delete(r, recursive: true);
+            return files;
+        }
+
+        var inventory = new StartMenuScanner([_fx.UserRoot], ListThenDelete).Scan();
+
+        Assert.False(inventory.IsComplete);
+    }
+
+    [Fact]
+    public void MissingRootWithMissingParent_IsIncomplete()
+    {
+        // Not provably absent: e.g. the parent is on an offline share or an unmapped drive.
+        _fx.CreateLink(_fx.CommonRoot, "App.lnk", _fx.Target("app.exe"));
+
+        var inventory = new StartMenuScanner([_fx.CommonRoot, Path.Combine(_fx.Base, "gone", "Programs")]).Scan();
+
+        Assert.Single(inventory.Apps);
+        Assert.False(inventory.IsComplete);
+    }
+
+    [Fact]
+    public void RootThatIsAFile_IsIncomplete()
+    {
+        var file = _fx.WriteFile(_fx.Base, "Programs", "not a folder");
+
+        var inventory = new StartMenuScanner([file]).Scan();
+
+        Assert.Empty(inventory.Apps);
+        Assert.False(inventory.IsComplete);
+    }
+
+    [Fact]
+    public void UnreadableRoot_IsIncomplete()
+    {
+        // The review case: Directory.Exists returns false for an unreadable root, and the recursive
+        // listing (IgnoreInaccessible) would silently list nothing. Neither may count as complete.
+        _fx.CreateLink(_fx.CommonRoot, "App.lnk", _fx.Target("app.exe"));
+        _fx.CreateLink(_fx.UserRoot, "Mine.lnk", _fx.Target("mine.exe"));
+        var user = new DirectoryInfo(_fx.UserRoot);
+        var deny = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!,
+            FileSystemRights.ListDirectory | FileSystemRights.ReadData, AccessControlType.Deny);
+        var security = user.GetAccessControl();
+        security.AddAccessRule(deny);
+        user.SetAccessControl(security);
+        try
+        {
+            var inventory = Scan();
+
+            Assert.Equal(["App"], inventory.Apps.Select(a => a.Name));
+            Assert.False(inventory.IsComplete);
+        }
+        finally
+        {
+            security.RemoveAccessRule(deny);
+            user.SetAccessControl(security);
+        }
+    }
+
+    [Fact]
+    public void RootExists_IsFalseOnlyForATrulyAbsentRoot()
+    {
+        Assert.True(StartMenuScanner.RootExists(_fx.CommonRoot));
+        Assert.False(StartMenuScanner.RootExists(Path.Combine(_fx.Base, "nope")));
+        Assert.Throws<DirectoryNotFoundException>(() => StartMenuScanner.RootExists(Path.Combine(_fx.Base, "a", "b")));
     }
 
     [Fact]
