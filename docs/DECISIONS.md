@@ -254,3 +254,22 @@ a C launcher (another toolchain; C# AOT is enough).
 - Enter in the search box launches the first result. The panel shrinks to fit search results.
 **Why:** The handoff leaves these open or is built around fixed categories; these are the
 implementer's calls, accepted by the orchestrator.
+
+## 2026-10-13 — Power menu activation rules (safety)
+**Decision:** A power command (sign out, sleep, restart, shut down) runs only from:
+(a) a left-click whose press and release both land on that item, or
+(b) Enter while that item has keyboard focus that was reached by arrow-key navigation (step 13).
+- Hovering never moves keyboard focus.
+- Space never activates a power item.
+- Any text input while the power menu is open closes the menu and goes to the search box.
+- No confirmation dialog, matching Windows' own Start menu.
+**Why:** The step 11 review found that hovering over "Shut down" left it focused, so typing a
+search query containing a space would shut the PC down. Power is the one action in the app that
+can't be undone.
+
+## 2026-10-13 — Rename length cap
+**Decision:** The rename box caps input at 64 UTF-16 units (WPF MaxLength). Core validates 1–64
+code points after trimming. Names with many emoji may therefore be capped earlier than Core would
+allow. A TooLong result can still occur (e.g. an original name over 64), and the popup then shows
+its error line.
+**Why:** It's simple and the difference is negligible for app names.

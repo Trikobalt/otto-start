@@ -20,6 +20,18 @@ public partial class ShadowWindow : Window
         };
     }
 
+    /// <summary>
+    /// Makes this the shadow of a popup instead of the panel: the popup shadow (blur 40, depth 16, opacity 0.5), the
+    /// popup radius and surface colour.
+    /// </summary>
+    public void UsePopupShadow()
+    {
+        ShadowSource.SetResourceReference(EffectProperty, "PopupShadowEffect");
+        ShadowSource.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "SurfaceRaisedBrush");
+        ShadowSource.CornerRadius = (CornerRadius)FindResource("PopupRadius");
+        Title = "Otto Start menu shadow";
+    }
+
     /// <summary>Set when the app exits, so the window may really close.</summary>
     public bool AllowClose { get; set; }
 

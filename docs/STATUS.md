@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-10-13 by implementer (step 10)_
+_Last updated: 2026-10-13 by implementer (step 11)_
 
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
@@ -13,8 +13,9 @@ rules) implemented, including the scanner fix carried over from the step 3 re-re
 Step 7 (Resident host + system actions) implemented and reviewed (approve with fixes); REVIEW.md findings 1–5
 addressed, committed. Step 8 (Panel shell + theme) committed. Step 9 (Pinned) implemented and reviewed (approve
 with fixes); REVIEW.md findings 1 and 3 fixed (2 was an orchestrator DECISIONS/overrides edit), committed. Step 10
-(Newly installed + All + search view) implemented and reviewed (approve with fixes); REVIEW.md findings 1-4 fixed;
-not committed.
+(Newly installed + All + search view) implemented and reviewed (approve with fixes); REVIEW.md findings 1-4 fixed,
+committed. Step 11 (Popups) implemented and reviewed (approve with fixes); REVIEW.md findings 1-4 fixed (5 was a DECISIONS entry plus
+a STATUS wording fix); not committed.
 
 ## Plan progress
 | Step | State | Notes |
@@ -29,7 +30,8 @@ not committed.
 | 8 | implemented (2026-10-13), ready for review | Panel shell + theme in `src/OttoStart/{Panel,Theme,ViewModels}/`; 326 + 283 tests pass |
 | 9 | review fixes done (2026-10-13), ready to commit | Pinned in `src/OttoStart/{ViewModels,Panel}/` (+ two step 8 fixes); 326 + 340 tests pass |
 | 10 | review fixes done (2026-10-13), ready to commit | Newly installed, All, search view in `src/OttoStart/{ViewModels,Panel}/`; 326 + 372 tests pass |
-| 11–14 | not started | |
+| 11 | review fixes done (2026-10-13), ready to commit | Right-click menu, rename, power menu in `src/OttoStart/{Panel,ViewModels,Actions}/`; 326 + 499 tests pass |
+| 12–14 | not started | |
 
 ## Step 2 — what was built
 - `Inventory/AppEntry` (record): `AppId`, `Name` (original name), `FolderName` (null = folderless),
@@ -699,6 +701,163 @@ All five REVIEW.md findings:
   registry read; `HostWindowTests` for the messages and the guard on a stand-in `HwndSource`). The
   fallback, logger and scanner-log tests were updated.
 
+## Step 11 — what was built
+- **View models** (`src/OttoStart/ViewModels/`, UI-free): `PopupViewModel` (one popup at a time: `Kind` None/AppMenu/
+  FolderMenu/Rename/Power, `Content`, `Width` 224/180/272, `Opener`, `IsPowerOpen`, `Changed` → Opened/Replaced/Closed;
+  `OpenForApp`, `OpenForFolder`, `TogglePower`, `HandleEscape`, `Close`), `PopupMenuViewModel` + `MenuItemViewModel`
+  (glyph key, label, enabled, command) + `MenuSeparatorViewModel`, `RenameViewModel` (title, text, original name, Reset,
+  error line, Save/Cancel/Reset), `IPopupActions`.
+  - App menu (every surface: pinned tile, open-folder tile, Newly installed cell, All row and child row, search result):
+    Pin to Start / Unpin from Start (by `StartState.IsPinned`, i.e. pinned anywhere), Rename, separator, Run as
+    administrator, Open file location. Folder menu (pinned folder tiles): Rename folder, Unpin from Start (`UnpinFolder`).
+    All-list folder rows have no menu.
+  - Pin/Unpin/Reset: the popup closes first (focus goes back), then the Core rule runs through the model.
+- **`Actions/PopupActions`** (the app's `IPopupActions`): state changes via the new **`AppModel.ChangeState(Func<StartState,bool>)`**
+  (runs the rule; if it changed something: save + `Changed`, so every section refreshes; refused while the state is a
+  placeholder). Run as administrator / Open file location go through `SystemActions` and close the panel on success, like a
+  launch (`PanelToggle.ShouldCloseAfterLaunch`, so a reopen meanwhile is not closed). Power closes the panel, then calls
+  `SystemActions.Power`. `IPanelCloser` (implemented by `PanelController`: `OpenCount`, `CloseAfterAction(reason)`).
+- **View** (`src/OttoStart/Panel/`): `PopupWindow` (one window that is exactly the popup surface: SurfaceRaised, 1 px
+  BorderPopup edge drawn on top, radius 10, padding 4; DataTemplates for menu items, separator, rename form) and a second
+  `ShadowWindow` in popup mode (`UsePopupShadow`: blur 40, depth 16, opacity 0.5, radius 10), click-through, behind it.
+  Owner chain panel → popup shadow → popup. `PopupController` shows, places (physical pixels, `SetWindowPos`, DPI re-check
+  as the panel does), activates and hides them. `PopupPlacement` (pure): see decisions. `ResourceKeyConverter` (glyph key →
+  Glyphs.xaml string).
+- **PanelWindow**: right-click (MouseRightButtonUp) on any Button whose DataContext is an `AppItemViewModel` or
+  `PinnedFolderViewModel` raises `ItemMenuRequested`; Menu key / Shift+F10 likewise for the keyboard-focused item, or (focus in
+  the search field while searching) for the first result. A mouse press anywhere in the panel while a popup is open only
+  closes the popup (the press and a right-button release are swallowed); the wheel doesn't scroll under an open popup. Power
+  button click → `PowerClicked`.
+- **PanelController**: Esc → `PopupController.HandleEscape()` first, then the panel; `Hide` closes the popup first; the
+  panel's Deactivated is deferred to the popup controller while a popup is open (see decisions).
+- **Theme**: `MenuItemStyle`, `RenameBoxStyle`, `PopupButtonBaseStyle`, `PopupCancelButtonStyle`, `PopupSaveButtonStyle`,
+  `ResetButtonStyle`; popup metrics in Metrics.xaml; `MenuGlyphFontSize` 13; `Ink85` (#D9E9ECF2, the prototype's Cancel text
+  colour, not in the token table). `PowerButtonStyle`: Fill10 while `Tag` = true (menu open), and **not focusable** (like the
+  other clickable elements since step 10's review fix 2).
+
+## Step 11 — decisions (implementer)
+- **Popups are separate windows, activated.** The popup window takes activation so it owns the keyboard (rename box, arrow
+  keys, Esc): focus is trapped in it until it closes. Activation leaving the panel raises the panel's Deactivated, so while a
+  popup is open (or a check is pending) Deactivated is not acted on at once: `PopupController.OnDeactivated` re-checks
+  `GetForegroundWindow()` at the next Input-priority dispatcher turn. Foreground = popup → nothing; = panel → close only the
+  popup; anything else → close the whole menu via `PanelToggle.OnDeactivated()` (so the toggle-race guard still sees it: a
+  pin click while a popup is open closes everything and the following signal is ignored). The popup's own Deactivated goes
+  through the same check. Closing a popup deliberately re-activates the panel *before* hiding the popup and returns focus to
+  the opener (if focusable, from step 13) or to the element focused before (the search field today).
+- **Click outside**: inside the panel → closes only the popup (the press is consumed, nothing launches); outside the panel →
+  the focus check closes popup and panel. Right-clicking another item while a menu is open only closes the menu (as the
+  prototype does).
+- **Placement** (`PopupPlacement.Compute`, pure): right-click menu top-left at the cursor; from the keyboard, at the item's
+  bottom-left. Kept inside the anchor monitor's clear area (= work area; `PanelPlacement.ClearArea` so an auto-hide taskbar's
+  space is also avoided) with an 8 DIP margin: moved left to fit; if it doesn't fit below it **flips above** the anchor (the
+  prototype's rule), else pushed inside. Rename re-runs the same placement from the same anchor with its own size. Power menu:
+  6 DIP below the button, right-aligned with it, same clamping. Popups may extend past the panel. The popup shadow window is
+  cut to the clear area (never over the taskbar), like the panel's.
+- **Disabled items** (Run as administrator for packaged and .url apps per step 7; Open file location without a known
+  location; Pin/Unpin/Rename while the state is not loaded): label and icon in **Ink42** (the dimmest text token), no hover
+  highlight, arrow cursor, `IsEnabled=false` (UIA reports disabled), clicking does nothing. No tooltip.
+- **Rename feedback**: the box has `MaxLength` = 64 UTF-16 units (DECISIONS "Rename length cap"). That is not the same as Core's
+  rule (64 code points after trimming): many emoji are capped earlier, and spaces count. TooLong can still happen, e.g. when an
+  app's original name is over 64 characters and the edit leaves it over. If Save gets TooLong or Invalid (e.g. a pasted lone
+  surrogate) the popup **stays open** and a line under the box (11.5 px, accent) says "Use 64 characters or fewer" / "This
+  name can't be used"; editing clears it. Nothing is saved. NotFound (folder gone meanwhile) just closes.
+- **Power menu: no confirmation**, like the Windows Start menu. An item closes the popup and the panel, then runs the
+  command (state saved first by `SystemActions.Power`).
+- **Run as administrator / Open file location close the panel only when they succeed** (a cancelled UAC prompt keeps it open).
+  Pin/Unpin/Rename keep the panel open (like Windows).
+- **Menus from the mouse open with no item highlighted; from the keyboard the first enabled item is focused.** Up/Down cycle
+  the enabled items. *(Superseded by review fix 1 below: hovering no longer focuses, Enter only runs an arrow-reached item,
+  Space runs nothing.)* Full keyboard model and focus outlines: step 13.
+- **Menu key / Shift+F10 today**: items are not focusable until step 13, so with focus in the search field these open the
+  menu of the first search result (the one Enter launches); with no search the search field keeps its own Cut/Copy/Paste menu.
+- **Implementation gotcha (fixed)**: the popup window is hidden between popups, and a hidden window gets no layout pass, so the
+  new content's measure invalidation never reached the surface and the second popup measured 8 px tall (only the padding).
+  `PopupController.Place` now invalidates the whole popup tree before measuring.
+
+## Step 11 — verification (2026-10-13, Debug, real inventory; panel on the secondary 2560×1440 monitor at 100 %)
+- `dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 326, app 457 (85 new: `PopupViewModelTests` — menu labels,
+  glyphs and enabled states on all six surfaces, pinned-in-folder → Unpin, disabled Run as admin for packaged/.url, disabled
+  Open file location without install folder, disabled items do nothing, not-loaded state disables Pin/Rename, pin/unpin/
+  unpin folder, rename save (trimmed)/empty/original/cancel/reset/too long (stays open, message, cleared by editing)/invalid/
+  folder rename/empty folder name/folder gone, power toggle + each item, Esc order incl. rename → closes instead of back to
+  the menu; `PopupActionsTests` — real `AppModel` + `SystemActions` with `FakeShell`/`FakePower`: pin saved and the app leaves
+  Newly installed at once, rename/reset saved, nothing changes before load, run as admin closes the panel only on success,
+  a reopen during Open file location isn't closed, each power item closes the panel *before* the fake power call, power
+  failure logged not thrown; `PopupPlacementTests` — cursor, right/left/top edges, flip above, pushed inside, larger than
+  area, negative-coordinate monitor, keyboard anchor, rename at the same anchor, power menu right-aligned 6 below / at the
+  screen top / flipped, scale 1.5/2, shadow rect cut at the taskbar; `AppModel.ChangeState`; theme keys/styles and the power
+  button not focusable).
+- **Real app** (state.json backed up first and restored afterwards, SHA-256 `325531bf...` identical, `cmp` identical):
+  - Foreground: started from a background shell the panel opens inactive (known). My scratch driver gave the panel the
+    foreground **without synthesized input** (it briefly attached to the foreground thread's input state with
+    `AttachThreadInput` and called `SetForegroundWindow` on the panel; Firefox was in the foreground, the user idle). Every
+    input batch was sent only after the driver confirmed the foreground window was OttoStart's and the window under the click
+    point was OttoStart's.
+  - Right-click on the Newly installed "Claude" cell: menu at the cursor (224×145), Run as administrator dimmed (packaged),
+    hover highlight, panel stayed open (no Deactivated close); Esc closed only the menu; Pin to Start (keyboard Down+Enter and
+    later by mouse) pinned it and it left Newly installed at once; right-click on the pinned tile → "Unpin from Start" → gone,
+    and it did not come back to Newly installed (dismissedNew).
+  - Search "calc" + Shift+F10: menu for the first result, first item focused, flipped above the row (no room below) and
+    extending past the panel's top edge; mouse "Pin to Start" pinned Calculator. Rename popup replaced the menu at the same
+    anchor (272×165): title, accent box with the name selected, "Original name: Calculator", no Reset; typed "Calc test" + Enter
+    → saved, the row showed the new name; reopened: Reset shown; Reset cleared the rename.
+  - Esc order: menu open → Esc closes the menu, panel stays; Esc again → "Panel closed (Esc)".
+  - (Sizes in this list are from before review fix 4: the app menu is now 224×147, the power menu 180×138.)
+  - Power menu: 180×136, right edge = the button's right edge, top 6 below it, button in its open look; closed with Esc, with a
+    second ⏻ click, and with a click elsewhere in the panel. A click on the Calculator tile while the power menu was open
+    only closed the menu (Calculator not launched). **No power item was ever clicked.**
+  - Focus going elsewhere (the driver's own window took the foreground) with a menu open → "Popup: focus went elsewhere;
+    closing the menu" → "Panel closed (deactivated)".
+  - Not exercised in the real app: the folder menu (folders can only be made by dragging, step 12; writing a test state with a
+    folder was not possible this session) — covered by unit tests. Open file location and Run as administrator were not
+    clicked (no Explorer window or UAC prompt opened).
+- **Compared with the screenshots**: 03 (app menu): same width, item height, icon column, separator, radius and shadow;
+  Fluent glyphs instead of the text glyphs. 04 (folder menu): not seen live (above). 05 (rename with Reset): layout, accent
+  box, original-name row with Reset on the right, Cancel/Save match closely. 06 (power menu): position under the button,
+  right-aligned, items and glyphs match.
+- Left on the machine: no OttoStart process, no Run entry, state.json byte-identical; no Explorer window opened; temporary
+  DEBUG logging removed. The log has the test runs. Screenshots and the driver are in the session scratchpad only.
+
+## Step 11 — review fixes (2026-10-13)
+1. **Power menu safety** (DECISIONS "Power menu activation rules (safety)"), for all popups via the new pure
+   `Panel/MenuInput` that `PopupWindow` feeds every key and text event:
+   - Hovering never moves keyboard focus (the hover-focus handler is gone; the hover look is the `IsMouseOver` trigger).
+   - Enter runs a menu item only if keyboard focus reached it by the keyboard (Up/Down, or the first item of a menu opened
+     from the keyboard). An item focused any other way (a mouse press released elsewhere) is not run; Enter with nothing
+     focused does nothing.
+   - Space never runs a menu item (key-down swallowed, key-up too).
+   - Any printable text while the power menu is open closes it and is typed into the search field at the caret
+     (`PopupWindow.TextRouted` → `PanelWindow.TypeIntoSearch`); later keys go to the search field.
+   - A click runs an item only when press and release are both on it (`ClickMode=Release`, set explicitly in `MenuItemStyle`).
+   - Rename popup: Enter in the box saves; Enter on a focused Cancel/Save/Reset presses it (unchanged).
+   - Tests (`MenuInputTests`): the reviewer's scenario (hover Shut down and Restart, type "visual studio" → no power call,
+     the menu closed, the search field got "visual studio"), hover never arms Enter, Enter only on the arrow-reached item,
+     Space never runs an item even arrow-reached (and routes " "), control characters not routed, text in other popups not
+     routed, reopening forgets the keyboard item, disabled item, rename keys untouched; theme test: `ClickMode.Release`.
+2. **Deferred-Deactivated decision is a pure helper**, `Panel/PopupActivation`: `ShouldDefer(popupOpen, checkPending)` (panel's
+   Deactivated), `Classify(foreground, popup, panel)` → Popup/Panel/Other/None, `Decide(owner, popupOpen)` → Nothing /
+   ClosePopup / CloseMenu. `PanelController` and `PopupController` use it. `PopupActivationTests`: all classify/decide/defer
+   cases, and with a real `PanelToggle` + `ToggleGuard`: popup takes activation and click inside the panel leave the guard
+   untouched; foreground elsewhere or none closes the menu and the following signal stays closed; CloseMenu after the panel
+   already closed doesn't mark the guard.
+3. **Right-release swallow** is `Panel/RightReleaseSwallow`: armed only by a right-press that closed a popup, cleared by the
+   next press of any kind (so a release off the panel can't strand it) and when the panel hides
+   (`PanelWindow.ResetPointerState`, called from `PanelController.Hide`). `RightReleaseSwallowTests`.
+4. **Popup sizing**: content now sits 5 px in (1 px border + 4 padding, the prototype's border-box): new `PopupContentMargin`
+   = 5. Items are 214 wide; the app menu is 224×147 and the power menu 180×138, as in the prototype (checked in the real app).
+5. STATUS wording on the rename cap corrected (DECISIONS "Rename length cap").
+- Real-app re-check (same method and input rule as before; state.json restored afterwards, `cmp` identical, `325531bf...`):
+  app menu 224×147; hovering "Rename" then Enter did nothing (menu stayed open, nothing renamed or pinned); power menu
+  180×138; typing "abc" with the power menu open (pointer not on the menu) closed it and the search field showed "abc" ("NO
+  APPS FOUND"), no doubled or lost letters. No power item was clicked, and Space/Enter were never pressed with the power
+  menu open.
+- `dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 326, app 493 (36 new).
+- **Re-review follow-ups (2026-10-13):** (1) the power menu never arms an item on open, whatever the opened-from-keyboard
+  flag: `MenuInput.ShouldArmFirstItem` checks the popup kind, and `PopupWindow.FocusInitial` uses it. (2) Space in the power
+  menu is routed to the search field like other text, on key-down (a handled key-down yields no TextInput), and closes the
+  menu; it never activates an item, even an arrow-focused one. Tests in `MenuInputTests` (6 new). Unit tests only; no
+  real-UI power interaction. `dotnet test`: Core 326, app 499.
+
 ## Step 10 — what was built
 - **View models** (`src/OttoStart/ViewModels/`, UI-free, pattern of `PinnedViewModel`: `Update(...)`, reuse by key,
   `CollectionSync`):
@@ -1082,7 +1241,17 @@ All five REVIEW.md findings:
   log has the test runs.
 
 ## For the next role
-- **Step 11 (right-click on the step 10 surfaces):** every app row/cell is a `Button` with an `AppItemViewModel`
+- **Reviewer (step 11):** new code in `src/OttoStart/Panel/{PopupController,PopupPlacement,PopupWindow*,ResourceKeyConverter}.cs`,
+  `src/OttoStart/ViewModels/{PopupViewModel,RenameViewModel,MenuItemViewModel,...}.cs`, `src/OttoStart/Actions/{PopupActions,IPanelCloser}.cs`,
+  `AppModel.ChangeState`, and the popup wiring in `PanelController`/`PanelWindow`. The deferred activation check is the
+  delicate part (PopupController class comment).
+- **Step 12 (drag):** a drop is a state change: use `AppModel.ChangeState(s => s.Drop(...).Applied)` (it saves and refreshes).
+  While a popup is open, panel mouse presses only close the popup (`PanelWindow.OnPreviewMouseDown`); dragging starts with no
+  popup open.
+- **Step 13:** the popup already traps focus and returns it to the opener if the opener is focusable; once item Buttons become
+  focusable, Menu key / Shift+F10 on a focused item opens its menu at the item (`PanelWindow.KeyboardMenuTarget`). The power
+  button was made non-focusable for now. The rename popup's Cancel/Save/Reset still use WPF's default focus visual.
+- (Done in step 11.) **Step 11 (right-click on the step 10 surfaces):** every app row/cell is a `Button` with an `AppItemViewModel`
   DataContext (`NewAppViewModel` in NewlyInstalledView, `ListAppViewModel` in AllAppsView's `ChildRowTemplate` /
   `AppRowTemplate`, `SearchResultViewModel` in SearchResultsView). Folder rows in All get no menu (only pinned
   folders have one). After a Core change, `AppModel.Changed` → `PanelViewModel.Update` refreshes all sections in place.

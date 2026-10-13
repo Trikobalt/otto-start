@@ -18,6 +18,7 @@
     <Color x:Key="InkColor">#E9ECF2</Color>                    <!-- main text, input text, header labels -->
     <Color x:Key="Ink92Color">#EBE9ECF2</Color>                <!-- list row names -->
     <Color x:Key="Ink86Color">#DBE9ECF2</Color>                <!-- tile labels -->
+    <Color x:Key="Ink85Color">#D9E9ECF2</Color>                <!-- rename popup Cancel text (Rename popup; not in the token table) -->
     <Color x:Key="Ink82Color">#D1E9ECF2</Color>                <!-- child rows -->
     <Color x:Key="Ink80Color">#CCE9ECF2</Color>                <!-- power glyph (Header row; not in the token table) -->
     <Color x:Key="Ink78Color">#C7E9ECF2</Color>                <!-- caret -->
@@ -59,6 +60,7 @@
     <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="{StaticResource SurfaceRaisedColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="InkBrush" Color="{StaticResource InkColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="Ink92Brush" Color="{StaticResource Ink92Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Ink85Brush" Color="{StaticResource Ink85Color}" po:Freeze="True" />
     <SolidColorBrush x:Key="Ink86Brush" Color="{StaticResource Ink86Color}" po:Freeze="True" />
     <SolidColorBrush x:Key="Ink82Brush" Color="{StaticResource Ink82Color}" po:Freeze="True" />
     <SolidColorBrush x:Key="Ink80Brush" Color="{StaticResource Ink80Color}" po:Freeze="True" />

@@ -29,4 +29,5 @@
     <sys:Double x:Key="PowerGlyphFontSize">15</sys:Double>
     <sys:Double x:Key="FolderGlyphFontSize">12</sys:Double>
     <sys:Double x:Key="CloseGlyphFontSize">12</sys:Double>        <!-- the ✕ of "Close ✕" (13 px text) -->
+    <sys:Double x:Key="MenuGlyphFontSize">13</sys:Double>         <!-- popup menu icons (prototype: 13 px in the 16 px column) -->
 </ResourceDictionary>

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using OttoStart.Actions;
 using OttoStart.Core.Inventory;
 using OttoStart.Host;
 using OttoStart.Icons;
@@ -88,7 +89,10 @@ public partial class App : Application
             new AllAppsViewModel(icons, launch),
             new SearchViewModel(icons, launch),
             TimeProvider.System);
-        Panel = new PanelController(host.ToggleGuard, Log, () => host.LastSignalTimestamp, body);
+        // Popups: state changes go through the model (saved, every view refreshed); actions close the panel when done.
+        var popupActions = new PopupActions(host.Model, host.Actions, Log);
+        Panel = new PanelController(host.ToggleGuard, Log, () => host.LastSignalTimestamp, body, new PopupViewModel(popupActions));
+        popupActions.Panel = Panel;
         Host.ToggleRequested += Panel.Toggle;
         Host.TimeChanged += body.InvalidateDate;
 

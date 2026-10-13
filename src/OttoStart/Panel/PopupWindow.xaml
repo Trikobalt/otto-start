@@ -1,0 +1,107 @@
+<!--
+  The panel's popups (handoff "Right-click menu", "Rename popup", "Power menu"): one window, exactly the popup's surface,
+  that shows a menu or the rename form. It is a window of its own, so a popup may extend past the panel; PopupController
+  sizes and places it in physical pixels, draws its shadow in a click-through ShadowWindow behind it, and activates it
+  so it has the keyboard (focus is trapped in it until it closes). DataContext: ViewModels.PopupViewModel.
+  Surface: SurfaceRaised, 1 px BorderPopup edge (drawn on top, so it blends over the surface), radius 10, padding 4 inside
+  the border (content 5 in from the outer edge, as the prototype's border-box).
+-->
+<Window x:Class="OttoStart.Panel.PopupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:OttoStart.ViewModels"
+        xmlns:panel="clr-namespace:OttoStart.Panel"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance vm:PopupViewModel}"
+        Title="Otto Start menu"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize"
+        SizeToContent="Manual" Width="224" Height="100"
+        Focusable="True" FocusVisualStyle="{x:Null}"
+        KeyboardNavigation.TabNavigation="Cycle"
+        FontFamily="{StaticResource UiFont}" Foreground="{DynamicResource InkBrush}"
+        UseLayoutRounding="True">
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleIfTrue" />
+        <panel:ResourceKeyConverter x:Key="ResourceKey" />
+
+        <!-- Menu item: the 16 px icon column (Ink70; Ink42 when disabled), 10 gap, the label. -->
+        <DataTemplate DataType="{x:Type vm:MenuItemViewModel}">
+            <Button Style="{StaticResource MenuItemStyle}" Command="{Binding Command}" IsEnabled="{Binding IsEnabled}"
+                    AutomationProperties.Name="{Binding Label}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="{StaticResource MenuGlyphColumnWidth}" />
+                        <ColumnDefinition Width="{StaticResource MenuItemGapLength}" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="Glyph" Text="{Binding GlyphKey, Converter={StaticResource ResourceKey}}"
+                               FontFamily="{StaticResource IconFont}" FontSize="{StaticResource MenuGlyphFontSize}"
+                               Foreground="{DynamicResource Ink70Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </Grid>
+            </Button>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                    <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Ink42Brush}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- Separator: 1 px, margin 6,4. -->
+        <DataTemplate DataType="{x:Type vm:MenuSeparatorViewModel}">
+            <Border Height="1" Margin="{StaticResource MenuSeparatorMargin}" Background="{DynamicResource SeparatorBrush}" />
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:PopupMenuViewModel}">
+            <ItemsControl ItemsSource="{Binding Items}" Focusable="False" />
+        </DataTemplate>
+
+        <!-- Rename: padding 10,10,10,8 and 10 between the parts. Title 13 SemiBold; the box (focused, text selected); for apps
+             "Original name: …" (11.5 Ink60, cut with …) and Reset on the right (only when renamed); then Cancel / Save,
+             right-aligned, 6 apart. A rejected name (too long, invalid) keeps the popup open with a short line under the box. -->
+        <DataTemplate DataType="{x:Type vm:RenameViewModel}">
+            <StackPanel Margin="{StaticResource RenamePadding}">
+                <TextBlock Text="{Binding Title}" FontSize="{StaticResource TextFontSize}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource InkBrush}" />
+                <TextBox x:Name="RenameBox" Style="{StaticResource RenameBoxStyle}" Margin="{StaticResource RenamePartMargin}"
+                         MaxLength="{x:Static vm:RenameViewModel.MaxLength}"
+                         Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="{Binding Title}"
+                         AutomationProperties.HelpText="{Binding OriginalNameText}">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding SaveCommand}" />
+                    </TextBox.InputBindings>
+                </TextBox>
+                <TextBlock Text="{Binding ErrorText}" FontSize="{StaticResource TileLabelFontSize}" Foreground="{DynamicResource AccentBrush}"
+                           Margin="{StaticResource RenamePartMargin}" TextWrapping="Wrap"
+                           Visibility="{Binding HasError, Converter={StaticResource VisibleIfTrue}}" />
+                <DockPanel MinHeight="{StaticResource OriginalNameRowMinHeight}" Margin="{StaticResource RenamePartMargin}"
+                           LastChildFill="True" Visibility="{Binding IsApp, Converter={StaticResource VisibleIfTrue}}">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource ResetButtonStyle}" Content="Reset" Margin="8,0,0,0"
+                            Command="{Binding ResetCommand}"
+                            Visibility="{Binding CanReset, Converter={StaticResource VisibleIfTrue}}" />
+                    <TextBlock Text="{Binding OriginalNameText}" FontSize="{StaticResource TileLabelFontSize}"
+                               Foreground="{DynamicResource Ink60Brush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource RenameButtonsMargin}">
+                    <Button Style="{StaticResource PopupCancelButtonStyle}" Content="Cancel" Command="{Binding CancelCommand}" />
+                    <Button Style="{StaticResource PopupSaveButtonStyle}" Content="Save" Command="{Binding SaveCommand}"
+                            Margin="{StaticResource PopupButtonGapMargin}" />
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Canvas>
+        <Grid x:Name="Surface" Width="{Binding Width}">
+            <Border Background="{DynamicResource SurfaceRaisedBrush}" CornerRadius="{StaticResource PopupRadius}" />
+            <ContentControl x:Name="Body" Content="{Binding Content}" Margin="{StaticResource PopupContentMargin}" Focusable="False" />
+            <Border BorderBrush="{DynamicResource BorderPopupBrush}" BorderThickness="{StaticResource HairlineThickness}"
+                    CornerRadius="{StaticResource PopupRadius}" IsHitTestVisible="False" />
+        </Grid>
+    </Canvas>
+</Window>

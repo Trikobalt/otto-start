@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using OttoStart.Actions;
 using OttoStart.Host;
 using OttoStart.Theme;
 using OttoStart.ViewModels;
@@ -21,9 +22,12 @@ namespace OttoStart.Panel;
 /// <item>Close: on a toggle, Deactivated, Esc, Alt+F4, or <see cref="CloseAfterLaunch"/>. The rules are in
 /// <see cref="PanelToggle"/>.</item>
 /// <item>The time from the toggle signal to the first rendered frame is logged on every open.</item>
+/// <item>Popups (step 11, <see cref="PopupController"/>): Esc closes an open popup first, then the panel; closing the
+/// panel closes its popup; a popup taking activation does not close the panel (decided once the activation has
+/// settled).</item>
 /// </list>
 /// </summary>
-public sealed class PanelController : IDisposable
+public sealed class PanelController : IDisposable, IPanelCloser
 {
     private static readonly Duration OpenDuration = new(TimeSpan.FromMilliseconds(200));
     private static readonly IntPtr HwndTopmost = new(-1);
@@ -33,6 +37,7 @@ public sealed class PanelController : IDisposable
     private readonly PanelToggle _toggle;
     private readonly PanelWindow _panel;
     private readonly ShadowWindow _shadow;
+    private readonly PopupController _popups;
     private MonitorSnapshot? _monitor;
     private PanelGeometry? _geometry;
     private bool _placing;
@@ -43,7 +48,8 @@ public sealed class PanelController : IDisposable
     /// <param name="guard">The host's toggle-race guard; deactivate-hides are reported to it.</param>
     /// <param name="lastSignal">Timestamp of the latest toggle signal (<see cref="ResidentHost.LastSignalTimestamp"/>).</param>
     /// <param name="viewModel">The panel's view model (its sections are wired to the app's model by the caller).</param>
-    public PanelController(ToggleGuard guard, Logger log, Func<long> lastSignal, PanelViewModel viewModel)
+    /// <param name="popups">The popups' view model (right-click menu, rename, power menu).</param>
+    public PanelController(ToggleGuard guard, Logger log, Func<long> lastSignal, PanelViewModel viewModel, PopupViewModel popups)
     {
         _log = log;
         _lastSignal = lastSignal;
@@ -56,8 +62,38 @@ public sealed class PanelController : IDisposable
         _panel.SetOwner(_shadow.Handle);
         _ = new System.Windows.Interop.WindowInteropHelper(_panel).EnsureHandle();
 
-        _panel.Deactivated += (_, _) => Apply(_toggle.OnDeactivated(), "deactivated");
-        _panel.EscapePressed += () => Apply(_toggle.OnEscape(), "Esc");
+        _popups = new PopupController(_panel, popups, log, () => Apply(_toggle.OnDeactivated(), "deactivated"));
+        _panel.Deactivated += (_, _) =>
+        {
+            // With a popup open, activation may just have moved to the popup: decided once it has settled.
+            if (PopupActivation.ShouldDefer(_popups.IsOpen, _popups.IsCheckPending))
+                _popups.OnDeactivated();
+            else
+                Apply(_toggle.OnDeactivated(), "deactivated");
+        };
+        _panel.EscapePressed += () =>
+        {
+            if (!_popups.HandleEscape())
+                Apply(_toggle.OnEscape(), "Esc");
+        };
+        _panel.DismissPopup = () =>
+        {
+            if (!_popups.IsOpen)
+                return false;
+            popups.Close();
+            return true;
+        };
+        _panel.IsPopupOpen = () => _popups.IsOpen;
+        _panel.ItemMenuRequested += (target, element, fromKeyboard) =>
+        {
+            if (_toggle.IsOpen)
+                _popups.OpenMenu(target, element, fromKeyboard);
+        };
+        _panel.PowerClicked += () =>
+        {
+            if (_toggle.IsOpen)
+                _popups.TogglePower(_panel.PowerButton);
+        };
         _panel.CloseRequested += () => Apply(_toggle.OnEscape(), "close request");
         _panel.PanelRoot.SizeChanged += (_, e) =>
         {
@@ -123,11 +159,15 @@ public sealed class PanelController : IDisposable
     /// <summary>An app was launched from the panel: close it (steps 9–10 call this after a successful launch).</summary>
     public void CloseAfterLaunch() => Apply(_toggle.OnLaunched(), "launch");
 
+    /// <summary>A popup action (run as administrator, open file location, power) wants the panel closed.</summary>
+    public void CloseAfterAction(string reason) => Apply(_toggle.OnLaunched(), reason);
+
     public void Dispose()
     {
         if (_disposed)
             return;
         _disposed = true;
+        _popups.Dispose();
         _panel.AllowClose = true;
         _shadow.AllowClose = true;
         _panel.Close();
@@ -196,6 +236,8 @@ public sealed class PanelController : IDisposable
 
     private void Hide(string reason)
     {
+        _popups.CloseForPanelHide();
+        _panel.ResetPointerState();
         StopOpening();
         _panel.Hide();
         _shadow.Hide();

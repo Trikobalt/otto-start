@@ -180,4 +180,37 @@ public sealed class AppModelTests : IDisposable
         Assert.True(model.StateReady);
         Assert.Contains("State load: Corrupt; bad file moved to", LogText);
     }
+
+    [Fact]
+    public void ChangeState_SavesAndRaisesChanged_OnlyWhenSomethingChanged()
+    {
+        var store = new StateStore(_statePath);
+        var model = new AppModel(store, TimeProvider.System, _log);
+        model.AdoptLoad(store.Load());
+        var changes = 0;
+        model.Changed += () => changes++;
+
+        Assert.True(model.ChangeState(s => s.Pin("a")));
+        Assert.Equal(1, changes);
+        Assert.True(Saved().IsPinned("a"));
+
+        Assert.False(model.ChangeState(s => s.Pin("a"))); // already pinned: nothing to save
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public void ChangeState_RefusedOnThePlaceholder()
+    {
+        var model = new AppModel(new StateStore(_statePath), TimeProvider.System, _log);
+        var ran = false;
+
+        Assert.False(model.ChangeState(s =>
+        {
+            ran = true;
+            return s.Pin("a");
+        }));
+        Assert.False(ran);
+        Assert.False(model.State.IsPinned("a"));
+        Assert.False(File.Exists(_statePath));
+    }
 }

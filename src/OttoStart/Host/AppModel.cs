@@ -107,6 +107,23 @@ public sealed class AppModel
     }
 
     /// <summary>
+    /// Applies a user change to the state (pin, unpin, rename, ...; step 11+): <paramref name="change"/> runs a
+    /// <see cref="StartState"/> rule and returns whether it changed anything; if it did, the state is saved and
+    /// <see cref="Changed"/> raised, so every view updates. Refused (false, nothing run) while the state is a
+    /// placeholder: a change made then would be lost when the real state is adopted.
+    /// </summary>
+    public bool ChangeState(Func<StartState, bool> change)
+    {
+        if (!StateReady)
+            return false;
+        if (!change(State))
+            return false;
+        Save();
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>
     /// If <see cref="NeedsReload"/>, loads state.json again on a thread-pool thread (Load can block about
     /// 1 s while retrying a locked file) and adopts the result on the calling (UI) thread. One reload at
     /// a time; otherwise a no-op.

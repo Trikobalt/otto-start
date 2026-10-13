@@ -6,7 +6,8 @@
 -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:panel="clr-namespace:OttoStart.Panel">
+                    xmlns:panel="clr-namespace:OttoStart.Panel"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
 
     <!-- The StaticResources below are resolved when a style is first used, against this dictionary, so it
          carries the sizes, fonts and glyphs it needs itself (App.xaml merges only Colors.xaml and this file). -->
@@ -176,10 +177,12 @@
         </Setter>
     </Style>
 
-    <!-- Power button (Header row): 40x40 circle, Fill5 + BorderStrong; Fill10 on hover. Glyph 15 px Ink80, Ink on
-         hover. Step 11 adds the "menu open" state (same look as hover). -->
+    <!-- Power button (Header row): 40x40 circle, Fill5 + BorderStrong; Fill10 on hover and while its menu is open
+         (Tag = true, set by PopupController). Glyph 15 px Ink80, Ink on hover. -->
     <Style x:Key="PowerButtonStyle" TargetType="Button">
         <Setter Property="OverridesDefaultStyle" Value="True" />
+        <!-- Not focusable until step 13 builds the focus model: a click must leave keyboard focus in the search field. -->
+        <Setter Property="Focusable" Value="False" />
         <Setter Property="Width" Value="{StaticResource HeaderControlSize}" />
         <Setter Property="Height" Value="{StaticResource HeaderControlSize}" />
         <Setter Property="Background" Value="{DynamicResource Fill5Brush}" />
@@ -197,6 +200,12 @@
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False" />
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="Tag">
+                            <Trigger.Value>
+                                <sys:Boolean>True</sys:Boolean>
+                            </Trigger.Value>
+                            <Setter Property="Background" Value="{DynamicResource Fill10Brush}" />
+                        </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter Property="Background" Value="{DynamicResource Fill10Brush}" />
                             <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
@@ -381,6 +390,144 @@
         <Setter Property="TextWrapping" Value="NoWrap" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="Margin" Value="{StaticResource TileLabelMargin}" />
+    </Style>
+
+    <!-- Popup menu item (Right-click menu, Power menu): height 32, padding 10,0, radius 6, 13 px Ink92; hover Hover with
+         white text. The item reached with the arrow keys shows the same highlight, like Windows menus (no dotted focus
+         rectangle). Hovering never moves keyboard focus.
+         Disabled (Run as administrator for packaged and .url apps; Pin/Rename before the state is loaded): text and icon
+         in Ink42, the dimmest text token, and no highlight. The content (icon column + label) is in PopupWindow.xaml. -->
+    <Style x:Key="MenuItemStyle" TargetType="Button">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <!-- A click runs an item only when press and release are both on it (power safety rule). -->
+        <Setter Property="ClickMode" Value="Release" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Ink92Brush}" />
+        <Setter Property="FontSize" Value="{StaticResource TextFontSize}" />
+        <Setter Property="Height" Value="{StaticResource MenuItemHeight}" />
+        <Setter Property="Padding" Value="{StaticResource MenuItemPadding}" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource MenuItemRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"
+                                          RecognizesAccessKey="False" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource InkHoverBrush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource InkHoverBrush}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Ink42Brush}" />
+                <Setter Property="Cursor" Value="Arrow" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Rename text box (Rename popup): height 34, padding 10,0, radius 7, Fill6, 1 px accent border, 13.5 px Ink. -->
+    <Style x:Key="RenameBoxStyle" TargetType="TextBox">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="FontSize" Value="{StaticResource RowNameFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource InkBrush}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource Fill6Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource HairlineThickness}" />
+        <Setter Property="Height" Value="{StaticResource RenameBoxHeight}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="AllowDrop" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource TextButtonRadius}"
+                            Padding="{StaticResource RenameBoxPadding}">
+                        <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" Focusable="False"
+                                      HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Rename popup buttons. Cancel: height 30, padding 12,0, radius 7, BorderStrong edge, transparent, 12.5 px; Hover on
+         hover. Save: height 30, padding 14,0, radius 7, accent fill, OnIcon text, 12.5 px SemiBold. Reset: 12 px accent,
+         padding 6,4, radius 6, Hover on hover. -->
+    <Style x:Key="PopupButtonBaseStyle" TargetType="Button">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="FontSize" Value="{StaticResource ButtonFontSize}" />
+        <Setter Property="Height" Value="{StaticResource PopupButtonHeight}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource TextButtonRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="PopupCancelButtonStyle" TargetType="Button" BasedOn="{StaticResource PopupButtonBaseStyle}">
+        <Setter Property="Foreground" Value="{DynamicResource Ink85Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource HairlineThickness}" />
+        <Setter Property="Padding" Value="{StaticResource CancelButtonPadding}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="PopupSaveButtonStyle" TargetType="Button" BasedOn="{StaticResource PopupButtonBaseStyle}">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnIconBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="{StaticResource SaveButtonPadding}" />
+    </Style>
+
+    <Style x:Key="ResetButtonStyle" TargetType="Button" BasedOn="{StaticResource PopupButtonBaseStyle}">
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="FontSize" Value="{StaticResource ResetFontSize}" />
+        <Setter Property="Height" Value="NaN" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Padding" Value="{StaticResource ResetButtonPadding}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource MenuItemRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- App icon (Panel/AppIconView): the rounded Fill10 placeholder until the image has loaded. -->

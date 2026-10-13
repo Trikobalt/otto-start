@@ -56,6 +56,9 @@ public class ThemeDictionaryTests
     [InlineData("Accent", "#FF8FB4FF")]
     [InlineData("ScrollThumb", "#29FFFFFF")]
     [InlineData("Ink80", "#CCE9ECF2")]
+    [InlineData("Ink85", "#D9E9ECF2")]
+    [InlineData("Ink70", "#B3E9ECF2")]
+    [InlineData("InkHover", "#FFFFFFFF")]
     public void ColorTokens_AsFrozenBrushes(string token, string argb) => UiThread.Run(() =>
     {
         var colors = Load("Colors");
@@ -175,6 +178,7 @@ public class ThemeDictionaryTests
     [InlineData("ListRowStyle")]
     [InlineData("ChildRowStyle")]
     [InlineData("NewCellStyle")]
+    [InlineData("PowerButtonStyle")]
     public void ClickableRowsAndTiles_DoNotTakeKeyboardFocus(string key) => UiThread.Run(() =>
     {
         // Until step 13's focus model, a click must leave keyboard focus in the search field.
@@ -209,4 +213,50 @@ public class ThemeDictionaryTests
         Assert.Equal(new CornerRadius(14), all["PanelRadius"]);
         Assert.Equal("", all["SearchGlyph"]);
     });
+
+    [Fact]
+    public void PopupStyles_AndMetrics() => UiThread.Run(() =>
+    {
+        var all = LoadAll();
+        foreach (var key in new[] { "MenuItemStyle", "RenameBoxStyle", "PopupCancelButtonStyle", "PopupSaveButtonStyle", "ResetButtonStyle" })
+            Assert.IsType<Style>(all[key]);
+        Assert.Equal(new Thickness(4), all["PopupPadding"]);
+        Assert.Equal(new Thickness(5), all["PopupContentMargin"]); // 1 px border + 4 padding: items 214 wide in 224
+        Assert.Equal(32.0, all["MenuItemHeight"]);
+        Assert.Equal(new Thickness(10, 0, 10, 0), all["MenuItemPadding"]);
+        Assert.Equal(new GridLength(16), all["MenuGlyphColumnWidth"]);
+        Assert.Equal(new GridLength(10), all["MenuItemGapLength"]);
+        Assert.Equal(new Thickness(6, 4, 6, 4), all["MenuSeparatorMargin"]);
+        Assert.Equal(34.0, all["RenameBoxHeight"]);
+        Assert.Equal(30.0, all["PopupButtonHeight"]);
+        Assert.Equal(12.0, all["ResetFontSize"]);
+        Assert.Equal(13.0, all["MenuGlyphFontSize"]);
+
+        // A menu item: 32 high, the item radius 6; the disabled look is Ink42 (the dimmest text token).
+        var item = new Button { Resources = all, Style = (Style)all["MenuItemStyle"] };
+        item.ApplyTemplate();
+        Assert.Equal(32, item.Height);
+        Assert.Equal(ClickMode.Release, item.ClickMode); // press and release must both be on the item
+        Assert.Equal(new CornerRadius(6), Assert.IsType<Border>(VisualTreeHelper.GetChild(item, 0)).CornerRadius);
+        item.IsEnabled = false;
+        Assert.Equal(((SolidColorBrush)all["Ink42Brush"]).Color, ((SolidColorBrush)item.Foreground).Color);
+
+        // Save: accent fill, OnIcon text, SemiBold.
+        var save = new Button { Resources = all, Style = (Style)all["PopupSaveButtonStyle"] };
+        Assert.Equal(((SolidColorBrush)all["AccentBrush"]).Color, ((SolidColorBrush)save.Background).Color);
+        Assert.Equal(((SolidColorBrush)all["OnIconBrush"]).Color, ((SolidColorBrush)save.Foreground).Color);
+        Assert.Equal(FontWeights.SemiBold, save.FontWeight);
+    });
+
+    [Theory]
+    [InlineData("PinGlyph")]
+    [InlineData("UnpinGlyph")]
+    [InlineData("RenameGlyph")]
+    [InlineData("RunAsAdminGlyph")]
+    [InlineData("FileLocationGlyph")]
+    [InlineData("SignOutGlyph")]
+    [InlineData("SleepGlyph")]
+    [InlineData("RestartGlyph")]
+    [InlineData("ShutDownGlyph")]
+    public void PopupMenuGlyphKeys_Resolve(string key) => UiThread.Run(() => Assert.IsType<string>(LoadAll()[key]));
 }

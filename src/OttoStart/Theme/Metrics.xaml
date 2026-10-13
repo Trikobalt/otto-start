@@ -76,6 +76,26 @@
     <Thickness x:Key="SearchLabelPadding">2,6,2,12</Thickness>    <!-- prototype: padding 6px 2px 12px -->
     <Thickness x:Key="SearchFolderMargin">0,1,0,0</Thickness>     <!-- 1 px between name and folder line -->
 
+    <!-- Popups (Right-click menu, Rename popup, Power menu); widths are in PopupViewModel, placement in PopupPlacement. -->
+    <Thickness x:Key="PopupPadding">4</Thickness>
+    <Thickness x:Key="PopupContentMargin">5</Thickness>           <!-- 1 px border + 4 padding (prototype: border-box), so items are 214 wide in 224 -->
+    <sys:Double x:Key="MenuItemHeight">32</sys:Double>
+    <Thickness x:Key="MenuItemPadding">10,0,10,0</Thickness>
+    <GridLength x:Key="MenuGlyphColumnWidth">16</GridLength>
+    <GridLength x:Key="MenuItemGapLength">10</GridLength>         <!-- between the icon column and the label -->
+    <Thickness x:Key="MenuSeparatorMargin">6,4,6,4</Thickness>
+    <Thickness x:Key="RenamePadding">10,10,10,8</Thickness>       <!-- inside the popup's 4 px padding -->
+    <Thickness x:Key="RenamePartMargin">0,10,0,0</Thickness>      <!-- the 10 px gap between the parts -->
+    <Thickness x:Key="RenameButtonsMargin">0,12,0,0</Thickness>   <!-- gap 10 + the button row's 2 px top padding -->
+    <sys:Double x:Key="RenameBoxHeight">34</sys:Double>
+    <Thickness x:Key="RenameBoxPadding">10,0,10,0</Thickness>
+    <sys:Double x:Key="OriginalNameRowMinHeight">26</sys:Double>
+    <Thickness x:Key="ResetButtonPadding">6,4,6,4</Thickness>
+    <sys:Double x:Key="PopupButtonHeight">30</sys:Double>         <!-- Cancel / Save -->
+    <Thickness x:Key="CancelButtonPadding">12,0,12,0</Thickness>
+    <Thickness x:Key="SaveButtonPadding">14,0,14,0</Thickness>
+    <Thickness x:Key="PopupButtonGapMargin">6,0,0,0</Thickness>   <!-- 6 px between Cancel and Save -->
+
     <!-- Sizes -->
     <sys:Double x:Key="HeaderControlSize">40</sys:Double>         <!-- search field height, power button -->
     <sys:Double x:Key="ScrollBarSize">8</sys:Double>
