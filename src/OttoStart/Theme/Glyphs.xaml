@@ -1,0 +1,21 @@
+<!-- UI glyphs (handoff "Assets", UI icons), for TextBlocks in IconFont (Typography.xaml). -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <sys:String x:Key="SearchGlyph">&#xE721;</sys:String>
+    <sys:String x:Key="PowerGlyph">&#xE7E8;</sys:String>
+    <sys:String x:Key="FolderGlyph">&#xE8B7;</sys:String>
+    <sys:String x:Key="CaretClosedGlyph">&#xE76C;</sys:String>
+    <sys:String x:Key="CaretOpenGlyph">&#xE70D;</sys:String>
+    <sys:String x:Key="CloseGlyph">&#xE711;</sys:String>
+    <sys:String x:Key="PinGlyph">&#xE718;</sys:String>
+    <sys:String x:Key="UnpinGlyph">&#xE77A;</sys:String>
+    <sys:String x:Key="RenameGlyph">&#xE8AC;</sys:String>
+    <sys:String x:Key="RunAsAdminGlyph">&#xE7EF;</sys:String>
+    <sys:String x:Key="FileLocationGlyph">&#xE838;</sys:String>
+    <sys:String x:Key="SignOutGlyph">&#xF3B1;</sys:String>
+    <sys:String x:Key="SleepGlyph">&#xE708;</sys:String>
+    <sys:String x:Key="RestartGlyph">&#xE777;</sys:String>
+    <sys:String x:Key="ShutDownGlyph">&#xE7E8;</sys:String>
+</ResourceDictionary>

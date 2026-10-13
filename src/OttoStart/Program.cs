@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using OttoStart.Host;
 
 namespace OttoStart;
@@ -32,7 +33,8 @@ public static class Program
         using var instance = SingleInstance.TryAcquire();
         if (instance is null)
         {
-            log.Info("Already running: signalled the running instance, exiting");
+            // How long this process took from creation to the signal: part of the click-to-panel latency.
+            log.Info($"Already running: signalled the running instance {ProcessAge()} ms after this process started, exiting");
             return 0;
         }
 
@@ -42,8 +44,21 @@ public static class Program
     private static int RunApp(SingleInstance? instance, Logger log)
     {
         var app = new App { Instance = instance, Log = log };
-        // App.xaml has no content yet, so WPF generates no InitializeComponent. When App.xaml gets
-        // resources (step 8 theme), call app.InitializeComponent() here, as the generated Main would.
+        // Loads App.xaml's resources (the theme), as WPF's generated Main would.
+        app.InitializeComponent();
         return app.Run();
+    }
+
+    private static string ProcessAge()
+    {
+        try
+        {
+            using var self = Process.GetCurrentProcess();
+            return ((DateTime.Now - self.StartTime).TotalMilliseconds).ToString("0");
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            return "?";
+        }
     }
 }

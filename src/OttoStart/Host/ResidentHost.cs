@@ -67,12 +67,15 @@ public sealed class ResidentHost : IDisposable
 
     public SystemActions Actions { get; }
 
+    /// <summary>When the latest toggle signal arrived (<see cref="SingleInstance.LastSignalTimestamp"/>), for the open-latency log.</summary>
+    public long LastSignalTimestamp => _instance.LastSignalTimestamp;
+
     /// <summary>The panel reports deactivate-hides here (step 8).</summary>
     public ToggleGuard ToggleGuard { get; } = new();
 
     /// <summary>
     /// The taskbar pin was clicked again (a second process signalled) and the toggle-race guard let it
-    /// through. Raised on the UI thread. Step 8 shows or hides the panel.
+    /// through. Raised on the UI thread; the panel (PanelController) shows or hides.
     /// </summary>
     public event Action? ToggleRequested;
 

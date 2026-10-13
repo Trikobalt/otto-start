@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-10-13 by implementer (step 7 review fixes)_
+_Last updated: 2026-10-13 by implementer (step 8)_
 
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
@@ -11,7 +11,7 @@ rules) implemented, including the scanner fix carried over from the step 3 re-re
 (approve with fixes) and all REVIEW.md findings fixed. Step 5 (Search) implemented and reviewed
 (approve with fixes); REVIEW.md findings 1–3 fixed. Step 6 (Icons) implemented and reviewed (approve with fixes); REVIEW.md findings 1–7 fixed.
 Step 7 (Resident host + system actions) implemented and reviewed (approve with fixes); REVIEW.md findings 1–5
-addressed. Not committed.
+addressed, committed. Step 8 (Panel shell + theme) implemented; not reviewed, not committed.
 
 ## Plan progress
 | Step | State | Notes |
@@ -23,7 +23,8 @@ addressed. Not committed.
 | 5 | review fixes done (2026-10-12), ready to commit | Search in `src/OttoStart.Core/Search/`; 326 tests pass (5 integration) |
 | 6 | review fixes done (2026-10-13), ready to commit | Icons in `src/OttoStart/Icons/`; new `tests/OttoStart.Tests`; 326 + 57 tests pass |
 | 7 | review fixes done (2026-10-13), ready to commit | Host in `src/OttoStart/Host/`, actions in `src/OttoStart/Actions/`; 326 + 171 tests pass |
-| 8–14 | not started | |
+| 8 | implemented (2026-10-13), ready for review | Panel shell + theme in `src/OttoStart/{Panel,Theme,ViewModels}/`; 326 + 283 tests pass |
+| 9–14 | not started | |
 
 ## Step 2 — what was built
 - `Inventory/AppEntry` (record): `AppId`, `Name` (original name), `FolderName` (null = folderless),
@@ -693,7 +694,156 @@ All five REVIEW.md findings:
   registry read; `HostWindowTests` for the messages and the guard on a stand-in `HwndSource`). The
   fallback, logger and scanner-log tests were updated.
 
+## Step 8 — what was built
+- **Theme** (`src/OttoStart/Theme/`, merged in `App.xaml`; `Program.RunApp` now calls `app.InitializeComponent()`):
+  - `Colors.xaml`: every colour token of the handoff table as `<Token>Color` + frozen `<Token>Brush`
+    (`po:Freeze`), plus colours the component specs use outside the table (`Ink80` power glyph, `Ink75` folder
+    glyph, `Ink70` menu icons, `InkHover` #FFFFFF, `AccentMerge` accent at 20 %, `ScrollThumb` #29FFFFFF) and the
+    two frozen `DropShadowEffect`s (`PanelShadowEffect` 90/30/270/0.6, `PopupShadowEffect` 40/16/0.5). Accent
+    fixed `#8FB4FF`.
+  - `Typography.xaml`: `UiFont` = "Segoe UI Variable Text, Segoe UI", `MonoFont` = "Cascadia Mono, Consolas",
+    `IconFont` = "Segoe Fluent Icons, Segoe MDL2 Assets" (WPF falls back per character along the list, so
+    Windows 10 gets MDL2 with the same code points); every type size by role (`SectionHeaderFontSize` …
+    `CaretFontSize`) plus glyph sizes.
+  - `Metrics.xaml`: all corner radii (`PanelRadius` … `ScrollThumbRadius`, `RoundRadius` 20 for the 40-high
+    controls), spacing (`HeaderRowPadding`, `BodyPadding`, `RowPadding`, `GridCellMargin`, gaps), sizes,
+    `PanelOpenDuration`.
+  - `Glyphs.xaml`: the 15 UI glyphs (`SearchGlyph` E721 … `ShutDownGlyph` E7E8).
+  - `Controls.xaml`: implicit `ScrollBar` (8 wide, thumb `ScrollThumbBrush` radius 4, transparent track,
+    no arrow buttons, the track still pages on click; horizontal variant too), `BodyScrollViewerStyle`
+    (vertical only, bar at the panel's right edge), `SearchBoxStyle`, `PowerButtonStyle`. **It merges
+    Typography/Metrics/Glyphs itself**: StaticResources in its styles are resolved against this dictionary
+    when a style is first used, so App.xaml merges only `Colors.xaml` + `Controls.xaml` (a test caught the
+    standalone dictionary resolving `ScrollBarSize` to UnsetValue before this).
+  - `ThemeResources.ApplyContrastMode(resources, highContrast)`: the swap point for step 13, a stub with a
+    TODO. All brushes are used via `DynamicResource`, so step 13 only replaces the Colors.xaml entry.
+  - `CubicBezierEase`: an exact CSS `cubic-bezier()` `IEasingFunction`; `PanelOpen` = (0.2, 0.7, 0.3, 1).
+- **Windows** (`src/OttoStart/Panel/`; `MainWindow.xaml` deleted):
+  - `PanelWindow`: borderless, `AllowsTransparency`, transparent, topmost, not in the taskbar (plus
+    WS_EX_TOOLWINDOW), `ResizeMode=NoResize`. A `Canvas` root holds `PanelRoot` (Width/MaxHeight bound to the
+    view model, measured without a height limit so it grows with its content). Layers: Surface fill
+    (radius 14), content (clipped to the rounded shape in code), then the 1 px `BorderPanel` edge on top so the
+    translucent edge blends over the panel colour, as CSS does, rather than over the desktop. Header row
+    (padding 16,14; 8 gap): `SearchBox` (placeholder "Search apps", bound two-way to `SearchText`, focused on
+    open) and `PowerButton` (40×40, hover only, tooltip/Name "Power"; no menu). Body: `BodyScroller` >
+    `StackPanel x:Name="Body"` (margin 18,0,18,18), **empty: steps 9–10 plug in here**. Esc → `EscapePressed`;
+    Alt+F4 is cancelled and hides like Esc (the window is never closed while the app runs).
+  - `ShadowWindow`: the shadow in a separate layered window behind the panel, WS_EX_TRANSPARENT |
+    NOACTIVATE | TOOLWINDOW, owner of the panel window (so the panel always stays above it). See decisions.
+- **Placement** (pure, tested): `PanelPlacement.Compute(monitor, workArea, taskbar?, scale)` →
+  `PanelGeometry` (all physical pixels of that monitor + DIP width/max height): width = min(680 DIP, 94 % of
+  the clear area), max height = clear height − 2 × 8 DIP, centred, bottom 8 DIP above the taskbar.
+  `PanelRect(h)`, `PanelWindowRect(h)` (+16 DIP slide strip), `ShadowWindowRect(h)` (+90 sides, 60 above, 120
+  below, cut to the clear area). `EdgeOf` / `ClearArea` (see decisions). `PixelRect`, `TaskbarEdge`,
+  `MonitorSnapshot`.
+- `ScreenQuery` (Win32): monitor under the cursor (`GetCursorPos` → `MonitorFromPoint`), `GetMonitorInfo` work
+  area, `GetDpiForMonitor` (effective DPI), the monitor's taskbar: the primary from
+  `SHAppBarMessage(ABM_GETTASKBARPOS)`, secondaries from `Shell_SecondaryTrayWnd` window rects, matched by
+  `MonitorFromRect`.
+- `PanelToggle` (pure, tested): open/closed state and the close rules; `PanelCommand` result.
+- `PanelController` (UI thread): creates both windows at start-up (`EnsureHandle`), `WarmUp()` renders the
+  panel once invisibly (opacity 0, not activated) and hides it; `Toggle()` (wired to
+  `ResidentHost.ToggleRequested`), `CloseAfterLaunch()` (for steps 9–10), Deactivated / Esc / Alt+F4 handling,
+  the opening animation, placement and re-anchoring, latency logging. `Dispose()` lets the windows close (exit).
+- `ViewModels/ObservableObject`, `ViewModels/PanelViewModel`: `SearchText`, `IsSearch` (via
+  `AppSearch.IsSearch`), `PanelWidth`, `MaxPanelHeight`, **`IconScale`** (the panel monitor's DPI scale: steps
+  9–10 request icons with `IconCache.Get(app, dip, ViewModel.IconScale)`; it changes per monitor).
+- `app.manifest`: PerMonitorV2 (fallback PerMonitor). `WFO0003` is suppressed in the csproj: the WinForms
+  analyzer wants `Application.SetHighDpiMode`, which only WinForms reads; WPF needs the manifest.
+- **Foreground hand-off** (`SingleInstance`): the owner publishes its PID in a named memory block
+  (`Local\OttoStart.<SID>.Pid`); a second instance reads it and calls `AllowSetForegroundWindow(pid)`
+  (`ASFW_ANY` if the owner hasn't published yet) before setting the event. `LastSignalTimestamp` (taken on the
+  listener thread) → `ResidentHost.LastSignalTimestamp` for the latency log. The second instance logs how long
+  after its own process start it signalled.
+
+## Step 8 — decisions (implementer)
+- **Shadow in its own click-through window.** A shadow drawn inside the panel window needs ~90–120 px of
+  margin, and those shadow pixels (alpha > 0) would take clicks: on the desktop around the panel, and on the
+  taskbar right under it, i.e. on the pin itself, which would break "click the pin again to close". The
+  `ShadowWindow` is WS_EX_TRANSPARENT, so the panel window is exactly the panel and everything else passes
+  through (checked with `WindowFromPoint`: shadow points and the transparent rounded corners hit the window
+  underneath). Both windows get the same opening animation, started in the same call. The shadow window is
+  cut to the clear area, so the shadow never draws over the taskbar (only the 8 px gap shows it).
+- **Slide strip only while animating.** The 16 DIP opening slide would be cut off by a window that is exactly
+  the panel, so during the 200 ms the panel window also covers the strip the panel slides in from; when the
+  animation completes the window shrinks back to the panel. (Measured: the transparent strip did take
+  `WindowFromPoint` hits, so it must not stay.)
+- **Positioning in physical pixels with SetWindowPos**, not WPF `Left/Top` (which mis-convert across monitors
+  with different DPIs). Moving to a monitor with another DPI makes WPF apply Windows' suggested size, so
+  `SetBounds` re-applies the rect until it sticks; after `Show` the controller checks
+  `VisualTreeHelper.GetDpi` against the monitor's scale and re-places if needed; `DpiChanged` while open
+  re-places on the same monitor. Pixel rounding: gap/slide/shadow = round(DIP × scale); DIP sizes are derived
+  from the pixel sizes so the content fills the window exactly.
+- **Taskbar edges** (inferred from the taskbar rect's shape and centre, `EdgeOf`): bottom (and no taskbar
+  found) → centred, bottom 8 above it; **top** → centred, top 8 below it, panel grows downward, slide comes
+  from above (−16); **left/right** → 8 from the taskbar horizontally, bottom 8 above the screen bottom, max
+  height clear − 16. Windows 11 only supports bottom; the others are best-effort.
+- **Clear area** = work area, additionally cut by the taskbar's full thickness on its edge (capped at half the
+  monitor). For a normal taskbar this changes nothing; with **auto-hide** (work area = monitor) it keeps the
+  panel where it would be with the taskbar shown, also when the taskbar is slid away.
+- **Search text is cleared when the panel closes**, so every open starts on the browse view (like Windows'
+  Start). The spec doesn't say; easy to drop.
+- **No focus rectangle on the search field** (`FocusVisualStyle=null` on it only): it always has focus while
+  open and shows it with its caret; WPF's dotted rectangle looked wrong around the rounded field. Other
+  controls keep the default focus visual until step 13.
+- **Warm-up show** at start-up: the panel is shown once at opacity 0, not activated, and hidden after its first
+  render (~30 ms, logged "Panel created and warmed up"). It never takes focus.
+- **No dev switch** was needed: verification used the real path (start the exe, a second launch toggles).
+
+## Step 8 — verification (2026-10-13, this machine: two 2560×1440 monitors at 100 %, taskbar bottom 48 px)
+- `dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 326, app 283 (112 new: `PanelPlacementTests`
+  (100/125/150/200 %, narrow 94 % case, secondary and negative-coordinate monitors, auto-hide shown and slid
+  away, no taskbar, top/left/right taskbars, `EdgeOf`, clamping, slide strip, shadow cut at taskbar and
+  monitor edges), `PanelToggleTests` (incl. the toggle race with a real `ToggleGuard` + manual clock),
+  `CubicBezierEaseTests` (vs an independent bisection), `ThemeDictionaryTests` (every colour token frozen with
+  its exact ARGB, shadow, fonts, type sizes, radii, spacing, glyph map, scrollbar template, styles), and the
+  `SingleInstance` PID hand-off + signal timestamp).
+- **Open latency** (logged per open; signal = the listener thread waking): warm opens **11–18 ms from signal
+  to the first frame** (open call 10–15 ms: place ~2, show ~10, activate/focus < 1), frame presented by
+  19–44 ms. First open after start: ~65–75 ms (show ~30 ms, first keyboard focus of the TextBox ~20 ms,
+  i.e. text-services start-up, which the non-activated warm-up can't do). **The second process dominates
+  the click-to-panel time:** it signals 61–167 ms after its own creation (Debug; Release 82–151 ms, typically
+  ~90 ms) — .NET start-up. End to end that is roughly 100–120 ms plus Explorer's process creation, so the
+  PLAN's "< 100 ms" is not met by the panel alone being fast. Follow-up for step 14/QA: ReadyToRun (or a tiny
+  native launcher) for the signal path.
+- **Foreground:** a second instance started from a process that has foreground rights (a test window made
+  foreground by a real (injected) click, standing in for Explorer after a taskbar click) → `activated True,
+  foreground True, search focused True` in every run after the first (3 fresh starts × 3 opens + 10 more).
+  Started from a background process (my shell) with no rights → `activated False` (as expected; the hand-off
+  can only pass rights it has). One first-open-after-a-fresh-build also came up inactive although launched from
+  the foreground helper; not reproduced in 3 later fresh starts. Inactive opens are now logged as a warning;
+  the next pin click (a toggle) closes such a panel. Real taskbar-pin clicks still to be confirmed by QA.
+- **Close paths** (real app, injected input): click on the desktop → "Panel closed (deactivated)"; Esc →
+  "(Esc)"; second launch while open and active → "(toggle)"; **the race**: click elsewhere and launch at once
+  → "closed (deactivated)" then "Toggle signal ignored" (stays closed). Mouse wheel scrolls the body.
+- **Placement:** primary monitor panel (940,1298)–(1620,1384) for the empty body (86 DIP tall = header 68 +
+  body padding 18), bottom 8 px above the taskbar; on the second monitor centred at x = 3840 with the same
+  bottom. With temporary filler rows (removed again) the panel grew to max height 8…1384 and the 8 px
+  scrollbar appeared; corners stay clipped. **Auto-hide**: switched on with `ABM_SETSTATE` for the test and
+  restored to the original state (0) afterwards; work area = monitor, `ABM_GETTASKBARPOS` still reports the
+  shown rect, panel bottom stayed at 1384 (room for the taskbar). **DPI 125/150/200 % is covered by unit tests
+  only**: both monitors here are 100 % and changing scaling would alter Otto's settings; QA should check on a
+  scaled monitor (incl. moving between monitors of different DPI).
+- **Screenshot vs `screenshots/01-default.png`** (header/chrome): panel 680 wide, radius 14, 1 px light edge,
+  `#151B26`; search field 40 high, fully round, `#0DFFFFFF` fill with the strong edge, magnifier glyph and
+  "Search apps" in Ink50; 40×40 round power button with the Fluent power glyph (hover fill brighter, glyph
+  brighter). Matches. Differences: the text starts ~5 px further right than the prototype because the real
+  E721 glyph is wider than the prototype's text glyph; the shadow on a white background is a soft, wide dark
+  halo, strongest below, cut 8 px under the panel at the taskbar. Temporary screenshots deleted.
+- Left on the machine: no OttoStart process, no Run entry, taskbar auto-hide back to its original setting; the
+  log has the test runs.
+
 ## For the next role
+- **Steps 9–10 (body):** add child view models to `PanelViewModel` and put the sections into
+  `PanelWindow`'s `Body` StackPanel (inside `BodyScroller`); swap browse/search on `IsSearch`. Request icons at
+  `ViewModel.IconScale`. Call `PanelController.CloseAfterLaunch()` after `SystemActions.LaunchAsync` returns
+  true. The panel re-anchors itself when its height changes; nothing to do for that. Use the theme keys
+  (`DynamicResource` for brushes, `StaticResource` for sizes/radii/fonts/glyphs) and never literal colours.
+- **Step 11 (popups):** Esc currently goes straight to `PanelWindow.EscapePressed`; popups must take Esc first.
+  The power button's "menu open" look (= hover) is still to add. Popups will need to keep the panel active
+  (or the panel's Deactivated will close everything).
+- **Step 13:** high contrast goes into `ThemeResources.ApplyContrastMode` (TODO there); focus outlines
+  (the search field's focus visual is off, see decisions).
 - Review fixes (2026-10-12): (1) `ShortcutReader.GetDisplayName(path, fallback)` now also catches
   `IOException`/`UnauthorizedAccessException`, and `ScanRoot` guards each file (see "One bad file"
   above); new tests cover a trailing-space folder and a missing path. (2) The .url scheme rule from
@@ -735,6 +885,10 @@ All five REVIEW.md findings:
   Remember it for the step 7 single-instance tests.
 
 ## Known issues
+- Step 8: click-to-panel is ~100–120 ms end to end, dominated by the second process's .NET start-up (~80–100 ms
+  to the signal); the panel itself shows its first frame 11–18 ms after the signal. See step 8 verification.
+- Step 8: activation can fail if the second instance has no foreground rights (seen once on a first open);
+  the panel then shows but is inactive until the next pin click closes it. Logged as a warning.
 - Step 6: legacy icons whose largest frame is 48 px look soft at 150 % scaling and above (scaled up by
   WPF, as in Start). Packaged apps that name their light-theme logos without `targetsize` (e.g. Xbox:
   `scale-200_altform-lightunplated`) still get the shell's light-theme logo in light mode; none seen

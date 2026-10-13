@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Threading;
 using OttoStart.Host;
 using OttoStart.Icons;
+using OttoStart.Panel;
 
 namespace OttoStart;
 
@@ -14,8 +15,11 @@ public partial class App : Application
 
     internal Logger Log { get; init; } = new(Logger.DefaultPath);
 
-    /// <summary>The resident host (null for --icon-dump). Step 8 attaches the panel to it.</summary>
+    /// <summary>The resident host (null for --icon-dump).</summary>
     internal ResidentHost? Host { get; private set; }
+
+    /// <summary>The menu panel, created hidden at start-up and toggled by the host (null for --icon-dump).</summary>
+    internal PanelController? Panel { get; private set; }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -57,19 +61,31 @@ public partial class App : Application
             return;
         }
 
-        // No window yet: the panel arrives in step 8. The app lives in the tray until Exit.
+        // The app lives in the tray until Exit; the panel window is created now (hidden) and only toggled.
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             Log.Error("Unhandled exception (terminating)", args.ExceptionObject as Exception);
 
         Host = new ResidentHost(Dispatcher, Instance, Log);
-        Host.ExitRequested += () => Shutdown(0);
-        Host.ToggleRequested += () => { /* step 8: show or hide the panel */ };
+        Host.ExitRequested += () =>
+        {
+            Panel?.Dispose();
+            Shutdown(0);
+        };
         Host.Start();
+
+        // After Host.Start (its session-end guard subclasses the WPF windows that exist at that point, and the
+        // panel's windows need none of that). A signal that arrives meanwhile is queued on this dispatcher and
+        // handled after OnStartup returns, by which time the handler is attached.
+        var host = Host;
+        Panel = new PanelController(host.ToggleGuard, Log, () => host.LastSignalTimestamp);
+        Host.ToggleRequested += Panel.Toggle;
+        Panel.WarmUp();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        Panel?.Dispose();
         Host?.Dispose();
         base.OnExit(e);
     }

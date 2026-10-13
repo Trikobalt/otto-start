@@ -93,9 +93,9 @@ Each step is one implementer session, followed by an independent review.
 13. **Keyboard + accessibility (app)** — focus model and arrow keys across the grids and the tree,
     Enter, Menu key / Shift+F10, Esc order (popup first, then the menu). Focus outlines, UI
     Automation names and patterns, the live region, high contrast, and reduced motion.
-14. **Install** — `dotnet publish` (Release, self-contained not required) into
+14. **Launcher + install** — `src/OttoStartLauncher` (Native AOT; DECISIONS 2026-10-13), then `dotnet publish` (Release, self-contained not required) into
     `%LOCALAPPDATA%\Programs\OttoStart`, with a small install/uninstall script that copies the
-    files, registers the HKCU Run entry, and tells Otto how to pin the exe to the taskbar. Uninstall
+    files, registers the HKCU Run entry, and tells Otto how to pin the launcher to the taskbar. Uninstall
     removes the Run entry and the files but leaves state.json.
 15. **QA pass** — a QA role checks every acceptance criterion below and in the handoff. Fix rounds
     follow as needed.
@@ -129,3 +129,7 @@ None.
   overwrite the user's real state.
 - **`AppInventory.NotScanned`** is the "no scan yet" placeholder. Never pass a complete empty
   inventory before the first real scan.
+- **For QA (from step 8 review):** with real taskbar-pin clicks, measure the deactivate→signal gap
+  against the 300 ms toggle guard (a close-click must not reopen the panel). Check the shadow size
+  after moving between monitors with different DPI. Watch for a one-frame content jump when the panel
+  grows while open. If Windows refuses activation, only another pin click closes the panel (known).

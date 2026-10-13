@@ -220,3 +220,13 @@ in the csproj, and `Host/TrayIcon.cs` refers to WinForms through a `Forms` alias
 choice (step 7).
 **Alternatives rejected:** A third-party WPF tray library (an extra dependency for one menu item);
 hand-written `Shell_NotifyIcon` interop (more code to get right: taskbar re-creation, DPI, menu).
+
+## 2026-10-13 — The taskbar pin targets a tiny native launcher
+**Decision:** Step 14 adds `OttoStartLauncher.exe`, a minimal C# console app compiled with Native
+AOT (no .NET runtime start-up). It calls AllowSetForegroundWindow and sets the toggle event, and
+if Otto Start isn't running it starts OttoStart.exe. Otto pins the launcher, not OttoStart.exe.
+**Why:** Step 8 measured 11–18 ms from signal to panel, but the second OttoStart.exe takes
+60–170 ms just to start .NET before signalling, which misses the under-100 ms target. A Native AOT
+exe starts in a few milliseconds.
+**Alternatives rejected:** ReadyToRun on the main exe (still loads the runtime and WPF assemblies);
+a C launcher (another toolchain; C# AOT is enough).

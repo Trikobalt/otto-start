@@ -1,0 +1,29 @@
+<!--
+  Fonts and type sizes (handoff "Design tokens", Type). A FontFamily list falls back per character, so a
+  system without the first family uses the next: Segoe UI Variable (WPF exposes its text optical size as
+  "Segoe UI Variable Text") to Segoe UI; Cascadia Mono to Consolas; Segoe Fluent Icons (Windows 11) to
+  Segoe MDL2 Assets (Windows 10, same code points).
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>       <!-- folder counts and the results label only -->
+    <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+    <sys:Double x:Key="SectionHeaderFontSize">14</sys:Double>     <!-- SemiBold -->
+    <sys:Double x:Key="SearchInputFontSize">14</sys:Double>
+    <sys:Double x:Key="RowNameFontSize">13.5</sys:Double>         <!-- list row names, search result names, rename box -->
+    <sys:Double x:Key="TextFontSize">13</sys:Double>              <!-- text buttons, child rows, menu items, rename title (SemiBold), Newly installed name, Close -->
+    <sys:Double x:Key="ButtonFontSize">12.5</sys:Double>          <!-- drag hint, Cancel / Save -->
+    <sys:Double x:Key="ResetFontSize">12</sys:Double>             <!-- rename Reset button (Rename popup; not in the type table) -->
+    <sys:Double x:Key="TileLabelFontSize">11.5</sys:Double>       <!-- tile label (line height 1.3), "Original name" -->
+    <sys:Double x:Key="CaptionFontSize">11</sys:Double>           <!-- date line, counts, New tag (SemiBold), results label, search result folder -->
+    <sys:Double x:Key="CaretFontSize">9</sys:Double>
+
+    <!-- Glyph sizes from the component specs. -->
+    <sys:Double x:Key="SearchGlyphFontSize">14</sys:Double>
+    <sys:Double x:Key="PowerGlyphFontSize">15</sys:Double>
+    <sys:Double x:Key="FolderGlyphFontSize">12</sys:Double>
+</ResourceDictionary>

@@ -30,10 +30,10 @@ design/          Claude Design handoffs (source of truth for UI) — see design/
 docs/            PLAN.md, STATUS.md, DECISIONS.md, REVIEW.md, QA.md — team handoff files
 OttoStart.sln    solution (all projects below)
 global.json      SDK pin
-src/OttoStart/        WPF app (net10.0-windows10.0.19041.0): window, Win32 interop, icons, launching
+src/OttoStart/        WPF app (net10.0-windows10.0.19041.0, per-monitor DPI v2 via app.manifest): panel window, theme (Theme/*.xaml), Win32 interop, icons, launching
 src/OttoStart.Core/   UI-free logic (net10.0-windows10.0.19041.0, no WPF/WinForms): inventory, search, config
 tests/OttoStart.Core.Tests/  xUnit tests for Core
-tests/OttoStart.Tests/       xUnit tests for the app (UseWPF; internals via InternalsVisibleTo): icons, host, actions
+tests/OttoStart.Tests/       xUnit tests for the app (UseWPF; internals via InternalsVisibleTo): icons, host, actions, panel, theme
 .claude/agents/  role instances for this project
 .claude/skills/  skills for this project
 ```

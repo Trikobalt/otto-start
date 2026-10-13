@@ -1,0 +1,25 @@
+<!--
+  The panel's shadow (DropShadowEffect: BlurRadius 90, ShadowDepth 30, Direction 270, Opacity 0.6) in a
+  window of its own behind the panel window. It is click-through (WS_EX_TRANSPARENT) and never activates, so
+  clicks on the shadow reach whatever is under it and the panel's clickable area is exactly the panel.
+  PanelController keeps ShadowSource the same size, position and animation as the panel.
+-->
+<Window x:Class="OttoStart.Panel.ShadowWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Otto Start shadow"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize" ShowActivated="False" Focusable="False"
+        IsHitTestVisible="False" SizeToContent="Manual" Width="680" Height="200" UseLayoutRounding="True">
+    <Canvas>
+        <Border x:Name="ShadowSource" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource PanelRadius}"
+                Effect="{DynamicResource PanelShadowEffect}" RenderTransformOrigin="0.5,0.5">
+            <Border.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="OpenScale" ScaleX="1" ScaleY="1" />
+                    <TranslateTransform x:Name="OpenSlide" Y="0" />
+                </TransformGroup>
+            </Border.RenderTransform>
+        </Border>
+    </Canvas>
+</Window>

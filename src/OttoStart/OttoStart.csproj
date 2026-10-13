@@ -13,6 +13,10 @@
     <!-- Only for the tray icon (NotifyIcon); see Host/TrayIcon.cs. -->
     <UseWindowsForms>true</UseWindowsForms>
     <StartupObject>OttoStart.Program</StartupObject>
+    <!-- Per-monitor DPI aware (v2); see app.manifest. WPF can only be made DPI aware by the manifest, so the
+         WinForms analyzer's advice (WFO0003: use Application.SetHighDpiMode, which only WinForms reads) doesn't apply. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

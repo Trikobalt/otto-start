@@ -1,0 +1,97 @@
+<!--
+  Colour tokens (handoff README "Design tokens"; overrides #8: fixed accent #8FB4FF). Every brush is frozen.
+  This is the dictionary ThemeResources swaps for high contrast (step 13), so everything else refers to these
+  brushes with DynamicResource and never repeats a colour value. Keys: <Token>Color and <Token>Brush.
+  Text colours are Ink (#E9ECF2) at different opacities; WPF ARGB is #AARRGGBB.
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+                    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                    mc:Ignorable="po">
+
+    <!-- Surfaces -->
+    <Color x:Key="SurfaceColor">#151B26</Color>                <!-- panel -->
+    <Color x:Key="SurfaceRaisedColor">#1C2330</Color>          <!-- right-click, power and rename popups -->
+
+    <!-- Text -->
+    <Color x:Key="InkColor">#E9ECF2</Color>                    <!-- main text, input text, header labels -->
+    <Color x:Key="Ink92Color">#EBE9ECF2</Color>                <!-- list row names -->
+    <Color x:Key="Ink86Color">#DBE9ECF2</Color>                <!-- tile labels -->
+    <Color x:Key="Ink82Color">#D1E9ECF2</Color>                <!-- child rows -->
+    <Color x:Key="Ink80Color">#CCE9ECF2</Color>                <!-- power glyph (Header row; not in the token table) -->
+    <Color x:Key="Ink78Color">#C7E9ECF2</Color>                <!-- caret -->
+    <Color x:Key="Ink75Color">#BFE9ECF2</Color>                <!-- folder glyph (All list; not in the token table) -->
+    <Color x:Key="Ink72Color">#B8E9ECF2</Color>                <!-- Close button -->
+    <Color x:Key="Ink70Color">#B3E9ECF2</Color>                <!-- menu icon column (Right-click menu; not in the token table) -->
+    <Color x:Key="Ink68Color">#ADE9ECF2</Color>                <!-- folder counts -->
+    <Color x:Key="Ink65Color">#A6E9ECF2</Color>                <!-- header text buttons -->
+    <Color x:Key="Ink60Color">#99E9ECF2</Color>                <!-- date text, "Original name" -->
+    <Color x:Key="Ink50Color">#80E9ECF2</Color>                <!-- search icon, placeholder -->
+    <Color x:Key="Ink45Color">#73E9ECF2</Color>                <!-- search results label (dimmest allowed) -->
+    <Color x:Key="Ink42Color">#6BE9ECF2</Color>                <!-- search result folder line (dimmest allowed) -->
+    <Color x:Key="InkHoverColor">#FFFFFF</Color>               <!-- menu item text on hover (Right-click menu) -->
+    <Color x:Key="OnIconColor">#0B0D12</Color>                 <!-- text on accent buttons and icon placeholders -->
+
+    <!-- Fills -->
+    <Color x:Key="HoverColor">#14FFFFFF</Color>                <!-- 8%: rows, tiles, menu items -->
+    <Color x:Key="HoverInPanelColor">#17FFFFFF</Color>         <!-- 9%: tiles inside the open-folder panel -->
+    <Color x:Key="Fill5Color">#0DFFFFFF</Color>                <!-- search field, power button, open-folder panel -->
+    <Color x:Key="Fill6Color">#0FFFFFFF</Color>                <!-- rename text box -->
+    <Color x:Key="Fill10Color">#1AFFFFFF</Color>               <!-- folder icons, power hover, icon placeholder -->
+
+    <!-- Lines -->
+    <Color x:Key="BorderPanelColor">#17FFFFFF</Color>          <!-- 9%: panel edge -->
+    <Color x:Key="BorderPopupColor">#1FFFFFFF</Color>          <!-- 12%: popup edges -->
+    <Color x:Key="BorderStrongColor">#24FFFFFF</Color>         <!-- 14%: search field, power button, folder tile, Cancel -->
+    <Color x:Key="RuleColor">#12FFFFFF</Color>                 <!-- 7%: section dividers -->
+    <Color x:Key="IndentRuleColor">#1AFFFFFF</Color>           <!-- child-list line -->
+    <Color x:Key="SeparatorColor">#14FFFFFF</Color>            <!-- menu separators -->
+    <Color x:Key="ScrollThumbColor">#29FFFFFF</Color>          <!-- scrollbar thumb (16%) -->
+
+    <!-- Accent (fixed, overrides #8) -->
+    <Color x:Key="AccentColor">#8FB4FF</Color>                 <!-- New dot/tag, drag line, merge outline, Save, Reset, rename border, drag hint -->
+    <Color x:Key="AccentMergeColor">#338FB4FF</Color>          <!-- merge highlight: accent at 20% (Dragging) -->
+
+    <Color x:Key="ShadowColor">#000000</Color>
+
+    <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="{StaticResource SurfaceRaisedColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="InkBrush" Color="{StaticResource InkColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Ink92Brush" Color="{StaticResource Ink92Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Ink86Brush" Color="{StaticResource Ink86Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Ink82Brush" Color="{StaticResource Ink82Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Ink80Brush" Color="{StaticResource Ink80Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Ink78Brush" Color="{StaticResource Ink78Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Ink75Brush" Color="{StaticResource Ink75Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Ink72Brush" Color="{StaticResource Ink72Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Ink70Brush" Color="{StaticResource Ink70Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Ink68Brush" Color="{StaticResource Ink68Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Ink65Brush" Color="{StaticResource Ink65Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Ink60Brush" Color="{StaticResource Ink60Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Ink50Brush" Color="{StaticResource Ink50Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Ink45Brush" Color="{StaticResource Ink45Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Ink42Brush" Color="{StaticResource Ink42Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="InkHoverBrush" Color="{StaticResource InkHoverColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="OnIconBrush" Color="{StaticResource OnIconColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="HoverInPanelBrush" Color="{StaticResource HoverInPanelColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Fill5Brush" Color="{StaticResource Fill5Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Fill6Brush" Color="{StaticResource Fill6Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="Fill10Brush" Color="{StaticResource Fill10Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="BorderPanelBrush" Color="{StaticResource BorderPanelColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="BorderPopupBrush" Color="{StaticResource BorderPopupColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="{StaticResource BorderStrongColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="RuleBrush" Color="{StaticResource RuleColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="IndentRuleBrush" Color="{StaticResource IndentRuleColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="SeparatorBrush" Color="{StaticResource SeparatorColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="ScrollThumbBrush" Color="{StaticResource ScrollThumbColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="AccentMergeBrush" Color="{StaticResource AccentMergeColor}" po:Freeze="True" />
+
+    <!-- Shadows: the panel (Shell and window) and popups (Right-click menu). -->
+    <DropShadowEffect x:Key="PanelShadowEffect" BlurRadius="90" ShadowDepth="30" Direction="270" Opacity="0.6"
+                      Color="{StaticResource ShadowColor}" po:Freeze="True" />
+    <DropShadowEffect x:Key="PopupShadowEffect" BlurRadius="40" ShadowDepth="16" Direction="270" Opacity="0.5"
+                      Color="{StaticResource ShadowColor}" po:Freeze="True" />
+</ResourceDictionary>

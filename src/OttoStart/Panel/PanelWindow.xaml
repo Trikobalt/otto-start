@@ -1,0 +1,72 @@
+<!--
+  The menu panel (handoff "Shell and window", "Panel layout", "Header row"). The window is exactly the panel
+  plus a transparent strip for the opening slide; PanelController sizes and positions it in physical pixels
+  and keeps it anchored to the taskbar as the panel's height changes. The shadow is drawn by ShadowWindow
+  behind it, so only the panel itself takes clicks. DataContext: ViewModels.PanelViewModel.
+-->
+<Window x:Class="OttoStart.Panel.PanelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:OttoStart.ViewModels"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance vm:PanelViewModel}"
+        Title="Otto Start"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize"
+        SizeToContent="Manual" Width="680" Height="200"
+        FontFamily="{StaticResource UiFont}" Foreground="{DynamicResource InkBrush}"
+        UseLayoutRounding="True">
+
+    <!-- A Canvas measures the panel without a height limit, so the panel can grow with its content (up to
+         MaxPanelHeight) and the controller then fits the window around it. -->
+    <Canvas x:Name="Root" ClipToBounds="False">
+        <Grid x:Name="PanelRoot" Width="{Binding PanelWidth}" MaxHeight="{Binding MaxPanelHeight}"
+              RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="OpenScale" ScaleX="1" ScaleY="1" />
+                    <TranslateTransform x:Name="OpenSlide" Y="0" />
+                </TransformGroup>
+            </Grid.RenderTransform>
+
+            <!-- Fill, then content (clipped to the rounded shape in code), then the 1 px edge on top, so the
+                 translucent edge blends over the panel colour as in the design rather than over the desktop. -->
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource PanelRadius}" />
+
+            <Grid x:Name="PanelContent">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Header row (fixed): search field (*) and power button (40x40), 8 apart. -->
+                <Grid Margin="{StaticResource HeaderRowPadding}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="{StaticResource HeaderGapLength}" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <!-- The field has focus whenever the panel is open and shows it with its caret; WPF's dotted
+                         rectangle around the whole field is off. (Step 13 settles the focus outlines.) -->
+                    <TextBox x:Name="SearchBox" Style="{StaticResource SearchBoxStyle}" Tag="Search apps"
+                             FocusVisualStyle="{x:Null}"
+                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                             AutomationProperties.Name="Search apps" />
+                    <Button x:Name="PowerButton" Grid.Column="2" Style="{StaticResource PowerButtonStyle}"
+                            ToolTip="Power" AutomationProperties.Name="Power" />
+                </Grid>
+
+                <!-- Body: the only part that scrolls. Steps 9 and 10 fill it (Pinned, open-folder panel, Newly
+                     installed, All; replaced by search results while PanelViewModel.IsSearch). -->
+                <ScrollViewer x:Name="BodyScroller" Grid.Row="1" Style="{StaticResource BodyScrollViewerStyle}">
+                    <StackPanel x:Name="Body" Margin="{StaticResource BodyPadding}" />
+                </ScrollViewer>
+            </Grid>
+
+            <Border BorderBrush="{DynamicResource BorderPanelBrush}" BorderThickness="{StaticResource HairlineThickness}"
+                    CornerRadius="{StaticResource PanelRadius}" IsHitTestVisible="False" />
+        </Grid>
+    </Canvas>
+</Window>

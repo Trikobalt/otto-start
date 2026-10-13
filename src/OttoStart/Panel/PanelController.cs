@@ -1,0 +1,349 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using OttoStart.Host;
+using OttoStart.Theme;
+using OttoStart.ViewModels;
+using static OttoStart.Interop.NativeMethods;
+
+namespace OttoStart.Panel;
+
+/// <summary>
+/// Shows, hides and places the panel (step 8). Owns the two windows, created once at start-up and only ever
+/// hidden: <see cref="PanelWindow"/> (exactly the panel) and <see cref="ShadowWindow"/> (its click-through
+/// shadow, which owns the panel window so the panel always stays above it). UI thread.
+/// <list type="bullet">
+/// <item>Open: on the monitor under the cursor (overrides #6), placed by <see cref="PanelPlacement"/> in that
+/// monitor's physical pixels, activated, search field focused, 200 ms opening animation (skipped when
+/// <see cref="SystemParameters.ClientAreaAnimation"/> is off).</item>
+/// <item>Close: on a toggle, Deactivated, Esc, Alt+F4, or <see cref="CloseAfterLaunch"/>. The rules are in
+/// <see cref="PanelToggle"/>.</item>
+/// <item>The time from the toggle signal to the first rendered frame is logged on every open.</item>
+/// </list>
+/// </summary>
+public sealed class PanelController : IDisposable
+{
+    private static readonly Duration OpenDuration = new(TimeSpan.FromMilliseconds(200));
+    private static readonly IntPtr HwndTopmost = new(-1);
+
+    private readonly Logger _log;
+    private readonly Func<long> _lastSignal;
+    private readonly PanelToggle _toggle;
+    private readonly PanelWindow _panel;
+    private readonly ShadowWindow _shadow;
+    private MonitorSnapshot? _monitor;
+    private PanelGeometry? _geometry;
+    private bool _placing;
+    private bool _sliding;
+    private int _opening;
+    private bool _disposed;
+
+    /// <param name="guard">The host's toggle-race guard; deactivate-hides are reported to it.</param>
+    /// <param name="lastSignal">Timestamp of the latest toggle signal (<see cref="ResidentHost.LastSignalTimestamp"/>).</param>
+    public PanelController(ToggleGuard guard, Logger log, Func<long> lastSignal)
+    {
+        _log = log;
+        _lastSignal = lastSignal;
+        _toggle = new PanelToggle(guard);
+        ViewModel = new PanelViewModel();
+
+        _shadow = new ShadowWindow();
+        _ = new System.Windows.Interop.WindowInteropHelper(_shadow).EnsureHandle();
+        _panel = new PanelWindow { DataContext = ViewModel };
+        _panel.SetOwner(_shadow.Handle);
+        _ = new System.Windows.Interop.WindowInteropHelper(_panel).EnsureHandle();
+
+        _panel.Deactivated += (_, _) => Apply(_toggle.OnDeactivated(), "deactivated");
+        _panel.EscapePressed += () => Apply(_toggle.OnEscape(), "Esc");
+        _panel.CloseRequested += () => Apply(_toggle.OnEscape(), "close request");
+        _panel.PanelRoot.SizeChanged += (_, e) =>
+        {
+            if (!_placing && e.HeightChanged)
+                Reanchor(e.NewSize.Height);
+        };
+        _panel.DpiChanged += (_, _) =>
+        {
+            if (!_placing && _toggle.IsOpen && _monitor is { } monitor)
+            {
+                Place(ScreenQuery.Describe(monitor.Handle));
+                _log.Info($"Panel re-placed after a DPI change: {_monitor}");
+            }
+        };
+    }
+
+    public PanelViewModel ViewModel { get; }
+
+    public bool IsOpen => _toggle.IsOpen;
+
+    /// <summary>
+    /// Renders the panel once, invisibly (opacity 0, not activated, then hidden again), so the first real
+    /// open doesn't pay for creating the render target, loading fonts and building the visual tree.
+    /// </summary>
+    public void WarmUp()
+    {
+        Place(ScreenQuery.AtCursor());
+        _panel.PanelRoot.Opacity = 0;
+        _shadow.ShadowSource.Opacity = 0;
+        _panel.ShowActivated = false;
+        var watch = Stopwatch.StartNew();
+        _panel.ContentRendered += OnWarmUpRendered;
+        _shadow.Show();
+        _panel.Show();
+
+        void OnWarmUpRendered(object? sender, EventArgs e)
+        {
+            _panel.ContentRendered -= OnWarmUpRendered;
+            _panel.ShowActivated = true;
+            if (!_toggle.IsOpen)
+            {
+                _panel.Hide();
+                _shadow.Hide();
+                _panel.PanelRoot.Opacity = 1;
+                _shadow.ShadowSource.Opacity = 1;
+            }
+
+            _log.Info($"Panel created and warmed up in {watch.ElapsedMilliseconds} ms");
+        }
+    }
+
+    /// <summary>The taskbar pin was clicked (host's ToggleRequested, already past the toggle-race guard).</summary>
+    public void Toggle() => Apply(_toggle.OnToggle(), "toggle");
+
+    /// <summary>An app was launched from the panel: close it (steps 9–10 call this after a successful launch).</summary>
+    public void CloseAfterLaunch() => Apply(_toggle.OnLaunched(), "launch");
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        _panel.AllowClose = true;
+        _shadow.AllowClose = true;
+        _panel.Close();
+        _shadow.Close();
+    }
+
+    private void Apply(PanelCommand command, string reason)
+    {
+        if (_disposed)
+            return;
+        switch (command)
+        {
+            case PanelCommand.Show:
+                Show();
+                break;
+            case PanelCommand.Hide:
+                Hide(reason);
+                break;
+        }
+    }
+
+    private void Show()
+    {
+        var signal = _lastSignal();
+        var started = Stopwatch.GetTimestamp();
+        var monitor = ScreenQuery.AtCursor();
+        var animate = SystemParameters.ClientAreaAnimation;
+        _sliding = animate;
+        Place(monitor);
+        StartOpening(animate);
+        _panel.ShowActivated = true;
+        var placed = Stopwatch.GetTimestamp();
+
+        // Shadow to the top of the topmost band first; the panel (owned by it) then comes up above it.
+        SetWindowPos(_shadow.Handle, HwndTopmost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+        _shadow.Show();
+        _panel.Show();
+        var visible = Stopwatch.GetTimestamp();
+        var activated = _panel.Activate();
+        var active = Stopwatch.GetTimestamp();
+
+        // A move to a monitor with another DPI is applied by Windows during placement; check that WPF agrees.
+        var dpi = VisualTreeHelper.GetDpi(_panel).DpiScaleX;
+        if (Math.Abs(dpi - monitor.Scale) > 0.001)
+        {
+            _log.Warn($"Panel DPI {dpi:0.##} after show, expected {monitor.Scale:0.##}; re-placing");
+            Place(monitor);
+        }
+
+        var focused = _panel.FocusSearch();
+        var foreground = GetForegroundWindow() == _panel.Handle;
+        var shown = Stopwatch.GetTimestamp();
+        if (!foreground)
+        {
+            // Windows refused the activation (no foreground rights reached us). The panel is visible but inactive,
+            // so Deactivated and Esc can't close it; the next click on the pin (a toggle) does.
+            _log.Warn("Panel shown without foreground activation");
+        }
+
+        var phases = $"place {Ms(started, placed)}, show {Ms(placed, visible)}, activate {Ms(visible, active)}, focus {Ms(active, shown)}";
+        TrackFirstFrame(signal, started, shown, phases, monitor, activated, foreground, focused, animate);
+    }
+
+    private void Hide(string reason)
+    {
+        StopOpening();
+        _panel.Hide();
+        _shadow.Hide();
+        ViewModel.SearchText = "";
+        _log.Info($"Panel closed ({reason})");
+    }
+
+    /// <summary>Computes the geometry for <paramref name="monitor"/> and fits both windows to the panel's current content.</summary>
+    private void Place(MonitorSnapshot monitor)
+    {
+        var geometry = monitor.Place();
+        _monitor = monitor;
+        _geometry = geometry;
+        ViewModel.PanelWidth = geometry.PanelWidth;
+        ViewModel.MaxPanelHeight = geometry.MaxPanelHeight;
+        ViewModel.IconScale = geometry.Scale;
+
+        // Measure without a height limit: the panel is as tall as its content, up to MaxPanelHeight.
+        _panel.PanelRoot.Measure(new System.Windows.Size(geometry.PanelWidth, double.PositiveInfinity));
+        Reanchor(_panel.PanelRoot.DesiredSize.Height);
+    }
+
+    /// <summary>Sizes and moves both windows for a panel height (DIPs), keeping the panel anchored to the taskbar.</summary>
+    private void Reanchor(double panelHeight)
+    {
+        if (_geometry is not { } g)
+            return;
+        _placing = true;
+        try
+        {
+            var height = g.ToPixels(panelHeight);
+            var panel = g.PanelRect(height);
+            // While the opening slide runs, the window also covers the strip the panel slides in from; the
+            // strip is transparent, but is removed again as soon as the animation ends, so the panel window
+            // is exactly the panel at rest.
+            SetBounds(_panel.Handle, _sliding ? g.PanelWindowRect(height) : panel);
+            Canvas.SetTop(_panel.PanelRoot, _sliding && g.AnchoredAtTop ? g.SlidePx / g.Scale : 0);
+
+            var shadow = g.ShadowWindowRect(height);
+            if (!shadow.IsEmpty)
+            {
+                SetBounds(_shadow.Handle, shadow);
+                _shadow.ShadowSource.Width = panel.Width / g.Scale;
+                _shadow.ShadowSource.Height = panel.Height / g.Scale;
+                Canvas.SetLeft(_shadow.ShadowSource, (panel.Left - shadow.Left) / g.Scale);
+                Canvas.SetTop(_shadow.ShadowSource, (panel.Top - shadow.Top) / g.Scale);
+            }
+        }
+        finally
+        {
+            _placing = false;
+        }
+    }
+
+    /// <summary>
+    /// Moves a window to exact physical-pixel bounds. Moving to a monitor with another DPI makes Windows send
+    /// WM_DPICHANGED, and WPF then applies Windows' suggested (rescaled) size; the second pass corrects that.
+    /// </summary>
+    private void SetBounds(IntPtr hwnd, PixelRect bounds)
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            SetWindowPos(hwnd, IntPtr.Zero, bounds.Left, bounds.Top, bounds.Width, bounds.Height, SwpNoZOrder | SwpNoActivate);
+            if (GetWindowRect(hwnd, out var actual) && actual.Left == bounds.Left && actual.Top == bounds.Top &&
+                actual.Right == bounds.Right && actual.Bottom == bounds.Bottom)
+                return;
+        }
+
+        _log.Warn($"Panel window could not be placed at {bounds}");
+    }
+
+    /// <summary>The opening animation (handoff): opacity 0→1, TranslateY 16→0, scale 0.99→1, 200 ms, cubic-bezier(0.2, 0.7, 0.3, 1).</summary>
+    private void StartOpening(bool animate)
+    {
+        StopOpening();
+        _sliding = animate;
+        if (!animate)
+            return;
+        var slideFrom = _geometry?.SlideFrom ?? PanelPlacement.Slide;
+        var opening = ++_opening;
+        foreach (var (element, scale, slide) in AnimatedParts())
+        {
+            var fade = new DoubleAnimation(0, 1, OpenDuration) { EasingFunction = CubicBezierEase.PanelOpen };
+            if (element == _panel.PanelRoot)
+                fade.Completed += (_, _) => OnOpened(opening);
+            element.BeginAnimation(UIElement.OpacityProperty, fade);
+            slide.BeginAnimation(TranslateTransform.YProperty, Animation(slideFrom, 0));
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, Animation(0.99, 1));
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, Animation(0.99, 1));
+        }
+    }
+
+    /// <summary>The opening animation finished: shrink the panel window to the panel itself.</summary>
+    private void OnOpened(int opening)
+    {
+        if (opening != _opening || !_sliding || !_toggle.IsOpen)
+            return;
+        _sliding = false;
+        Reanchor(_panel.PanelRoot.ActualHeight);
+    }
+
+    private void StopOpening()
+    {
+        _opening++;
+        _sliding = false;
+        foreach (var (element, scale, slide) in AnimatedParts())
+        {
+            element.BeginAnimation(UIElement.OpacityProperty, null);
+            slide.BeginAnimation(TranslateTransform.YProperty, null);
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            element.Opacity = 1;
+        }
+    }
+
+    private (UIElement Element, ScaleTransform Scale, TranslateTransform Slide)[] AnimatedParts() =>
+    [
+        (_panel.PanelRoot, _panel.OpenScale, _panel.OpenSlide),
+        (_shadow.ShadowSource, _shadow.OpenScale, _shadow.OpenSlide),
+    ];
+
+    private static DoubleAnimation Animation(double from, double to)
+    {
+        var animation = new DoubleAnimation(from, to, OpenDuration) { EasingFunction = CubicBezierEase.PanelOpen };
+        animation.Freeze();
+        return animation;
+    }
+
+    /// <summary>
+    /// Logs the open latency once the first frame is out: CompositionTarget.Rendering fires just before WPF
+    /// renders a frame, so its first call after Show is the frame that contains the panel, and the second
+    /// call means that frame has been handed to the compositor.
+    /// </summary>
+    private void TrackFirstFrame(long signal, long started, long shown, string phases, MonitorSnapshot monitor, bool activated,
+        bool foreground, bool focused, bool animate)
+    {
+        long firstFrame = 0;
+        var frames = 0;
+        CompositionTarget.Rendering += OnRendering;
+
+        void OnRendering(object? sender, EventArgs e)
+        {
+            frames++;
+            var now = Stopwatch.GetTimestamp();
+            if (frames == 1)
+            {
+                firstFrame = now;
+                return;
+            }
+
+            CompositionTarget.Rendering -= OnRendering;
+            // The signal belongs to this open only if it is recent (a toggle always follows a signal today).
+            var fromSignal = signal != 0 && Stopwatch.GetElapsedTime(signal, started) < TimeSpan.FromSeconds(2)
+                ? $"{Ms(signal, firstFrame)} ms after the signal (signal → handler {Ms(signal, started)} ms), "
+                : "";
+            _log.Info($"Panel opened: first frame {fromSignal}{Ms(started, firstFrame)} ms after the handler started " +
+                      $"(open call {Ms(started, shown)} ms: {phases}; frame presented by {Ms(started, now)} ms); " +
+                      $"activated {activated}, foreground {foreground}, search focused {focused}, animation {animate}; {monitor}");
+        }
+    }
+
+    private static string Ms(long from, long to) => Stopwatch.GetElapsedTime(from, to).TotalMilliseconds.ToString("0.0");
+}

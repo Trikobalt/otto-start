@@ -1,0 +1,180 @@
+using System.IO.Packaging;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using OttoStart.Tests.Host;
+
+namespace OttoStart.Tests.Theme;
+
+/// <summary>The theme dictionaries load and hold every token of the handoff's "Design tokens" section.</summary>
+public class ThemeDictionaryTests
+{
+    private static ResourceDictionary Load(string name)
+    {
+        _ = PackUriHelper.UriSchemePack; // registers pack:// for LoadComponent outside a WPF application
+        return (ResourceDictionary)Application.LoadComponent(new Uri($"/OttoStart;component/Theme/{name}.xaml", UriKind.Relative));
+    }
+
+    /// <summary>The dictionaries merged as in App.xaml (Controls brings Typography, Metrics and Glyphs).</summary>
+    private static ResourceDictionary LoadAll()
+    {
+        var all = new ResourceDictionary();
+        all.MergedDictionaries.Add(Load("Colors"));
+        all.MergedDictionaries.Add(Load("Controls"));
+        return all;
+    }
+
+    [Theory]
+    [InlineData("Surface", "#FF151B26")]
+    [InlineData("SurfaceRaised", "#FF1C2330")]
+    [InlineData("Ink", "#FFE9ECF2")]
+    [InlineData("Ink92", "#EBE9ECF2")]
+    [InlineData("Ink86", "#DBE9ECF2")]
+    [InlineData("Ink82", "#D1E9ECF2")]
+    [InlineData("Ink78", "#C7E9ECF2")]
+    [InlineData("Ink72", "#B8E9ECF2")]
+    [InlineData("Ink68", "#ADE9ECF2")]
+    [InlineData("Ink65", "#A6E9ECF2")]
+    [InlineData("Ink60", "#99E9ECF2")]
+    [InlineData("Ink50", "#80E9ECF2")]
+    [InlineData("Ink45", "#73E9ECF2")]
+    [InlineData("Ink42", "#6BE9ECF2")]
+    [InlineData("OnIcon", "#FF0B0D12")]
+    [InlineData("Hover", "#14FFFFFF")]
+    [InlineData("HoverInPanel", "#17FFFFFF")]
+    [InlineData("Fill5", "#0DFFFFFF")]
+    [InlineData("Fill6", "#0FFFFFFF")]
+    [InlineData("Fill10", "#1AFFFFFF")]
+    [InlineData("BorderPanel", "#17FFFFFF")]
+    [InlineData("BorderPopup", "#1FFFFFFF")]
+    [InlineData("BorderStrong", "#24FFFFFF")]
+    [InlineData("Rule", "#12FFFFFF")]
+    [InlineData("IndentRule", "#1AFFFFFF")]
+    [InlineData("Separator", "#14FFFFFF")]
+    [InlineData("Accent", "#FF8FB4FF")]
+    [InlineData("ScrollThumb", "#29FFFFFF")]
+    [InlineData("Ink80", "#CCE9ECF2")]
+    public void ColorTokens_AsFrozenBrushes(string token, string argb) => UiThread.Run(() =>
+    {
+        var colors = Load("Colors");
+        var brush = Assert.IsType<SolidColorBrush>(colors[token + "Brush"]);
+        Assert.True(brush.IsFrozen);
+        Assert.Equal(argb, brush.Color.ToString());
+        Assert.Equal(brush.Color, (Color)colors[token + "Color"]);
+    });
+
+    [Fact]
+    public void EveryFreezableIsFrozen() => UiThread.Run(() =>
+    {
+        foreach (var value in Load("Colors").Values)
+        {
+            if (value is Freezable freezable)
+                Assert.True(freezable.IsFrozen, value.ToString());
+        }
+    });
+
+    [Fact]
+    public void PanelShadow() => UiThread.Run(() =>
+    {
+        var shadow = Assert.IsType<DropShadowEffect>(Load("Colors")["PanelShadowEffect"]);
+        Assert.Equal((90.0, 30.0, 270.0, 0.6), (shadow.BlurRadius, shadow.ShadowDepth, shadow.Direction, shadow.Opacity));
+        Assert.Equal(Colors.Black, shadow.Color);
+    });
+
+    [Fact]
+    public void Fonts_WithFallbacks() => UiThread.Run(() =>
+    {
+        var type = Load("Typography");
+        Assert.Equal("Segoe UI Variable Text, Segoe UI", ((FontFamily)type["UiFont"]).Source);
+        Assert.Equal("Cascadia Mono, Consolas", ((FontFamily)type["MonoFont"]).Source);
+        Assert.Equal("Segoe Fluent Icons, Segoe MDL2 Assets", ((FontFamily)type["IconFont"]).Source);
+    });
+
+    [Theory]
+    [InlineData("SectionHeaderFontSize", 14)]
+    [InlineData("SearchInputFontSize", 14)]
+    [InlineData("RowNameFontSize", 13.5)]
+    [InlineData("TextFontSize", 13)]
+    [InlineData("ButtonFontSize", 12.5)]
+    [InlineData("TileLabelFontSize", 11.5)]
+    [InlineData("CaptionFontSize", 11)]
+    [InlineData("CaretFontSize", 9)]
+    public void TypeSizes(string key, double size) => UiThread.Run(() => Assert.Equal(size, (double)Load("Typography")[key]));
+
+    [Theory]
+    [InlineData("PanelRadius", 14)]
+    [InlineData("FolderPanelRadius", 12)]
+    [InlineData("PopupRadius", 10)]
+    [InlineData("LargeIconRadius", 9)]
+    [InlineData("RowRadius", 8)]
+    [InlineData("SmallIconRadius", 7)]
+    [InlineData("TextButtonRadius", 7)]
+    [InlineData("MenuItemRadius", 6)]
+    [InlineData("MiniCellRadius", 3)]
+    [InlineData("RoundRadius", 20)]
+    [InlineData("ScrollThumbRadius", 4)]
+    public void CornerRadii(string key, double radius) => UiThread.Run(() =>
+        Assert.Equal(new CornerRadius(radius), (CornerRadius)Load("Metrics")[key]));
+
+    [Fact]
+    public void Spacing() => UiThread.Run(() =>
+    {
+        var metrics = Load("Metrics");
+        Assert.Equal(new Thickness(16, 14, 16, 14), metrics["HeaderRowPadding"]);
+        Assert.Equal(new Thickness(18, 0, 18, 18), metrics["BodyPadding"]);
+        Assert.Equal(new Thickness(10, 8, 10, 8), metrics["RowPadding"]);
+        Assert.Equal(2.0, metrics["GridGap"]);
+        Assert.Equal(1.0, metrics["RowGap"]);
+        Assert.Equal(8.0, metrics["ScrollBarSize"]);
+    });
+
+    [Theory]
+    [InlineData("SearchGlyph", 0xE721)]
+    [InlineData("PowerGlyph", 0xE7E8)]
+    [InlineData("FolderGlyph", 0xE8B7)]
+    [InlineData("CaretClosedGlyph", 0xE76C)]
+    [InlineData("CaretOpenGlyph", 0xE70D)]
+    [InlineData("CloseGlyph", 0xE711)]
+    [InlineData("PinGlyph", 0xE718)]
+    [InlineData("UnpinGlyph", 0xE77A)]
+    [InlineData("RenameGlyph", 0xE8AC)]
+    [InlineData("RunAsAdminGlyph", 0xE7EF)]
+    [InlineData("FileLocationGlyph", 0xE838)]
+    [InlineData("SignOutGlyph", 0xF3B1)]
+    [InlineData("SleepGlyph", 0xE708)]
+    [InlineData("RestartGlyph", 0xE777)]
+    [InlineData("ShutDownGlyph", 0xE7E8)]
+    public void GlyphMap(string key, int codePoint) => UiThread.Run(() =>
+        Assert.Equal(((char)codePoint).ToString(), Load("Glyphs")[key]));
+
+    [Fact]
+    public void ScrollBar_8Wide_TransparentTrack_NoArrowButtons() => UiThread.Run(() =>
+    {
+        var all = LoadAll();
+        var style = Assert.IsType<Style>(all[typeof(ScrollBar)]);
+        var bar = new ScrollBar { Resources = all, Style = style, Orientation = Orientation.Vertical };
+        bar.ApplyTemplate();
+        Assert.Equal(8, bar.Width);
+        Assert.Equal(Brushes.Transparent, bar.Background);
+        var track = Assert.IsType<Track>(bar.Template.FindName("PART_Track", bar));
+        // Only the track's page areas and the thumb: no line-up/line-down arrow buttons.
+        Assert.Equal(ScrollBar.PageUpCommand, track.DecreaseRepeatButton.Command);
+        Assert.Equal(ScrollBar.PageDownCommand, track.IncreaseRepeatButton.Command);
+        Assert.NotNull(track.Thumb);
+        Assert.Equal(2 + 1, VisualTreeHelper.GetChildrenCount(track)); // 2 page buttons + thumb
+    });
+
+    [Fact]
+    public void ControlStyles_Exist() => UiThread.Run(() =>
+    {
+        var all = LoadAll();
+        Assert.IsType<Style>(all["SearchBoxStyle"]);
+        Assert.IsType<Style>(all["PowerButtonStyle"]);
+        Assert.IsType<Style>(all["BodyScrollViewerStyle"]);
+        Assert.Equal(14.0, all["SearchInputFontSize"]); // reachable through Controls' own merged dictionaries
+        Assert.Equal(new CornerRadius(14), all["PanelRadius"]);
+        Assert.Equal("", all["SearchGlyph"]);
+    });
+}

@@ -1,5 +1,9 @@
+using System.Diagnostics;
+using System.IO;
+using System.IO.MemoryMappedFiles;
 using System.Security.Principal;
 using System.Windows.Threading;
+using OttoStart.Interop;
 
 namespace OttoStart.Host;
 
@@ -8,23 +12,36 @@ namespace OttoStart.Host;
 /// clicked the taskbar pin) sets a named auto-reset event and exits. The owner waits for the event on
 /// a background thread and raises <see cref="Signaled"/> on the UI dispatcher. Names live in the
 /// session's <c>Local\</c> namespace and include the user's SID.
+/// <para>Foreground rights: the owner runs in the background, so Windows may refuse to bring its panel
+/// to the front. The second process was started by the shell right after the user's click and does have
+/// foreground rights, so before signalling it passes them on with <c>AllowSetForegroundWindow</c> to the
+/// owner's process id, which the owner publishes in a small named memory block (<c>...Pid</c>).</para>
 /// </summary>
 public sealed class SingleInstance : IDisposable
 {
     private readonly Mutex _mutex;
     private readonly EventWaitHandle _signal;
     private readonly ManualResetEvent _stop = new(false);
+    private readonly MemoryMappedFile? _pid;
     private Thread? _listener;
+    private long _lastSignal;
     private bool _disposed;
 
-    private SingleInstance(Mutex mutex, EventWaitHandle signal)
+    private SingleInstance(Mutex mutex, EventWaitHandle signal, MemoryMappedFile? pid)
     {
         _mutex = mutex;
         _signal = signal;
+        _pid = pid;
     }
 
     /// <summary>Raised on the dispatcher passed to <see cref="StartListening"/> for every signal.</summary>
     public event Action? Signaled;
+
+    /// <summary>
+    /// <see cref="Stopwatch.GetTimestamp"/> of the latest signal, taken on the listening thread the moment
+    /// the event fired (before the dispatcher hop); 0 before the first. For the open-latency log.
+    /// </summary>
+    public long LastSignalTimestamp => Interlocked.Read(ref _lastSignal);
 
     /// <summary>The default name prefix: <c>Local\OttoStart.&lt;user SID&gt;</c>.</summary>
     public static string DefaultName =>
@@ -55,8 +72,9 @@ public sealed class SingleInstance : IDisposable
         }
 
         if (owned)
-            return new SingleInstance(mutex, signal);
+            return new SingleInstance(mutex, signal, PublishProcessId(name));
 
+        AllowOwnerToTakeForeground(name);
         signal.Set();
         signal.Dispose();
         mutex.Dispose();
@@ -72,7 +90,10 @@ public sealed class SingleInstance : IDisposable
         {
             var handles = new WaitHandle[] { _signal, _stop };
             while (WaitHandle.WaitAny(handles) == 0)
+            {
+                Interlocked.Exchange(ref _lastSignal, Stopwatch.GetTimestamp());
                 dispatcher.BeginInvoke(() => Signaled?.Invoke());
+            }
         })
         { IsBackground = true, Name = "OttoStart signal" };
         _listener.Start();
@@ -98,5 +119,49 @@ public sealed class SingleInstance : IDisposable
         _mutex.Dispose();
         _signal.Dispose();
         _stop.Dispose();
+        _pid?.Dispose();
+    }
+
+    /// <summary>The owner's process id as published under <paramref name="name"/>, or null if there is none (yet).</summary>
+    internal static int? ReadOwnerProcessId(string name)
+    {
+        try
+        {
+            using var map = MemoryMappedFile.OpenExisting(name + ".Pid", MemoryMappedFileRights.Read);
+            using var view = map.CreateViewAccessor(0, sizeof(int), MemoryMappedFileAccess.Read);
+            var pid = view.ReadInt32(0);
+            return pid > 0 ? pid : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Owner side: publish our process id for <see cref="AllowOwnerToTakeForeground"/>. Null if that fails.</summary>
+    private static MemoryMappedFile? PublishProcessId(string name)
+    {
+        try
+        {
+            var map = MemoryMappedFile.CreateOrOpen(name + ".Pid", sizeof(int));
+            using var view = map.CreateViewAccessor(0, sizeof(int));
+            view.Write(0, Environment.ProcessId);
+            return map;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Second-process side: hand our foreground rights to the owner so its panel can activate. If the owner's
+    /// id isn't readable (publishing failed), nothing is granted: granting ASFW_ANY would let any process
+    /// take the foreground and gains nothing. Failure is harmless (the panel then may open without focus).
+    /// </summary>
+    private static void AllowOwnerToTakeForeground(string name)
+    {
+        if (ReadOwnerProcessId(name) is { } id)
+            NativeMethods.AllowSetForegroundWindow((uint)id);
     }
 }

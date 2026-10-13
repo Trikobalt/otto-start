@@ -90,4 +90,29 @@ public class SingleInstanceTests
         var next = AcquireElsewhere(name);
         Assert.NotNull(next);
     }
+
+    [Fact]
+    public void Owner_PublishesItsProcessId_ForTheForegroundHandOff_AndTimestampsSignals()
+    {
+        var name = UniqueName();
+        Assert.Null(SingleInstance.ReadOwnerProcessId(name));
+        UiThread.Run(() =>
+        {
+            var first = SingleInstance.TryAcquire(name);
+            Assert.NotNull(first);
+            Assert.Equal(Environment.ProcessId, SingleInstance.ReadOwnerProcessId(name));
+            Assert.Equal(0, first.LastSignalTimestamp);
+
+            var signals = 0;
+            first.Signaled += () => signals++;
+            first.StartListening(Dispatcher.CurrentDispatcher);
+            var before = Stopwatch.GetTimestamp();
+            Assert.Null(AcquireElsewhere(name)); // reads the id, allows it the foreground, signals
+            Assert.True(UiThread.PumpUntil(() => signals == 1, TimeSpan.FromSeconds(2)));
+            Assert.InRange(first.LastSignalTimestamp, before, Stopwatch.GetTimestamp());
+
+            first.Dispose();
+        });
+        Assert.Null(SingleInstance.ReadOwnerProcessId(name));
+    }
 }
