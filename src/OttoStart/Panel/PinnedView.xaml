@@ -1,0 +1,155 @@
+<!--
+  The Pinned section (handoff "Section header", "Pinned grid", "Open-folder panel", "Recommended defaults"): header
+  with the Show all / Show less button, the 6-column grid of app and folder tiles (or the empty-state line), and the
+  open-folder panel under it. DataContext: ViewModels.PinnedViewModel.
+  Tiles are Buttons (click = launch / open the folder); steps 11-13 attach the right-click menu, dragging and
+  keyboard/automation details to the same templates.
+-->
+<UserControl x:Class="OttoStart.Panel.PinnedView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:panel="clr-namespace:OttoStart.Panel"
+             xmlns:vm="clr-namespace:OttoStart.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance vm:PinnedViewModel}">
+
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleIfTrue" />
+
+        <ItemsPanelTemplate x:Key="SixColumns">
+            <UniformGrid Columns="6" />
+        </ItemsPanelTemplate>
+
+        <!-- App tile: 34 px icon, 8 gap, label. -->
+        <DataTemplate DataType="{x:Type vm:PinnedAppViewModel}">
+            <Button Style="{StaticResource PinnedTileStyle}" Command="{Binding ActivateCommand}"
+                    AutomationProperties.Name="{Binding Name}">
+                <StackPanel>
+                    <panel:AppIconView Icon="{Binding Icon}" Width="{StaticResource TileIconSize}" Height="{StaticResource TileIconSize}"
+                                       CornerRadius="{StaticResource LargeIconRadius}" HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource TileLabelStyle}" />
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+
+        <!-- Folder tile: a 34 px frame (Fill10, BorderStrong edge, radius 9, padding 4) with a 2x2 preview of the first
+             four apps (11 px cells, radius 3, 2 px gaps), then the folder name. -->
+        <DataTemplate DataType="{x:Type vm:PinnedFolderViewModel}">
+            <Button Style="{StaticResource PinnedFolderTileStyle}" Command="{Binding ActivateCommand}"
+                    AutomationProperties.Name="{Binding Name}">
+                <StackPanel>
+                    <Border Width="{StaticResource TileIconSize}" Height="{StaticResource TileIconSize}" HorizontalAlignment="Center"
+                            CornerRadius="{StaticResource LargeIconRadius}" Background="{DynamicResource Fill10Brush}"
+                            BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="{StaticResource HairlineThickness}"
+                            Padding="{StaticResource FolderFramePadding}">
+                        <ItemsControl ItemsSource="{Binding Preview}" Margin="{StaticResource MiniGridMargin}" Focusable="False"
+                                      IsHitTestVisible="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel ItemWidth="{StaticResource MiniCellPitch}" ItemHeight="{StaticResource MiniCellPitch}" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <panel:AppIconView Icon="{Binding}" Width="{StaticResource MiniIconSize}" Height="{StaticResource MiniIconSize}"
+                                                       Margin="{StaticResource MiniCellMargin}" CornerRadius="{StaticResource MiniCellRadius}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource TileLabelStyle}" />
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+
+        <!-- App tile inside the open-folder panel: 32 px icon, HoverInPanel. -->
+        <DataTemplate DataType="{x:Type vm:FolderAppViewModel}">
+            <Button Style="{StaticResource FolderPanelTileStyle}" Command="{Binding ActivateCommand}"
+                    AutomationProperties.Name="{Binding Name}">
+                <StackPanel>
+                    <panel:AppIconView Icon="{Binding Icon}" Width="{StaticResource FolderPanelIconSize}"
+                                       Height="{StaticResource FolderPanelIconSize}" CornerRadius="{StaticResource LargeIconRadius}"
+                                       HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource TileLabelStyle}" />
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+
+        <!-- Open-folder panel: margin 0,-12,0,20 (over the grid's bottom padding), padding 16,14,16,16, Fill5 with a
+             Fill10 edge, radius 12. Header: name (13 SemiBold) and Close, 10 below; then a 6-column grid. -->
+        <DataTemplate x:Key="FolderPanelTemplate" DataType="{x:Type vm:PinnedFolderViewModel}">
+            <Border Margin="{StaticResource FolderPanelMargin}" Padding="{StaticResource FolderPanelPadding}"
+                    Background="{DynamicResource Fill5Brush}" BorderBrush="{DynamicResource Fill10Brush}"
+                    BorderThickness="{StaticResource HairlineThickness}" CornerRadius="{StaticResource FolderPanelRadius}">
+                <StackPanel>
+                    <DockPanel Margin="{StaticResource FolderPanelHeaderMargin}" LastChildFill="True">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource CloseButtonStyle}"
+                                Command="{Binding DataContext.CloseFolderCommand, RelativeSource={RelativeSource AncestorType=panel:PinnedView}}"
+                                AutomationProperties.Name="Close" />
+                        <TextBlock Text="{Binding Name}" FontSize="{StaticResource TextFontSize}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                    <ItemsControl ItemsSource="{Binding Items}" ItemsPanel="{StaticResource SixColumns}" Focusable="False" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <!-- Section header: min height 44, padding 2,6,2,12; label 14 SemiBold. The button is hidden (not collapsed)
+             when everything fits, so the header keeps its height. -->
+        <Border MinHeight="{StaticResource PinnedHeaderMinHeight}" Padding="{StaticResource PinnedHeaderPadding}">
+            <DockPanel LastChildFill="True">
+                <Button DockPanel.Dock="Right" Content="{Binding ToggleLabel}" Command="{Binding ToggleShowAllCommand}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource TextButtonStyle}">
+                            <Setter Property="Visibility" Value="Hidden" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasMore}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <TextBlock Text="Pinned" FontSize="{StaticResource SectionHeaderFontSize}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <!-- Nothing pinned (Recommended defaults): 13 px Ink60, padding 2,8. -->
+        <TextBlock Text="Right-click an app and choose Pin to Start" FontSize="{StaticResource TextFontSize}"
+                   Foreground="{DynamicResource Ink60Brush}" Padding="{StaticResource EmptyLinePadding}"
+                   Visibility="{Binding IsEmpty, Converter={StaticResource VisibleIfTrue}}" />
+
+        <!-- The grid: 6 columns, 2 px gaps (tile margin 1), bottom padding 20. Collapsed when there are no tiles. -->
+        <ItemsControl x:Name="Grid" ItemsSource="{Binding Tiles}" ItemsPanel="{StaticResource SixColumns}"
+                      Margin="{StaticResource PinnedGridMargin}" Focusable="False">
+            <ItemsControl.Style>
+                <Style TargetType="ItemsControl">
+                    <Style.Triggers>
+                        <Trigger Property="HasItems" Value="False">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </ItemsControl.Style>
+        </ItemsControl>
+
+        <!-- The open folder's panel; collapsed when no folder is open (a null Content would still get the template). -->
+        <ContentControl x:Name="FolderPanel" Content="{Binding OpenFolder}" ContentTemplate="{StaticResource FolderPanelTemplate}"
+                        Focusable="False">
+            <ContentControl.Style>
+                <Style TargetType="ContentControl">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding OpenFolder}" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ContentControl.Style>
+        </ContentControl>
+    </StackPanel>
+</UserControl>

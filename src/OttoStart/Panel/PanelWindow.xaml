@@ -10,6 +10,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:OttoStart.ViewModels"
+        xmlns:panel="clr-namespace:OttoStart.Panel"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance vm:PanelViewModel}"
         Title="Otto Start"
@@ -31,11 +32,11 @@
                 </TransformGroup>
             </Grid.RenderTransform>
 
-            <!-- Fill, then content (clipped to the rounded shape in code), then the 1 px edge on top, so the
+            <!-- Fill, then content (clipped to the rounded shape by RoundedClipGrid), then the 1 px edge on top, so the
                  translucent edge blends over the panel colour as in the design rather than over the desktop. -->
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource PanelRadius}" />
 
-            <Grid x:Name="PanelContent">
+            <panel:RoundedClipGrid x:Name="PanelContent" CornerRadius="{StaticResource PanelRadius}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -61,9 +62,11 @@
                 <!-- Body: the only part that scrolls. Steps 9 and 10 fill it (Pinned, open-folder panel, Newly
                      installed, All; replaced by search results while PanelViewModel.IsSearch). -->
                 <ScrollViewer x:Name="BodyScroller" Grid.Row="1" Style="{StaticResource BodyScrollViewerStyle}">
-                    <StackPanel x:Name="Body" Margin="{StaticResource BodyPadding}" />
+                    <StackPanel x:Name="Body" Margin="{StaticResource BodyPadding}">
+                        <panel:PinnedView DataContext="{Binding Pinned}" />
+                    </StackPanel>
                 </ScrollViewer>
-            </Grid>
+            </panel:RoundedClipGrid>
 
             <Border BorderBrush="{DynamicResource BorderPanelBrush}" BorderThickness="{StaticResource HairlineThickness}"
                     CornerRadius="{StaticResource PanelRadius}" IsHitTestVisible="False" />

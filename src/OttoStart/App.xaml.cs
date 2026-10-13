@@ -2,9 +2,11 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using OttoStart.Core.Inventory;
 using OttoStart.Host;
 using OttoStart.Icons;
 using OttoStart.Panel;
+using OttoStart.ViewModels;
 
 namespace OttoStart;
 
@@ -78,9 +80,39 @@ public partial class App : Application
         // panel's windows need none of that). A signal that arrives meanwhile is queued on this dispatcher and
         // handled after OnStartup returns, by which time the handler is attached.
         var host = Host;
-        Panel = new PanelController(host.ToggleGuard, Log, () => host.LastSignalTimestamp);
+        var pinned = new PinnedViewModel((app, dip, scale) => host.Icons.Get(app, dip, scale), LaunchFromPanelAsync);
+        Panel = new PanelController(host.ToggleGuard, Log, () => host.LastSignalTimestamp, new PanelViewModel(pinned));
         Host.ToggleRequested += Panel.Toggle;
+
+        // The body follows the model: every load, re-scan and state change (launch, later pin/rename/drop) updates
+        // it in place.
+        var model = host.Model;
+        void RefreshBody() =>
+            pinned.Update(model.State, model.Inventory, model.StateReady && model.Inventory != AppInventory.NotScanned);
+        model.Changed += RefreshBody;
+        RefreshBody();
         Panel.WarmUp();
+    }
+
+    /// <summary>
+    /// A tile was clicked: launch (records it as launched and saves), then close the menu, unless the launch failed
+    /// (the menu stays open) or the menu was closed and opened again meanwhile.
+    /// </summary>
+    private async Task LaunchFromPanelAsync(AppEntry app)
+    {
+        if (Host is not { } host || Panel is not { } panel)
+            return;
+        try
+        {
+            var opens = panel.OpenCount;
+            var launched = await host.Actions.LaunchAsync(app);
+            if (PanelToggle.ShouldCloseAfterLaunch(launched, opens, panel.OpenCount))
+                panel.CloseAfterLaunch();
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Launch from the panel failed ({app.AppId})", ex);
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

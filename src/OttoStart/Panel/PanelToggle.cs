@@ -38,6 +38,21 @@ public sealed class PanelToggle(ToggleGuard guard)
 
     public PanelCommand OnLaunched() => Close() ? PanelCommand.Hide : PanelCommand.None;
 
+    /// <summary>
+    /// Whether a launch that just finished should close the menu: only if it succeeded and the menu was not closed
+    /// and opened again while it ran (<paramref name="opensAtLaunch"/> / <paramref name="opensNow"/>: the
+    /// controller's open count when the tile was clicked and now), so a slow launch never closes a newer open.
+    /// </summary>
+    public static bool ShouldCloseAfterLaunch(bool launched, int opensAtLaunch, int opensNow) =>
+        launched && opensAtLaunch == opensNow;
+
+    /// <summary>
+    /// Whether a WPF DpiChanged event is a real DPI change. WPF also raises it with an unchanged DPI when the open
+    /// panel is resized (several per Show all / folder click); re-placing then only repeats the move and can show a
+    /// stale frame.
+    /// </summary>
+    public static bool IsDpiChange(double oldScale, double newScale) => Math.Abs(newScale - oldScale) >= 0.001;
+
     private bool Close()
     {
         if (!IsOpen)

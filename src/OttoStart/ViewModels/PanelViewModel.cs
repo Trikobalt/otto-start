@@ -3,9 +3,8 @@ using OttoStart.Core.Search;
 namespace OttoStart.ViewModels;
 
 /// <summary>
-/// The panel's root view model (DataContext of <c>PanelWindow</c>). Step 8 holds the header state and the
-/// panel geometry; steps 9–10 add the body's view models (Pinned, Newly installed, All, search results)
-/// here as properties, bound in the window's body region.
+/// The panel's root view model (DataContext of <c>PanelWindow</c>): the header state, the panel geometry, and the
+/// body's sections (<see cref="Pinned"/>; step 10 adds Newly installed, All and the search results).
 /// </summary>
 public sealed class PanelViewModel : ObservableObject
 {
@@ -13,6 +12,15 @@ public sealed class PanelViewModel : ObservableObject
     private double _panelWidth = 680;
     private double _maxPanelHeight = double.PositiveInfinity;
     private double _iconScale = 1;
+
+    public PanelViewModel(PinnedViewModel pinned)
+    {
+        Pinned = pinned;
+        pinned.IconScale = _iconScale;
+    }
+
+    /// <summary>The Pinned section.</summary>
+    public PinnedViewModel Pinned { get; }
 
     /// <summary>The search field's text (two-way, updated on every keystroke). Cleared when the panel closes.</summary>
     public string SearchText
@@ -49,6 +57,17 @@ public sealed class PanelViewModel : ObservableObject
     public double IconScale
     {
         get => _iconScale;
-        set => Set(ref _iconScale, value);
+        set
+        {
+            if (Set(ref _iconScale, value))
+                Pinned.IconScale = value;
+        }
+    }
+
+    /// <summary>The menu closed: clear the temporary state (search text, Show all, open folder) so the next open starts fresh.</summary>
+    public void ResetTransientState()
+    {
+        SearchText = "";
+        Pinned.ResetTransientState();
     }
 }

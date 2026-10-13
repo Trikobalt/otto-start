@@ -28,6 +28,29 @@
     <GridLength x:Key="SearchFieldGapLength">10</GridLength>      <!-- between the search icon and the text -->
     <GridLength x:Key="HeaderGapLength">8</GridLength>            <!-- column form of HeaderGap -->
 
+    <!-- Pinned section (Section header, Pinned grid, Open-folder panel, Recommended defaults) -->
+    <sys:Double x:Key="PinnedHeaderMinHeight">44</sys:Double>
+    <Thickness x:Key="PinnedHeaderPadding">2,6,2,12</Thickness>   <!-- prototype: padding 6px 2px 12px -->
+    <Thickness x:Key="TextButtonPadding">9,5,9,5</Thickness>      <!-- Show all / Show less (and step 10's Expand all) -->
+    <Thickness x:Key="PinnedGridMargin">0,0,0,20</Thickness>      <!-- prototype: grid padding-bottom 20 -->
+    <Thickness x:Key="TilePadding">4,12,4,14</Thickness>
+    <Thickness x:Key="FolderPanelTilePadding">4,10,4,12</Thickness>
+    <sys:Double x:Key="TileGap">8</sys:Double>                    <!-- icon to label -->
+    <Thickness x:Key="TileLabelMargin">0,8,0,0</Thickness>        <!-- TileGap as a margin -->
+    <sys:Double x:Key="TileIconSize">34</sys:Double>
+    <sys:Double x:Key="FolderPanelIconSize">32</sys:Double>
+    <sys:Double x:Key="MiniIconSize">11</sys:Double>              <!-- (34 − 2 border − 8 padding − 2 gap) / 2 -->
+    <Thickness x:Key="FolderFramePadding">4</Thickness>
+    <Thickness x:Key="MiniCellMargin">0,0,2,2</Thickness>         <!-- 2 px gaps in the 2×2 preview ... -->
+    <Thickness x:Key="MiniGridMargin">0,0,-2,-2</Thickness>       <!-- ... without a gap after the last row/column -->
+    <sys:Double x:Key="MiniCellPitch">13</sys:Double>             <!-- cell + gap -->
+    <Thickness x:Key="FolderPanelMargin">0,-12,0,20</Thickness>   <!-- overlaps the grid's bottom padding -->
+    <Thickness x:Key="FolderPanelPadding">16,14,16,16</Thickness>
+    <Thickness x:Key="FolderPanelHeaderMargin">0,0,0,10</Thickness>
+    <Thickness x:Key="CloseButtonPadding">8,4,8,4</Thickness>
+    <Thickness x:Key="CloseGlyphMargin">6,1,0,0</Thickness>       <!-- the space in "Close ✕"; the glyph sits on the text's centre -->
+    <Thickness x:Key="EmptyLinePadding">2,8,2,8</Thickness>       <!-- "Right-click an app and choose Pin to Start" -->
+
     <!-- Sizes -->
     <sys:Double x:Key="HeaderControlSize">40</sys:Double>         <!-- search field height, power button -->
     <sys:Double x:Key="ScrollBarSize">8</sys:Double>

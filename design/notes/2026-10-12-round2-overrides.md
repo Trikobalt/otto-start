@@ -16,6 +16,7 @@ is backed by an entry in `docs/DECISIONS.md`._
 | 8 | Accent: default `#8FB4FF`, Windows accent optional | Fixed `#8FB4FF` (no settings UI in v1); high-contrast rules still apply | No settings window in v1 |
 | 9 | Trigger mechanism left to developer | Taskbar-pinned resident app; single instance; tray icon with Exit | DECISIONS: launch method, tray |
 | 10 | Newly installed uses install date | Uses a stored **first-seen** date (min of install date and time first observed), so updates don't make apps "new" again. An app pinned once stays out of the section even if unpinned later. | DECISIONS: first-seen date; step 4 decisions |
+| 12 | Show all always shown; icons have radius 9/7/3 | Show all hidden at ≤ 12 entries; real icons not clipped (placeholders are) | DECISIONS: Pinned details |
 | 11 | Uninstalled apps removed from saved state on the next scan | Removed only after 24 h missing from complete scans; hidden meanwhile | DECISIONS: grace period |
 
 Everything else in the handoff README is followed as written, including its "Recommended defaults".

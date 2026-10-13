@@ -230,3 +230,14 @@ if Otto Start isn't running it starts OttoStart.exe. Otto pins the launcher, not
 exe starts in a few milliseconds.
 **Alternatives rejected:** ReadyToRun on the main exe (still loads the runtime and WPF assemblies);
 a C launcher (another toolchain; C# AOT is enough).
+
+## 2026-10-13 — Pinned details that differ from the handoff
+**Decision:**
+- The "Show all" / "Show less" button is **hidden** when there are 12 or fewer pinned entries,
+  because there's nothing more to show. It stays in the layout, so the header height doesn't change.
+- **Real app icons are not clipped** to the 9/7/3 px icon radii. Those radii describe the prototype's
+  colored placeholder squares; real icons have their own shapes, and Windows' Start doesn't clip
+  them. The loading placeholder and the folder frame keep the radii.
+- Show all, the open pinned folder, and the search text reset each time the menu closes (the
+  handoff lists them as temporary state).
+**Why:** Step 9 judgment calls by the implementer, accepted by the orchestrator; recorded so QA doesn't flag them.

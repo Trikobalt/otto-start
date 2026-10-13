@@ -42,12 +42,13 @@ public sealed class PanelController : IDisposable
 
     /// <param name="guard">The host's toggle-race guard; deactivate-hides are reported to it.</param>
     /// <param name="lastSignal">Timestamp of the latest toggle signal (<see cref="ResidentHost.LastSignalTimestamp"/>).</param>
-    public PanelController(ToggleGuard guard, Logger log, Func<long> lastSignal)
+    /// <param name="viewModel">The panel's view model (its sections are wired to the app's model by the caller).</param>
+    public PanelController(ToggleGuard guard, Logger log, Func<long> lastSignal, PanelViewModel viewModel)
     {
         _log = log;
         _lastSignal = lastSignal;
         _toggle = new PanelToggle(guard);
-        ViewModel = new PanelViewModel();
+        ViewModel = viewModel;
 
         _shadow = new ShadowWindow();
         _ = new System.Windows.Interop.WindowInteropHelper(_shadow).EnsureHandle();
@@ -63,8 +64,10 @@ public sealed class PanelController : IDisposable
             if (!_placing && e.HeightChanged)
                 Reanchor(e.NewSize.Height);
         };
-        _panel.DpiChanged += (_, _) =>
+        _panel.DpiChanged += (_, e) =>
         {
+            if (!PanelToggle.IsDpiChange(e.OldDpi.DpiScaleX, e.NewDpi.DpiScaleX))
+                return;
             if (!_placing && _toggle.IsOpen && _monitor is { } monitor)
             {
                 Place(ScreenQuery.Describe(monitor.Handle));
@@ -76,6 +79,12 @@ public sealed class PanelController : IDisposable
     public PanelViewModel ViewModel { get; }
 
     public bool IsOpen => _toggle.IsOpen;
+
+    /// <summary>
+    /// Counts the opens. A launch takes a moment; the caller compares this before and after, so a launch that
+    /// finishes after the menu was closed and opened again doesn't close the new open.
+    /// </summary>
+    public int OpenCount { get; private set; }
 
     /// <summary>
     /// Renders the panel once, invisibly (opacity 0, not activated, then hidden again), so the first real
@@ -144,6 +153,7 @@ public sealed class PanelController : IDisposable
     {
         var signal = _lastSignal();
         var started = Stopwatch.GetTimestamp();
+        OpenCount++;
         var monitor = ScreenQuery.AtCursor();
         var animate = SystemParameters.ClientAreaAnimation;
         _sliding = animate;
@@ -187,7 +197,7 @@ public sealed class PanelController : IDisposable
         StopOpening();
         _panel.Hide();
         _shadow.Hide();
-        ViewModel.SearchText = "";
+        ViewModel.ResetTransientState();
         _log.Info($"Panel closed ({reason})");
     }
 

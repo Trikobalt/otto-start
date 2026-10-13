@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-10-13 by implementer (step 8)_
+_Last updated: 2026-10-13 by implementer (step 9)_
 
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
@@ -11,7 +11,8 @@ rules) implemented, including the scanner fix carried over from the step 3 re-re
 (approve with fixes) and all REVIEW.md findings fixed. Step 5 (Search) implemented and reviewed
 (approve with fixes); REVIEW.md findings 1–3 fixed. Step 6 (Icons) implemented and reviewed (approve with fixes); REVIEW.md findings 1–7 fixed.
 Step 7 (Resident host + system actions) implemented and reviewed (approve with fixes); REVIEW.md findings 1–5
-addressed, committed. Step 8 (Panel shell + theme) implemented; not reviewed, not committed.
+addressed, committed. Step 8 (Panel shell + theme) committed. Step 9 (Pinned) implemented and reviewed (approve
+with fixes); REVIEW.md findings 1 and 3 fixed (2 was an orchestrator DECISIONS/overrides edit); not committed.
 
 ## Plan progress
 | Step | State | Notes |
@@ -24,7 +25,8 @@ addressed, committed. Step 8 (Panel shell + theme) implemented; not reviewed, no
 | 6 | review fixes done (2026-10-13), ready to commit | Icons in `src/OttoStart/Icons/`; new `tests/OttoStart.Tests`; 326 + 57 tests pass |
 | 7 | review fixes done (2026-10-13), ready to commit | Host in `src/OttoStart/Host/`, actions in `src/OttoStart/Actions/`; 326 + 171 tests pass |
 | 8 | implemented (2026-10-13), ready for review | Panel shell + theme in `src/OttoStart/{Panel,Theme,ViewModels}/`; 326 + 283 tests pass |
-| 9–14 | not started | |
+| 9 | review fixes done (2026-10-13), ready to commit | Pinned in `src/OttoStart/{ViewModels,Panel}/` (+ two step 8 fixes); 326 + 340 tests pass |
+| 10–14 | not started | |
 
 ## Step 2 — what was built
 - `Inventory/AppEntry` (record): `AppId`, `Name` (original name), `FolderName` (null = folderless),
@@ -694,6 +696,125 @@ All five REVIEW.md findings:
   registry read; `HostWindowTests` for the messages and the guard on a stand-in `HwndSource`). The
   fallback, logger and scanner-log tests were updated.
 
+## Step 9 — what was built
+- **View models** (`src/OttoStart/ViewModels/`, all UI-free except `AppIcon`; no dispatcher needed):
+  - `PinnedViewModel` (the section, `PanelViewModel.Pinned`): `Update(state, inventory, isReady)` rebuilds from
+    `StartState.VisiblePinned` (missing apps hidden per Core) with display names (`StartState.DisplayName`);
+    `Entries` (all visible), `Tiles` (the first 12 or all), `HasMore` (> 12), `ShowAll`, `ToggleLabel`
+    ("Show all" / "Show less"), `ToggleShowAllCommand`, `IsEmpty`, `OpenFolder` + `ToggleFolder` /
+    `CloseFolderCommand`, `IconScale`, `ResetTransientState()`. Tile view models are reused by entry key, folder
+    apps by appId (`AppIds.Comparer`); `CollectionSync.Sync` applies moves/inserts/removes (never Reset), so the
+    ItemsControl keeps its containers on a re-scan, launch, rename or reorder.
+  - Tiles: `IPinnedTileViewModel` (`Key` = `PinnedEntry.Key`, `Name`); `AppItemViewModel` (App, AppId, Name,
+    Icon, IconSize, `ActivateCommand`) with `PinnedAppViewModel` (+Key, 34 DIP) and `FolderAppViewModel`
+    (+FolderKey, 32 DIP; = `DragSource.FromFolder(FolderKey, AppId)`); `PinnedFolderViewModel` (Key, Name,
+    `Items`, `Preview` = the first four apps' 11-DIP `AppIcon`s, `IsOpen`, `ActivateCommand` = open/close).
+  - `IconProvider` delegate (the app passes `IconCache.Get`), `RelayCommand`, `CollectionSync`.
+  - `PanelViewModel(PinnedViewModel)`: passes `IconScale` on; `ResetTransientState()` (search text, Show all,
+    open folder) is what `PanelController.Hide` now calls.
+- **View** (`src/OttoStart/Panel/`): `PinnedView.xaml` (UserControl in `PanelWindow`'s `Body`, DataContext
+  `Pinned`): header (`Border` MinHeight 44, padding 2,6,2,12; "Pinned" 14 SemiBold; the text button), the empty
+  line (13 px Ink60, padding 2,8), the 6-column `UniformGrid` ItemsControl (margin 0,0,0,20; tile margin 1 = 2 px
+  gaps), and the open-folder panel (`ContentControl` bound to `OpenFolder`, collapsed when null; margin
+  0,−12,0,20, padding 16,14,16,16, Fill5 + Fill10 edge, radius 12; name 13 SemiBold + "Close" with the E711 glyph;
+  6-column grid of 32 px tiles). Implicit DataTemplates per tile view model; tiles are `Button`s
+  (`PinnedTileStyle` / `PinnedFolderTileStyle` (Hover while `IsOpen`) / `FolderPanelTileStyle` (HoverInPanel)),
+  hand cursor, hover instant, `AutomationProperties.Name` = the label. Opening a folder scrolls its panel into
+  view (`BringIntoView` after layout). `AppIconView` (Control; Fill10 placeholder with the given radius until
+  the image loads; image not clipped, high-quality scaling). `RoundedClipGrid` (see decisions).
+- **Theme**: `TextButtonStyle`, `CloseButtonStyle`, the three tile styles, `TileLabelStyle` (11.5 px, line height
+  14.95, Ink86, ellipsis), the `AppIconView` template in `Controls.xaml`; Pinned metrics in `Metrics.xaml`;
+  `TileLabelLineHeight`, `CloseGlyphFontSize` in `Typography.xaml`.
+- **Wiring** (`App.xaml.cs`): `PinnedViewModel` with `host.Icons.Get` and `LaunchFromPanelAsync`;
+  `AppModel.Changed` → `Update(model.State, model.Inventory, model.StateReady && Inventory != NotScanned)`.
+  Launch: `SystemActions.LaunchAsync` (records launched + saves), then `PanelController.CloseAfterLaunch()` if it
+  succeeded and the panel wasn't reopened meanwhile (`PanelController.OpenCount`). Further clicks are ignored
+  while a launch is running.
+- **Step 8 fixes found while verifying** (`PanelController`, `PanelWindow`): see decisions (clip, DpiChanged).
+
+## Step 9 — decisions (implementer)
+- **Show all button only when there are more than 12 entries**; at ≤ 12 it is **hidden** (Visibility.Hidden, so
+  the header keeps its height), not disabled: a disabled button that can never do anything is noise. Hidden
+  entries (missing apps) don't count. When the count drops to ≤ 12, `ShowAll` switches off.
+- **Temporary state resets when the menu closes** (with the search text, as in step 8): next open is collapsed
+  with no folder open. Show less also closes an open folder whose tile is no longer shown (the prototype keeps it
+  open under a grid that no longer shows its tile).
+- **Empty line** only when the state is loaded and the first scan is in (`isReady`); before that the section
+  shows just its header, so a starting app or an unreadable state never flashes "Right-click an app…". All
+  pinned apps missing (grace period) → the empty line shows.
+- **Real icons are not clipped** to radius 9/3: the radius applies to the placeholder (and the folder frame);
+  real icons bring their own shape (clipping would cut square logos). Folder preview cells are the apps' 11-DIP
+  icons (IconCache.DipSizes already had 11).
+- **Close glyph**: E711 at 12 px, 6 px after "Close" (10 px looked noticeably smaller and thinner than the
+  prototype's ✕).
+- **Launch closes the menu after `LaunchAsync` returns true** (STATUS step 8 note), not on click. In practice
+  the launched app takes the foreground first and the panel closes via Deactivated (log: "closed (deactivated)"
+  then "Launch …"), so CloseAfterLaunch is usually a no-op; on a failed launch the menu stays open.
+- **Tiles are focusable Buttons** (Enter/Space launch; automation Name set). Clicking a folder tile moves
+  keyboard focus off the search field; typing-goes-to-search is step 13's job.
+- **No view (XAML) tests**: `PinnedView` resolves StaticResources at construction, which needs the merged theme in
+  `Application.Resources`, and a WPF `Application` can exist only once per test process. Covered by view-model
+  tests, the theme-key test, and the screenshots below.
+
+## Step 9 — verification (2026-10-13, primary 2560×1440 at 100 %, taskbar bottom 48 px)
+- `dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 326, app 319 (36 new: `PinnedViewModelTests`
+  — show-all slicing, ≤ 12 / > 12, hidden entries, preview of the first four, single open folder, Show less
+  closing an off-screen folder, open folder closing on unpin / all-missing and staying on content change, empty
+  state incl. not-ready and all-missing, missing apps returning in place, item reuse with only Add/Move events,
+  rename in place, re-scan with a changed entry, icon sizes 34/32/11 and re-request at 1.5×, PanelViewModel reset
+  and scale, launching from grid and folder, clicks ignored during a launch, property notifications;
+  `CollectionSyncTests`; new theme keys in `ThemeDictionaryTests`).
+- **Real app with hand-written states** (the real `state.json` backed up first and restored afterwards; SHA-256
+  and `cmp` identical): 19 entries with real appIds (Chrome, folder "Office" with Word/Excel/PowerPoint/Outlook/
+  OneNote, Thunderbird, Clock, Store, Photos, Settings, Copilot, Xbox, Calculator renamed "Calc (renamed)", Media
+  Player, VLC, Terminal, folder "Developer tools" (VS Code, Git Bash, PyCharm), Notepad, Paint, Snipping Tool,
+  Firefox, Everything); an empty-pinned state; and a 98-entry state.
+  - **Collapsed vs screenshot 01:** 12 tiles in 2 rows, "Show all" at the right. Measured from the panel top:
+    search centre 35 (ref 35), "Pinned" 88 (88), first icon row 142 (141), labels 175 (173), second row 227
+    (226). Columns 107 px apart vs the prototype's 106 (its renderer's scrollbar takes ~15 px of width). Rename
+    shown ("Calc (renamed)"), long names cut with "…", the Office tile's 2×2 preview shows the four real icons,
+    "Developer tools" shows 3 cells.
+  - **Folder open vs screenshot 02:** tile keeps the hover fill; panel under the grid with the −12 overlap, name
+    at the left, "Close ✕" right, 32 px tiles; header 28 / icons 77 / labels 109 from the panel's top vs the
+    prototype's 27 / 75 / 105 (the prototype's font has a smaller line height). Hover: folder-panel tile
+    HoverInPanel, Close Fill10, Show all Hover — all instant.
+  - Show all → 4 rows (19 tiles), "Show less"; Show less → 12. Office then Developer tools: only one open;
+    clicking the open tile again closes it; Close closes it. Closing (toggle) and reopening → collapsed, no folder.
+  - Empty state: "Pinned" header + "Right-click an app and choose Pin to Start".
+  - 98 entries + Show all: the panel grows to the max height (top 8 px below the screen top, bottom 8 above the
+    taskbar), only the body scrolls (8 px bar), corners stay clipped; opening a folder whose panel is below the
+    visible area scrolls it into view.
+  - Clicking "Calc (renamed)" launched Calculator (closed again afterwards), logged `Launch "Calculator"`, the
+    panel closed, and the test state got the appId in `launched`.
+- **Resizing while open ("one-frame jump", PLAN Risks):** captured the screen every ~17 ms after Show all / Show
+  less clicks (with a folder open) and diffed each frame against the before/after images. Found and fixed two
+  step 8 problems that only show once the panel resizes while open:
+  1. The content clip was set in `PanelContent.SizeChanged`, which ran after the window had already grown: for
+     2–3 frames (~50 ms) the bottom of the new content was cut off at the old height. Now `RoundedClipGrid`
+     returns the rounded clip as its layout clip, computed in the same arrange pass.
+  2. WPF raised `DpiChanged` with an **unchanged** DPI 5–10 times per resize, and each one re-placed the panel
+     (`Place` + `SetWindowPos`), which produced a stale frame (old content at the new position). Events with
+     old = new DPI are now ignored.
+  After both fixes: 0 glitch frames in 8 resizes (4 grow, 4 shrink). A layered window that moves can in principle
+  still show one stale frame if the render takes longer than a frame; not observed. (Moving the window before
+  the frame — a `CompositionTarget.Rendering` deferral — was tried and made no difference, so it was removed.)
+- Left on the machine: no OttoStart process, no Run entry, `state.json` byte-identical to the backup; the log
+  has the test runs. Temporary screenshots deleted. The short-lived inaccessible child `OttoStart.exe`
+  (step 7 note) appeared again after each start and went away on its own.
+
+
+## Step 9 — review fixes (2026-10-13)
+1. **CollectionSync is now minimal for the common cases.** It first removes the items that are no longer wanted
+   (from the end), then places the rest; when the item at a position is the one out of place (the rest follows it
+   shifted by one) it moves that item instead of every later one. Pure removals are only Removes (unpin tile 1 of
+   12 = one Remove, zero Moves), additions only Adds, and moving one item anywhere (front, end, middle) is one
+   Move. `CollectionSyncTests` assert the exact event lists for these cases, plus a seeded 20 000-pair random
+   check (final order always right; pure removals = exactly one Remove per removed item).
+2. (Orchestrator: DECISIONS "Pinned details that differ from the handoff" + overrides row.)
+3. **Launch-close rule and DPI filter are pure and tested:** `PanelToggle.ShouldCloseAfterLaunch(launched,
+   opensAtLaunch, opensNow)` (used by `App.LaunchFromPanelAsync`) and `PanelToggle.IsDpiChange(old, new)` (used by
+   `PanelController`'s DpiChanged handler), with theories in `PanelToggleTests`.
+- `dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 326, app 340 (21 new).
 ## Step 8 — what was built
 - **Theme** (`src/OttoStart/Theme/`, merged in `App.xaml`; `Program.RunApp` now calls `app.InitializeComponent()`):
   - `Colors.xaml`: every colour token of the handoff table as `<Token>Color` + frozen `<Token>Brush`
@@ -834,11 +955,22 @@ All five REVIEW.md findings:
   log has the test runs.
 
 ## For the next role
-- **Steps 9–10 (body):** add child view models to `PanelViewModel` and put the sections into
-  `PanelWindow`'s `Body` StackPanel (inside `BodyScroller`); swap browse/search on `IsSearch`. Request icons at
-  `ViewModel.IconScale`. Call `PanelController.CloseAfterLaunch()` after `SystemActions.LaunchAsync` returns
-  true. The panel re-anchors itself when its height changes; nothing to do for that. Use the theme keys
-  (`DynamicResource` for brushes, `StaticResource` for sizes/radii/fonts/glyphs) and never literal colours.
+- **Step 10 (body):** add Newly installed / All / search view models to `PanelViewModel` (pattern:
+  `PinnedViewModel` — `Update(state, inventory, isReady)` from `App.RefreshBody` on `AppModel.Changed`, reuse
+  item view models, `CollectionSync`), put the views after `PinnedView` in `PanelWindow`'s `Body`, and swap the
+  browse sections for search results on `IsSearch` (Pinned is still shown while searching today). Reuse
+  `AppIconView`, `TextButtonStyle` (Expand all), `AppItemViewModel` (24/28/32 DIP via its IconSize) and
+  `App.LaunchFromPanelAsync`. Add their temporary state to `PanelViewModel.ResetTransientState` (but All's
+  expand state is session-only per overrides #3, so keep it across closes). Use the theme keys
+  (`DynamicResource` for brushes, `StaticResource` for sizes/radii/fonts/glyphs), never literal colours.
+- **Steps 11–12 (right-click, drag) on Pinned:** the tile Buttons in `PinnedView.xaml`'s DataTemplates are the
+  attach points (ContextMenuOpening / MouseRightButtonUp; PreviewMouseLeftButtonDown + MouseMove →
+  DoDragDrop). Targets: `PinnedAppViewModel.Key`/`AppId`, `PinnedFolderViewModel.Key`, and
+  `FolderAppViewModel.FolderKey`+`AppId` (= `DragSource.FromFolder`). After a Core change call
+  `AppModel.Save()` and raise a refresh (AppModel needs a small "state changed" entry point that saves and raises
+  `Changed`; `PinnedViewModel.Update` then reuses everything by key). A drop that creates a folder should open it:
+  `PinnedViewModel.ToggleFolder(folder)` after the update (by `DropResult.CreatedFolderKey`). The drag hint
+  replaces the header's text button. The 35 % fade/merge highlight need per-tile state on the tile view models.
 - **Step 11 (popups):** Esc currently goes straight to `PanelWindow.EscapePressed`; popups must take Esc first.
   The power button's "menu open" look (= hover) is still to add. Popups will need to keep the panel active
   (or the panel's Deactivated will close everything).
@@ -885,6 +1017,7 @@ All five REVIEW.md findings:
   Remember it for the step 7 single-instance tests.
 
 ## Known issues
+- Step 9: Pinned is not hidden while searching yet (step 10 swaps the body on `IsSearch`).
 - Step 8: click-to-panel is ~100–120 ms end to end, dominated by the second process's .NET start-up (~80–100 ms
   to the signal); the panel itself shows its first frame 11–18 ms after the signal. See step 8 verification.
 - Step 8: activation can fail if the second instance has no foreground rights (seen once on a first open);

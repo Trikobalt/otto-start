@@ -173,6 +173,13 @@ public class ThemeDictionaryTests
         Assert.IsType<Style>(all["SearchBoxStyle"]);
         Assert.IsType<Style>(all["PowerButtonStyle"]);
         Assert.IsType<Style>(all["BodyScrollViewerStyle"]);
+        foreach (var key in new[] { "TextButtonStyle", "CloseButtonStyle", "PinnedTileStyle", "PinnedFolderTileStyle", "FolderPanelTileStyle", "TileLabelStyle" })
+            Assert.IsType<Style>(all[key]);
+        Assert.IsType<Style>(all[typeof(OttoStart.Panel.AppIconView)]);
+        Assert.Equal(44.0, all["PinnedHeaderMinHeight"]);
+        Assert.Equal(new Thickness(0, -12, 0, 20), all["FolderPanelMargin"]);
+        Assert.Equal(new Thickness(4, 12, 4, 14), all["TilePadding"]);
+        Assert.Equal(11.0, all["MiniIconSize"]);
         Assert.Equal(14.0, all["SearchInputFontSize"]); // reachable through Controls' own merged dictionaries
         Assert.Equal(new CornerRadius(14), all["PanelRadius"]);
         Assert.Equal("", all["SearchGlyph"]);

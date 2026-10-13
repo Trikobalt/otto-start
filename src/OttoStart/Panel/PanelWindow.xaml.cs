@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Media;
 using static OttoStart.Interop.NativeMethods;
 
 namespace OttoStart.Panel;
@@ -16,7 +15,6 @@ public partial class PanelWindow : Window
     public PanelWindow()
     {
         InitializeComponent();
-        PanelContent.SizeChanged += (_, _) => ClipToPanelShape();
         SourceInitialized += (_, _) => AddExtendedStyle(WsExToolWindow);
     }
 
@@ -61,17 +59,6 @@ public partial class PanelWindow : Window
         e.Cancel = true;
         CloseRequested?.Invoke();
     }
-
-    /// <summary>Content (the body's scroll bar included) is cut to the panel's rounded corners.</summary>
-    private void ClipToPanelShape()
-    {
-        var radius = PanelRadius;
-        var geometry = new RectangleGeometry(new System.Windows.Rect(PanelContent.RenderSize), radius, radius);
-        geometry.Freeze();
-        PanelContent.Clip = geometry;
-    }
-
-    private double PanelRadius => TryFindResource("PanelRadius") is CornerRadius r ? r.TopLeft : 14;
 
     private void AddExtendedStyle(int style)
     {

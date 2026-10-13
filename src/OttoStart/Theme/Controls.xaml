@@ -5,7 +5,8 @@
   default focus visuals are kept, never removed.
 -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:panel="clr-namespace:OttoStart.Panel">
 
     <!-- The StaticResources below are resolved when a style is first used, against this dictionary, so it
          carries the sizes, fonts and glyphs it needs itself (App.xaml merges only Colors.xaml and this file). -->
@@ -200,6 +201,143 @@
                             <Setter Property="Background" Value="{DynamicResource Fill10Brush}" />
                             <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
                         </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Section header text button (Show all / Show less; step 10: Expand all): 13 px Ink65, padding 9,5, radius 7,
+         transparent; hover Hover with Ink text. Instant, as the handoff allows. -->
+    <Style x:Key="TextButtonStyle" TargetType="Button">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Ink65Brush}" />
+        <Setter Property="FontSize" Value="{StaticResource TextFontSize}" />
+        <Setter Property="Padding" Value="{StaticResource TextButtonPadding}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource TextButtonRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Open-folder panel "Close" button: 13 px Ink72, padding 8,4, radius 7; hover Fill10 with Ink text. The
+         prototype's text cross is the Fluent close glyph (Assets). A template, not Content, so every button gets
+         its own visuals. -->
+    <Style x:Key="CloseButtonStyle" TargetType="Button" BasedOn="{StaticResource TextButtonStyle}">
+        <Setter Property="Foreground" Value="{DynamicResource Ink72Brush}" />
+        <Setter Property="Padding" Value="{StaticResource CloseButtonPadding}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource TextButtonRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Close" VerticalAlignment="Center" />
+                            <TextBlock Text="{StaticResource CloseGlyph}" FontFamily="{StaticResource IconFont}"
+                                       FontSize="{StaticResource CloseGlyphFontSize}" Margin="{StaticResource CloseGlyphMargin}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Fill10Brush}" />
+                <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Pinned tile (Pinned grid, App tile / Folder tile): margin 1 (2 px gaps), padding 4,12,4,14, radius 8,
+         transparent; Hover on hover. Content: icon, 8 gap, label. -->
+    <Style x:Key="PinnedTileStyle" TargetType="Button">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Margin" Value="{StaticResource GridCellMargin}" />
+        <Setter Property="Padding" Value="{StaticResource TilePadding}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource RowRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" RecognizesAccessKey="False" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Folder tile: like an app tile, and it keeps the Hover background while its folder is open
+         (DataContext: PinnedFolderViewModel). -->
+    <Style x:Key="PinnedFolderTileStyle" TargetType="Button" BasedOn="{StaticResource PinnedTileStyle}">
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Tile in the open-folder panel: padding 4,10,4,12, HoverInPanel on hover. -->
+    <Style x:Key="FolderPanelTileStyle" TargetType="Button" BasedOn="{StaticResource PinnedTileStyle}">
+        <Setter Property="Padding" Value="{StaticResource FolderPanelTilePadding}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource HoverInPanelBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Tile label: 11.5 px, line height 1.3, centred, Ink86, one line cut off with an ellipsis. -->
+    <Style x:Key="TileLabelStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource TileLabelFontSize}" />
+        <Setter Property="LineHeight" Value="{StaticResource TileLabelLineHeight}" />
+        <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
+        <Setter Property="Foreground" Value="{DynamicResource Ink86Brush}" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="NoWrap" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="Margin" Value="{StaticResource TileLabelMargin}" />
+    </Style>
+
+    <!-- App icon (Panel/AppIconView): the rounded Fill10 placeholder until the image has loaded. -->
+    <Style TargetType="panel:AppIconView">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="panel:AppIconView">
+                    <Grid>
+                        <Border x:Name="Placeholder" Background="{DynamicResource Fill10Brush}"
+                                CornerRadius="{TemplateBinding CornerRadius}" />
+                        <Image Source="{Binding Icon.Image, RelativeSource={RelativeSource TemplatedParent}}"
+                               Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Icon.IsLoaded, RelativeSource={RelativeSource Self}}" Value="True">
+                            <Setter TargetName="Placeholder" Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

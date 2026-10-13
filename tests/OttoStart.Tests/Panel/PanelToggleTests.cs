@@ -86,4 +86,22 @@ public class PanelToggleTests
         Assert.Equal(PanelCommand.None, _toggle.OnLaunched());
         Assert.True(_guard.ShouldToggle()); // nothing armed it
     }
+
+    [Theory]
+    [InlineData(true, 3, 3, true)]    // launched, same open: close
+    [InlineData(false, 3, 3, false)]  // failed launch: the menu stays open
+    [InlineData(true, 3, 4, false)]   // closed and reopened while launching: keep the new open
+    [InlineData(false, 3, 4, false)]
+    public void ShouldCloseAfterLaunch(bool launched, int opensAtLaunch, int opensNow, bool expected) =>
+        Assert.Equal(expected, PanelToggle.ShouldCloseAfterLaunch(launched, opensAtLaunch, opensNow));
+
+    [Theory]
+    [InlineData(1.0, 1.0, false)]     // WPF's spurious event on a resize while open
+    [InlineData(1.5, 1.5, false)]
+    [InlineData(1.25, 1.2504, false)]
+    [InlineData(1.0, 1.5, true)]
+    [InlineData(2.0, 1.0, true)]
+    [InlineData(1.0, 1.25, true)]
+    public void IsDpiChange_IgnoresUnchangedDpi(double oldScale, double newScale, bool expected) =>
+        Assert.Equal(expected, PanelToggle.IsDpiChange(oldScale, newScale));
 }

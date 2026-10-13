@@ -21,9 +21,11 @@
     <sys:Double x:Key="TileLabelFontSize">11.5</sys:Double>       <!-- tile label (line height 1.3), "Original name" -->
     <sys:Double x:Key="CaptionFontSize">11</sys:Double>           <!-- date line, counts, New tag (SemiBold), results label, search result folder -->
     <sys:Double x:Key="CaretFontSize">9</sys:Double>
+    <sys:Double x:Key="TileLabelLineHeight">14.95</sys:Double>    <!-- 11.5 × 1.3 -->
 
     <!-- Glyph sizes from the component specs. -->
     <sys:Double x:Key="SearchGlyphFontSize">14</sys:Double>
     <sys:Double x:Key="PowerGlyphFontSize">15</sys:Double>
     <sys:Double x:Key="FolderGlyphFontSize">12</sys:Double>
+    <sys:Double x:Key="CloseGlyphFontSize">12</sys:Double>        <!-- the ✕ of "Close ✕" (13 px text) -->
 </ResourceDictionary>
