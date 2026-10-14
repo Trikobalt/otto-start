@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-10-14 by orchestrator (step 14)_
+_Last updated: 2026-10-14 by orchestrator (step 15)_
 
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
@@ -20,7 +20,10 @@ Step 13 (Keyboard + accessibility) implemented and reviewed (approve with fixes)
 DECISIONS entry); committed (5dd9838). Step 13b (Hide uninstallers) committed (a704bb2).
 Step 14 (Launcher + install) implemented (the implementer session was cut off by a PC restart before it wrote STATUS;
 the orchestrator verified the work on 2026-10-14 and wrote this up); reviewed (approve with fixes), REVIEW.md
-findings 1-4 fixed, committed. Next: step 15 (QA).
+findings 1-4 fixed, committed (f3e9602).
+Step 15 (QA) done 2026-10-14: verdict **ship** (docs/QA.md: 45 PASS, 1 FAIL, 4 BLOCKED). The FAIL (Ink45/Ink42 contrast) is
+fixed per DECISIONS 2026-10-14; Run as administrator for packaged apps is recorded as a known limitation. The BLOCKED
+checks need Otto (QA.md "For Otto"). **v1 is complete pending Otto's hands-on checks.**
 
 ## Plan progress
 | Step | State | Notes |
@@ -39,7 +42,8 @@ findings 1-4 fixed, committed. Next: step 15 (QA).
 | 12 | done (2026-10-13), committed (017ef06) | Drag and drop in `src/OttoStart/{ViewModels,Panel}/` + `AppModel.Drop`; 326 + 592 tests pass |
 | 13 | done (2026-10-13), committed (5dd9838) | Focus model, outlines, UI Automation, high contrast in `src/OttoStart/{Panel,Theme,ViewModels}/`; 326 + 709 tests pass |
 | 13b | done (2026-10-13) | Hide uninstallers; commit a704bb2 |
-| 14 | done (2026-10-14), committed | `src/OttoStartLauncher/`, `install/`, `Host/InstanceNames.cs`; 378 + 717 tests pass |
+| 14 | done (2026-10-14), committed (f3e9602) | `src/OttoStartLauncher/`, `install/`, `Host/InstanceNames.cs`; 378 + 717 tests pass |
+| 15 | done (2026-10-14) | QA: ship; contrast fix + 2 DECISIONS; For Otto checklist in docs/QA.md |
 
 ## Step 2 — what was built
 - `Inventory/AppEntry` (record): `AppId`, `Name` (original name), `FolderName` (null = folderless),
@@ -1676,6 +1680,8 @@ both. Not verified: the elevated refusal itself (would need a UAC prompt); it pa
   Remember it for the step 7 single-instance tests.
 
 ## Known issues
+- Run as administrator is disabled for all packaged apps, incl. Windows Terminal (DECISIONS 2026-10-14).
+- A short-lived snapshot "OttoStart.exe" (0 threads, no image path) appears ~2 s after start; not ours (antivirus); QA step 15.
 - Step 8: click-to-panel is ~100–120 ms end to end, dominated by the second process's .NET start-up (~80–100 ms
   to the signal); the panel itself shows its first frame 11–18 ms after the signal. See step 8 verification.
 - Step 8: activation can fail if the second instance has no foreground rights (seen once on a first open);

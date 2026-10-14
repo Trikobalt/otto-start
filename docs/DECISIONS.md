@@ -333,3 +333,18 @@ Windows shows hover in high-contrast themes.
 **Decision:** Tab and Shift+Tab are swallowed in popup menus (they do nothing). Arrow keys move
 between items.
 **Why:** Tab focused an item that looked armed but wasn't, which was misleading.
+
+## 2026-10-14 — Dimmest text tokens raised to meet 4.5:1
+**Decision:** Ink45 (search results label) and Ink42 (search result folder line, disabled menu items) are both
+`#7FE9ECF2`, not the handoff's `#73E9ECF2` / `#6BE9ECF2`. On `#151B26` that is 4.54:1, the smallest alpha that meets 4.5:1
+(one step below Ink50 `#80…`, 4.59:1).
+**Why:** QA (step 15) measured the handoff values at 3.96:1 and 3.61:1. The handoff's Accessibility section says "all text
+meets 4.5:1 against `#151B26` … the two dimmest lines are the minimum"; its token values contradict its own rule, and the
+rule is the intent. The visual change is slight.
+**Alternatives rejected:** keeping the handoff values (fails its own contrast rule); jumping to Ink50 (needlessly brighter).
+
+## 2026-10-14 — Run as administrator stays off for packaged apps (known limitation)
+**Decision:** v1 keeps "Run as administrator" disabled for every packaged app (step 11 behaviour). Windows' Start allows it
+for a few packaged apps that declare it, e.g. Windows Terminal. Desktop apps are unaffected.
+**Why:** Recorded from QA step 15 (the choice was in STATUS only). Elevating a packaged app needs a different activation
+path and is rarely used; Terminal can still be started elevated from its own settings or a desktop shortcut. Candidate for v1.1.
