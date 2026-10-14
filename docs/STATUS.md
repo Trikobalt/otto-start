@@ -34,8 +34,9 @@ DECISIONS entry); not committed.
 | 10 | review fixes done (2026-10-13), ready to commit | Newly installed, All, search view in `src/OttoStart/{ViewModels,Panel}/`; 326 + 372 tests pass |
 | 11 | review fixes done (2026-10-13), ready to commit | Right-click menu, rename, power menu in `src/OttoStart/{Panel,ViewModels,Actions}/`; 326 + 499 tests pass |
 | 12 | done (2026-10-13), committed (017ef06) | Drag and drop in `src/OttoStart/{ViewModels,Panel}/` + `AppModel.Drop`; 326 + 592 tests pass |
-| 13 | review fixes done (2026-10-13), ready to commit | Focus model, outlines, UI Automation, high contrast in `src/OttoStart/{Panel,Theme,ViewModels}/`; 326 + 709 tests pass |
-| 13b–14 | not started | |
+| 13 | done (2026-10-13), committed (5dd9838) | Focus model, outlines, UI Automation, high contrast in `src/OttoStart/{Panel,Theme,ViewModels}/`; 326 + 709 tests pass |
+| 13b | done (2026-10-13) | Hide uninstallers; commit a704bb2 |
+| 14 | not started | |
 
 ## Step 2 — what was built
 - `Inventory/AppEntry` (record): `AppId`, `Name` (original name), `FolderName` (null = folderless),
