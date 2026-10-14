@@ -9,6 +9,7 @@ using OttoStart.Tests.Host;
 namespace OttoStart.Tests.Theme;
 
 /// <summary>The theme dictionaries load and hold every token of the handoff's "Design tokens" section.</summary>
+[Collection(ThemeLoading.Name)]
 public class ThemeDictionaryTests
 {
     private static ResourceDictionary Load(string name)
@@ -59,6 +60,7 @@ public class ThemeDictionaryTests
     [InlineData("Ink85", "#D9E9ECF2")]
     [InlineData("Ink70", "#B3E9ECF2")]
     [InlineData("InkHover", "#FFFFFFFF")]
+    [InlineData("FocusOutline", "#FF8FB4FF")]
     public void ColorTokens_AsFrozenBrushes(string token, string argb) => UiThread.Run(() =>
     {
         var colors = Load("Colors");
@@ -169,21 +171,73 @@ public class ThemeDictionaryTests
         Assert.Equal(2 + 1, VisualTreeHelper.GetChildrenCount(track)); // 2 page buttons + thumb
     });
 
+    /// <summary>
+    /// Step 13: every clickable panel element is focusable (for the keyboard; PanelWindow keeps clicks from focusing it)
+    /// and draws its own focus outline (no WPF focus visual): a 2 px FocusOutlineBrush border 4 px outside the element
+    /// (2 px gap), with the element's radius + 4, shown only while it has keyboard focus.
+    /// </summary>
     [Theory]
-    [InlineData("TextButtonStyle")]
-    [InlineData("CloseButtonStyle")]
-    [InlineData("PinnedTileStyle")]
-    [InlineData("PinnedFolderTileStyle")]
-    [InlineData("FolderPanelTileStyle")]
-    [InlineData("ListRowStyle")]
-    [InlineData("ChildRowStyle")]
-    [InlineData("NewCellStyle")]
-    [InlineData("PowerButtonStyle")]
-    public void ClickableRowsAndTiles_DoNotTakeKeyboardFocus(string key) => UiThread.Run(() =>
+    [InlineData("TextButtonStyle", 7)]
+    [InlineData("CloseButtonStyle", 7)]
+    [InlineData("PinnedTileStyle", 8)]
+    [InlineData("PinnedFolderTileStyle", 8)]
+    [InlineData("FolderPanelTileStyle", 8)]
+    [InlineData("ListRowStyle", 8)]
+    [InlineData("ChildRowStyle", 8)]
+    [InlineData("NewCellStyle", 8)]
+    [InlineData("PowerButtonStyle", 20)]
+    public void ClickableElements_AreFocusable_WithTheFocusOutline(string key, double radius) => UiThread.Run(() =>
     {
-        // Until step 13's focus model, a click must leave keyboard focus in the search field.
-        var button = new Button { Style = (Style)LoadAll()[key] };
-        Assert.False(button.Focusable);
+        var all = LoadAll();
+        var button = new Button { Resources = all, Style = (Style)all[key] };
+        Assert.True(button.Focusable);
+        Assert.Null(button.FocusVisualStyle);
+        Assert.True(button.ApplyTemplate());
+        var ring = Assert.IsType<Border>(button.Template.FindName("FocusRing", button));
+        Assert.Equal(Visibility.Collapsed, ring.Visibility);
+        Assert.False(ring.IsHitTestVisible);
+        Assert.Equal(new Thickness(-4), ring.Margin);
+        Assert.Equal(new Thickness(2), ring.BorderThickness);
+        Assert.Equal(new CornerRadius(radius + 4), ring.CornerRadius);
+        Assert.Equal(((SolidColorBrush)all["FocusOutlineBrush"]).Color, ((SolidColorBrush)ring.BorderBrush).Color);
+        var trigger = button.Template.Triggers.OfType<Trigger>().Single(t => t.Property == UIElement.IsKeyboardFocusedProperty);
+        Assert.Equal(true, trigger.Value);
+        var setter = Assert.Single(trigger.Setters.OfType<Setter>());
+        Assert.Equal("FocusRing", setter.TargetName);
+        Assert.Equal(Visibility.Visible, setter.Value);
+    });
+
+    [Fact]
+    public void SearchField_OutlineOnlyAfterKeyboardNavigation() => UiThread.Run(() =>
+    {
+        var all = LoadAll();
+        var box = new TextBox { Resources = all, Style = (Style)all["SearchBoxStyle"] };
+        Assert.True(box.ApplyTemplate());
+        var ring = Assert.IsType<Border>(box.Template.FindName("FocusRing", box));
+        Assert.Equal(new CornerRadius(24), ring.CornerRadius);
+        var trigger = box.Template.Triggers.OfType<MultiTrigger>().Single();
+        Assert.Contains(trigger.Conditions, c => c.Property == UIElement.IsKeyboardFocusedProperty && Equals(c.Value, true));
+        Assert.Contains(trigger.Conditions, c => c.Property == OttoStart.Panel.FocusRing.IsShownProperty && Equals(c.Value, true));
+    });
+
+    [Theory]
+    [InlineData("MenuItemStyle", 10)]
+    [InlineData("ResetButtonStyle", 10)]
+    [InlineData("PopupCancelButtonStyle", 11)]
+    [InlineData("PopupSaveButtonStyle", 11)]
+    public void PopupButtons_KeyboardOnlyFocusVisual(string key, double outerRadius) => UiThread.Run(() =>
+    {
+        // Clicks focus popup buttons, so their outline is a FocusVisualStyle, which WPF shows for keyboard focus only.
+        var all = LoadAll();
+        var button = new Button { Resources = all, Style = (Style)all[key] };
+        var visual = Assert.IsType<Style>(button.FocusVisualStyle);
+        var template = (ControlTemplate)((Setter)visual.Setters.Single()).Value;
+        var host = new Control { Resources = all, Template = template };
+        Assert.True(host.ApplyTemplate());
+        var ring = Assert.IsType<Border>(VisualTreeHelper.GetChild(host, 0));
+        Assert.Equal(new Thickness(-4), ring.Margin);
+        Assert.Equal(new Thickness(2), ring.BorderThickness);
+        Assert.Equal(new CornerRadius(outerRadius), ring.CornerRadius);
     });
 
     [Fact]

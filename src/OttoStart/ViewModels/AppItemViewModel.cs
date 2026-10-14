@@ -42,6 +42,15 @@ public abstract class AppItemViewModel : ObservableObject
         private set => Set(ref _name, value);
     }
 
+    /// <summary>
+    /// What UI Automation announces for the item (step 13): the display name, plus what the section adds (Newly installed:
+    /// ", new, installed today"; the All list: ", new" while the New tag shows).
+    /// </summary>
+    public virtual string AutomationName => Name;
+
+    /// <summary>The original name when the app is renamed (UI Automation HelpText), else empty.</summary>
+    public string AutomationHelpText => _name != _app.Name ? _app.Name : "";
+
     /// <summary>The icon (placeholder until <see cref="AppIcon.Image"/> is set).</summary>
     public AppIcon Icon
     {
@@ -60,6 +69,14 @@ public abstract class AppItemViewModel : ObservableObject
         App = app;
         Name = name;
         Icon = _icons(app, IconSize, dpiScale);
+        OnAutomationTextChanged();
+    }
+
+    /// <summary>Raises the change of <see cref="AutomationName"/> and <see cref="AutomationHelpText"/>.</summary>
+    protected void OnAutomationTextChanged()
+    {
+        OnPropertyChanged(nameof(AutomationName));
+        OnPropertyChanged(nameof(AutomationHelpText));
     }
 
     internal void UpdateIcon(double dpiScale) => Icon = _icons(_app, IconSize, dpiScale);

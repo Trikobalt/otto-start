@@ -39,6 +39,9 @@ public sealed class SearchViewModel : ObservableObject
         private set => Set(ref _label, value);
     }
 
+    /// <summary>The count as announced by the label's live region: "1 app", "N apps" or "No apps found" (not upper-cased).</summary>
+    public string AnnouncedLabel => AppSearch.CountText(Results.Count);
+
     /// <summary>DPI scale of the panel's monitor; icons are requested at it.</summary>
     public double IconScale
     {
@@ -77,6 +80,7 @@ public sealed class SearchViewModel : ObservableObject
         _byAppId = next;
         CollectionSync.Sync(Results, items);
         Label = AppSearch.CountText(items.Count).ToUpperInvariant();
+        OnPropertyChanged(nameof(AnnouncedLabel));
     }
 
     /// <summary>Enter in the search field: launches the first result, if there is one. Returns whether it did.</summary>

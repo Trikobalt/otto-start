@@ -40,13 +40,13 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="Glyph" Text="{Binding GlyphKey, Converter={StaticResource ResourceKey}}"
                                FontFamily="{StaticResource IconFont}" FontSize="{StaticResource MenuGlyphFontSize}"
-                               Foreground="{DynamicResource Ink70Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                               panel:ItemText.Ink="{DynamicResource Ink70Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="2" Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </Grid>
             </Button>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding IsEnabled}" Value="False">
-                    <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Ink42Brush}" />
+                    <Setter TargetName="Glyph" Property="panel:ItemText.Ink" Value="{DynamicResource Ink42Brush}" />
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>

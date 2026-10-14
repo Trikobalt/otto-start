@@ -258,7 +258,9 @@ implementer's calls, accepted by the orchestrator.
 ## 2026-10-13 — Power menu activation rules (safety)
 **Decision:** A power command (sign out, sleep, restart, shut down) runs only from:
 (a) a left-click whose press and release both land on that item, or
-(b) Enter while that item has keyboard focus that was reached by arrow-key navigation (step 13).
+(b) Enter while that item has keyboard focus that was reached by arrow-key navigation (step 13), or
+(c) an explicit UI Automation Invoke on that item (e.g. Narrator's activate command), a
+deliberate assistive-technology action (added 2026-10-13 after the step 13 review).
 - Hovering never moves keyboard focus.
 - Space never activates a power item.
 - Any text input while the power menu is open closes the menu and goes to the search box.
@@ -273,3 +275,61 @@ code points after trimming. Names with many emoji may therefore be capped earlie
 allow. A TooLong result can still occur (e.g. an original name over 64), and the popup then shows
 its error line.
 **Why:** It's simple and the difference is negligible for app names.
+
+## 2026-10-13 — Hide uninstaller shortcuts, like Windows
+**Decision:** Start Menu shortcuts that are uninstallers are hidden from Otto Start everywhere:
+All list, search, Newly installed and pinning. A shortcut is an uninstaller when any of these hold:
+- its target file name starts with `unins` (covers `uninst*`, `uninstall*`, `unins000`), case-insensitive;
+- its target is `msiexec.exe` with an `/x` or `/uninstall` argument;
+- its name starts with "uninstall" (case-insensitive).
+Prefix rules, not "contains": Wise Program Uninstaller is a real app on Otto's machine and stays
+visible (amended 2026-10-13 after the step 13b real-machine scan).
+Folders left empty by this are hidden as usual. Shortcut files are never touched.
+**Why:** Otto's answer (2026-10-13): hide them like Windows does.
+**Not included:** "Manual", readme and help-document shortcuts. Otto asked only about uninstallers.
+
+## 2026-10-13 — Keyboard focus model (step 13)
+**Decision:**
+- **Search keeps focus; typing always goes there.** Printable text or Backspace while focus is on any
+  other element moves focus to the search field and edits it.
+- **Arrows move through items only:** the pinned grid (6 columns), the open folder (6), Newly installed (3),
+  the All tree, and the search results, in visual order. In a grid, Up/Down move by a row and Left/Right
+  by one item without leaving the section. Past a section's edge, the next section is entered in the
+  nearest column. Down from the search field enters the body (the first result while searching), and
+  Up from the top returns to it. In the All tree, Right expands a folder (or moves to its first child)
+  and Left collapses it (or moves from a child to its folder). Home/End go to the section's first/last item.
+- **Tab / Shift+Tab** cycle: search, power button, then each section and header button (Show all, the
+  open folder's Close, Expand all) in visual order, entering a section at its first item.
+- **Enter / Space** press the focused button (launch, open/close a folder, open the power menu). The
+  **Menu key / Shift+F10** open the focused item's right-click menu. In the search field they open the
+  field's own menu (the step 11 "first search result" stopgap is gone).
+- **Esc:** close the popup; otherwise clear a non-empty search; otherwise close the panel.
+- **Mouse clicks never move keyboard focus** to a tile, row, header button or the power button. A mouse
+  press returns focus to the search field. Keyboard focus, and so the focus outline, only comes from
+  the keyboard (or an assistive tool).
+- **Focus outline:** 2 px accent (`FocusOutlineBrush`), 2 px gap, with the element's radius + 4. Panel
+  elements draw it in their templates while keyboard-focused; popup buttons use a keyboard-only
+  FocusVisualStyle. The search field shows it only after keyboard navigation returned to it, since it
+  always has focus and shows that with its caret.
+- **Popups return focus** to the item that opened them only when they were opened from the keyboard;
+  after a right-click, focus stays in the search field.
+- **Power menu:** the button is focusable, and Enter/Space open the menu. The safety rules above still
+  hold: the menu never opens with an item armed, and only an arrow-reached item plus Enter runs a command.
+**Why:** The handoff leaves keyboard behaviour to the developer. This model follows Windows' Start
+(search first, typing always searches, Esc clears then closes) and WinUI (arrows within groups, Tab between
+groups). Keeping the mouse from focusing items keeps the step 10 behaviour: a click doesn't take typing
+away from the search field.
+**Alternatives rejected:** Esc closing immediately even with a search (it loses the query by accident).
+Letting clicks focus items (typing would then need a click on the search field first, and outlines
+would show after mouse use). Arrows crossing into header buttons (they'd interrupt grid movement).
+
+## 2026-10-13 — High-contrast hover
+**Decision:** In high contrast, hover and the "open" state of a folder tile use
+SystemColors.Highlight as the background, with HighlightText as the text color. This matches how
+Windows shows hover in high-contrast themes.
+**Why:** The step 13 swap made hover invisible in high contrast.
+
+## 2026-10-13 — Tab inside popup menus
+**Decision:** Tab and Shift+Tab are swallowed in popup menus (they do nothing). Arrow keys move
+between items.
+**Why:** Tab focused an item that looked armed but wasn't, which was misleading.

@@ -21,6 +21,13 @@ public sealed class ListAppViewModel : AppItemViewModel
     public bool IsNew
     {
         get => _isNew;
-        internal set => Set(ref _isNew, value);
+        internal set
+        {
+            if (Set(ref _isNew, value))
+                OnAutomationTextChanged();
+        }
     }
+
+    /// <summary>The display name, with ", new" while the row shows the New tag.</summary>
+    public override string AutomationName => _isNew ? $"{Name}, new" : Name;
 }

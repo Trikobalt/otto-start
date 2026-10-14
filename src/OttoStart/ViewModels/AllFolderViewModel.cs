@@ -43,6 +43,9 @@ public sealed class AllFolderViewModel : ObservableObject
         private set => Set(ref _count, value);
     }
 
+    /// <summary>"{name}, {n} apps" (handoff "Accessibility"; the tree item announces expanded/collapsed itself).</summary>
+    public string AutomationName => $"{Name}, {AutomationText.AppCount(Count)}";
+
     /// <summary>The folder is open: the caret points down and the children are shown.</summary>
     public bool IsExpanded
     {
@@ -74,6 +77,7 @@ public sealed class AllFolderViewModel : ObservableObject
     {
         Name = name;
         Count = apps.Count;
+        OnPropertyChanged(nameof(AutomationName));
         _apps = apps;
         _iconScale = dpiScale;
         if (_realized)

@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 
 namespace OttoStart.Panel;
@@ -6,4 +7,7 @@ namespace OttoStart.Panel;
 public partial class NewlyInstalledView : UserControl
 {
     public NewlyInstalledView() => InitializeComponent();
+
+    /// <summary>The cells (for keyboard navigation).</summary>
+    public FrameworkElement ItemsRoot => Cells;
 }

@@ -93,6 +93,8 @@ Each step is one implementer session, followed by an independent review.
 13. **Keyboard + accessibility (app)** — focus model and arrow keys across the grids and the tree,
     Enter, Menu key / Shift+F10, Esc order (popup first, then the menu). Focus outlines, UI
     Automation names and patterns, the live region, high contrast, and reduced motion.
+13b. **Hide uninstallers (Core)** — filter per DECISIONS 2026-10-13 "Hide uninstaller shortcuts"
+    in the Start Menu scan; unit tests.
 14. **Launcher + install** — `src/OttoStartLauncher` (Native AOT; DECISIONS 2026-10-13), then `dotnet publish` (Release, self-contained not required) into
     `%LOCALAPPDATA%\Programs\OttoStart`, with a small install/uninstall script that copies the
     files, registers the HKCU Run entry, and tells Otto how to pin the launcher to the taskbar. Uninstall

@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Windows;
-using System.Windows.Input;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -13,6 +15,19 @@ namespace OttoStart.Panel;
 /// <summary>
 /// The panel window. View only: <see cref="PanelController"/> decides when it shows, hides and where it goes.
 /// It is created once and never closed while the app runs (Alt+F4 hides it like Esc).
+/// <para>Keyboard (step 13; rules in <see cref="PanelNavigator"/> and <see cref="EscapeOrder"/>):</para>
+/// <list type="bullet">
+/// <item>Arrows, Home/End and Tab/Shift+Tab are handled here, before any control: the window builds the current
+/// <see cref="NavLayout"/>, finds the focused position, and applies the navigator's outcome (focus an element, or
+/// expand/collapse an All folder). Arrows in the search field only act on Down (Left/Right/Home/End stay caret keys).</item>
+/// <item>Typing goes to the search field: printable text (and Backspace) while focus is elsewhere moves focus to the
+/// search field and edits it there.</item>
+/// <item>Mouse clicks never move keyboard focus to a button (tile, row, header button, power button): the focus change is
+/// cancelled and focus goes (back) to the search field. So a click keeps typing in the search field, and a keyboard focus
+/// outline is never left behind by the mouse. Assistive tools (UI Automation SetFocus) can still focus anything.</item>
+/// <item>Enter and Space on a focused button press it (WPF Button); the Menu key / Shift+F10 open the focused item's
+/// right-click menu.</item>
+/// </list>
 /// </summary>
 public partial class PanelWindow : Window
 {
@@ -23,9 +38,17 @@ public partial class PanelWindow : Window
     {
         InitializeComponent();
         SourceInitialized += (_, _) => AddExtendedStyle(WsExToolWindow);
-        // Every new query starts at the top of its results.
-        SearchBox.TextChanged += (_, _) => SearchScroller.ScrollToVerticalOffset(0);
-        PowerButton.Click += (_, _) => PowerClicked?.Invoke();
+        // Every new query starts at the top of its results; typing hides the search field's navigation outline.
+        SearchBox.TextChanged += (_, _) =>
+        {
+            SearchScroller.ScrollToVerticalOffset(0);
+            FocusRing.SetIsShown(SearchBox, false);
+        };
+        // A click never focuses the power button, so focus on it at click time means Enter or Space.
+        PowerButton.Click += (_, _) => PowerClicked?.Invoke(PowerButton.IsKeyboardFocused);
+
+        // The open folder's Close button removes itself: pressed from the keyboard, focus goes to the folder's tile.
+        PinnedSection.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnPinnedClick));
 
         // Dragging in Pinned (step 12): DoDragDrop's modal loop still runs dispatcher timers, so the body auto-scrolls
         // while the cursor rests near its top or bottom edge.
@@ -54,7 +77,7 @@ public partial class PanelWindow : Window
     /// <summary>The drag in Pinned is over.</summary>
     public event Action? DragEnded;
 
-    /// <summary>Esc in the panel (the controller closes an open popup first, then the panel).</summary>
+    /// <summary>Esc in the panel (the controller applies <see cref="EscapeOrder"/>).</summary>
     public event Action? EscapePressed;
 
     /// <summary>
@@ -64,8 +87,8 @@ public partial class PanelWindow : Window
     /// </summary>
     public event Action<object, UIElement, bool>? ItemMenuRequested;
 
-    /// <summary>The power button was clicked.</summary>
-    public event Action? PowerClicked;
+    /// <summary>The power button was pressed; true when by the keyboard (Enter or Space on the focused button).</summary>
+    public event Action<bool>? PowerClicked;
 
     /// <summary>
     /// Set by the controller: closes an open popup and returns true, or returns false if none was open. A mouse press
@@ -84,12 +107,15 @@ public partial class PanelWindow : Window
 
     public IntPtr Handle => new WindowInteropHelper(this).Handle;
 
+    private PanelViewModel? ViewModel => DataContext as PanelViewModel;
+
     /// <summary>Sets the owner window before the handle exists (the shadow window, so the panel stays above it).</summary>
     public void SetOwner(IntPtr owner) => new WindowInteropHelper(this).Owner = owner;
 
     /// <summary>Puts keyboard focus into the search field (the field gets focus as soon as the menu opens).</summary>
     public bool FocusSearch()
     {
+        FocusRing.SetIsShown(SearchBox, false);
         SearchBox.Focus();
         Keyboard.Focus(SearchBox);
         SearchBox.CaretIndex = SearchBox.Text.Length;
@@ -99,7 +125,7 @@ public partial class PanelWindow : Window
     /// <summary>The panel hides: forget a pending right-release swallow (that release may never reach the panel).</summary>
     public void ResetPointerState() => _rightRelease.Reset();
 
-    /// <summary>Types <paramref name="text"/> into the search field at the caret (text typed while the power menu was open).</summary>
+    /// <summary>Types <paramref name="text"/> into the search field at the caret (text typed while focus was elsewhere).</summary>
     public void TypeIntoSearch(string text)
     {
         FocusSearchKeepCaret();
@@ -109,6 +135,7 @@ public partial class PanelWindow : Window
 
     private void FocusSearchKeepCaret()
     {
+        FocusRing.SetIsShown(SearchBox, false);
         SearchBox.Focus();
         Keyboard.Focus(SearchBox);
     }
@@ -128,20 +155,64 @@ public partial class PanelWindow : Window
             if (!IsDragging)
                 EscapePressed?.Invoke();
         }
-        else if (IsContextMenuKey(e) && KeyboardMenuTarget() is var (target, element))
+        else if (IsContextMenuKey(e))
         {
-            e.Handled = true;
-            ItemMenuRequested?.Invoke(target, element, true);
+            // The focused item's menu. In the search field the key is left to the field (its Cut/Copy/Paste menu).
+            if (FindMenuTarget(Keyboard.FocusedElement as DependencyObject) is var (target, element))
+            {
+                e.Handled = true;
+                ItemMenuRequested?.Invoke(target, element, true);
+            }
         }
+        else if (!IsDragging && ToNavKey(e) is { } key)
+        {
+            e.Handled = Navigate(key);
+        }
+        else if (e.Key == Key.Back && Keyboard.Modifiers == ModifierKeys.None && !SearchBox.IsKeyboardFocusWithin)
+        {
+            // Backspace on an item edits the search like any other typing.
+            e.Handled = true;
+            FocusSearchKeepCaret();
+            EditingCommands.Backspace.Execute(null, SearchBox);
+        }
+    }
+
+    /// <summary>Typing goes into search: printable text while focus is elsewhere moves focus to the search field with it.</summary>
+    protected override void OnPreviewTextInput(TextCompositionEventArgs e)
+    {
+        base.OnPreviewTextInput(e);
+        if (e.Handled || !ShouldRouteToSearch(e.Text, SearchBox.IsKeyboardFocusWithin, Keyboard.FocusedElement is ButtonBase))
+            return;
+        e.Handled = true;
+        TypeIntoSearch(e.Text);
+    }
+
+    /// <summary>
+    /// Whether typed <paramref name="text"/> goes to the search field: printable text while the field doesn't have focus.
+    /// A space typed on a focused button is that button's press (Enter/Space activate), not text.
+    /// </summary>
+    internal static bool ShouldRouteToSearch(string? text, bool searchFocused, bool buttonFocused) =>
+        !searchFocused && !string.IsNullOrEmpty(text) && text.Any(c => !char.IsControl(c)) && !(buttonFocused && text == " ");
+
+    /// <summary>A mouse press never moves keyboard focus to a button (see the class comment).</summary>
+    protected override void OnPreviewGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        base.OnPreviewGotKeyboardFocus(e);
+        if (!e.Handled && e.NewFocus is ButtonBase && AnyMouseButtonPressed())
+            e.Handled = true;
     }
 
     protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
     {
         base.OnPreviewMouseDown(e);
         // The "Folder created" hint goes on the next press (step 12).
-        (DataContext as PanelViewModel)?.Pinned.DismissFolderHint();
+        ViewModel?.Pinned.DismissFolderHint();
         var closedPopup = DismissPopup?.Invoke() == true;
         _rightRelease.OnPress(closedPopup, e.ChangedButton == MouseButton.Right);
+        // Using the mouse ends keyboard navigation: focus goes back to the search field (a press on the field places its
+        // caret itself).
+        if (!IsWithin(e.OriginalSource as DependencyObject, SearchBox))
+            FocusSearchKeepCaret();
         if (closedPopup)
             e.Handled = true;
     }
@@ -170,6 +241,147 @@ public partial class PanelWindow : Window
         }
     }
 
+    /// <summary>
+    /// Close on the open folder, pressed from the keyboard (a click never focuses it): once the folder panel is gone, focus
+    /// the folder's tile (<see cref="PanelNavigator.AfterFolderClosed"/>), with its outline, so Tab continues from there.
+    /// Click is raised before the button's command runs, so the folder is still open here.
+    /// </summary>
+    private void OnPinnedClick(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is not Button { Name: "CloseFolder", IsKeyboardFocused: true, DataContext: PinnedFolderViewModel folder })
+            return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (ViewModel is not { } panel || !IsVisible)
+                return;
+            var layout = NavLayout.From(panel);
+            FocusPosition(layout, PanelNavigator.AfterFolderClosed(layout, folder));
+        });
+    }
+
+    /// <summary>Applies <see cref="PanelNavigator"/> for a key; returns whether the key was used.</summary>
+    private bool Navigate(NavKey key)
+    {
+        if (ViewModel is not { } panel)
+            return false;
+        var layout = NavLayout.From(panel);
+        var from = FocusedPosition(layout);
+        // In the search field Left/Right/Home/End move the caret.
+        if (from.Zone == NavZone.Search && key is NavKey.Left or NavKey.Right or NavKey.Home or NavKey.End)
+            return false;
+        var outcome = PanelNavigator.Move(layout, from, key);
+        switch (outcome.Kind)
+        {
+            case NavActionKind.Focus:
+                return FocusPosition(layout, outcome.Target) || key is NavKey.Tab or NavKey.ShiftTab;
+            case NavActionKind.Expand:
+            case NavActionKind.Collapse:
+                if (layout.ItemAt(outcome.Target) is AllFolderViewModel folder)
+                    panel.All.ToggleFolder(folder);
+                return true;
+            default:
+                // Arrows on an item that lead nowhere are used up, so the body doesn't scroll instead; Tab never leaves.
+                return from.Zone != NavZone.Search || key is NavKey.Tab or NavKey.ShiftTab;
+        }
+    }
+
+    /// <summary>Where keyboard focus is, in the layout's terms (the search field if nothing in the panel has it).</summary>
+    private NavPosition FocusedPosition(NavLayout layout)
+    {
+        var focused = Keyboard.FocusedElement as DependencyObject;
+        if (focused is null || IsWithin(focused, SearchBox))
+            return NavPosition.Search;
+        if (ReferenceEquals(focused, PowerButton))
+            return NavPosition.Power;
+        if (ReferenceEquals(focused, PinnedSection.ShowAllButton))
+            return new NavPosition(NavZone.ShowAll, 0);
+        if (ReferenceEquals(focused, AllSection.ToggleAllButton))
+            return new NavPosition(NavZone.ExpandAll, 0);
+        if (focused is Button { Name: "CloseFolder" })
+            return new NavPosition(NavZone.FolderClose, 0);
+        if (FindNavButton(focused)?.DataContext is { } item && layout.PositionOf(item) is { } position)
+            return position;
+        return NavPosition.Search;
+    }
+
+    /// <summary>Moves keyboard focus to a position's element and scrolls it (with its outline) into view.</summary>
+    private bool FocusPosition(NavLayout layout, NavPosition position)
+    {
+        if (position.Zone == NavZone.Search)
+        {
+            FocusSearchKeepCaret();
+            FocusRing.SetIsShown(SearchBox, true);
+            return true;
+        }
+
+        if (ElementAt(layout, position) is not { } element || !element.Focus())
+            return false;
+        // The outline is 4 px outside the element: keep it inside the viewport too.
+        element.BringIntoView(new System.Windows.Rect(-6, -6, element.ActualWidth + 12, element.ActualHeight + 12));
+        return true;
+    }
+
+    private FrameworkElement? ElementAt(NavLayout layout, NavPosition position)
+    {
+        switch (position.Zone)
+        {
+            case NavZone.Power:
+                return PowerButton;
+            case NavZone.ShowAll:
+                return PinnedSection.ShowAllButton;
+            case NavZone.FolderClose:
+                return PinnedSection.CloseFolderButton;
+            case NavZone.ExpandAll:
+                return AllSection.ToggleAllButton;
+        }
+
+        FrameworkElement? root = position.Zone switch
+        {
+            NavZone.Pinned => PinnedSection.GridRoot,
+            NavZone.Folder => PinnedSection.FolderRoot,
+            NavZone.NewlyInstalled => NewSection.ItemsRoot,
+            NavZone.All => AllSection.ItemsRoot,
+            NavZone.Results => SearchSection.ItemsRoot,
+            _ => null,
+        };
+        if (root is null || layout.ItemAt(position) is not { } item)
+            return null;
+        // Rows created by this very key (a just-expanded folder) need a layout pass before they can be found.
+        root.UpdateLayout();
+        return Descendants(root).OfType<NavButton>().FirstOrDefault(b => ReferenceEquals(b.DataContext, item));
+    }
+
+    private static NavKey? ToNavKey(KeyEventArgs e)
+    {
+        var modifiers = Keyboard.Modifiers;
+        if (e.Key == Key.Tab)
+        {
+            return modifiers switch
+            {
+                ModifierKeys.None => NavKey.Tab,
+                ModifierKeys.Shift => NavKey.ShiftTab,
+                _ => null,
+            };
+        }
+
+        if (modifiers != ModifierKeys.None)
+            return null;
+        return e.Key switch
+        {
+            Key.Up => NavKey.Up,
+            Key.Down => NavKey.Down,
+            Key.Left => NavKey.Left,
+            Key.Right => NavKey.Right,
+            Key.Home => NavKey.Home,
+            Key.End => NavKey.End,
+            _ => null,
+        };
+    }
+
+    private static bool AnyMouseButtonPressed() =>
+        Mouse.LeftButton == MouseButtonState.Pressed || Mouse.RightButton == MouseButtonState.Pressed ||
+        Mouse.MiddleButton == MouseButtonState.Pressed;
+
     /// <summary>One auto-scroll step for the cursor's position over the body (<see cref="AutoScroll"/>).</summary>
     private void AutoScrollTick()
     {
@@ -191,22 +403,6 @@ public partial class PanelWindow : Window
         e.Key == Key.Apps ||
         ((e.Key == Key.F10 || (e.Key == Key.System && e.SystemKey == Key.F10)) && Keyboard.Modifiers == ModifierKeys.Shift);
 
-    /// <summary>
-    /// The keyboard's menu target: the focused app item (once step 13 makes items focusable), or, while the search field
-    /// has focus and there are results, the first result (the one Enter launches). Null otherwise (the search field keeps
-    /// its own Cut/Copy/Paste menu).
-    /// </summary>
-    private (object Target, UIElement Element)? KeyboardMenuTarget()
-    {
-        if (FindMenuTarget(Keyboard.FocusedElement as DependencyObject) is { } focused)
-            return focused;
-        if (Keyboard.FocusedElement == SearchBox && DataContext is PanelViewModel { IsSearch: true } panel &&
-            panel.Search.Results.FirstOrDefault() is { } first &&
-            Descendants(SearchScroller).OfType<Button>().FirstOrDefault(b => b.DataContext == first) is { } row)
-            return (first, row);
-        return null;
-    }
-
     /// <summary>The app surface or pinned folder tile (a Button with that DataContext) at or above an element.</summary>
     private static (object Target, UIElement Element)? FindMenuTarget(DependencyObject? element)
     {
@@ -214,23 +410,40 @@ public partial class PanelWindow : Window
         {
             if (element is Button { DataContext: AppItemViewModel or PinnedFolderViewModel } button)
                 return (button.DataContext, button);
-            element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
+            element = ParentOf(element);
         }
 
         return null;
     }
 
-    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    private static NavButton? FindNavButton(DependencyObject? element)
     {
-        var count = VisualTreeHelper.GetChildrenCount(root);
-        for (var i = 0; i < count; i++)
+        while (element is not null and not Window)
         {
-            var child = VisualTreeHelper.GetChild(root, i);
-            yield return child;
-            foreach (var nested in Descendants(child))
-                yield return nested;
+            if (element is NavButton button)
+                return button;
+            element = ParentOf(element);
         }
+
+        return null;
     }
+
+    private static bool IsWithin(DependencyObject? element, DependencyObject ancestor)
+    {
+        while (element is not null)
+        {
+            if (ReferenceEquals(element, ancestor))
+                return true;
+            element = ParentOf(element);
+        }
+
+        return false;
+    }
+
+    private static DependencyObject? ParentOf(DependencyObject element) =>
+        element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root) => PinnedView.Descendants(root);
 
     protected override void OnClosing(CancelEventArgs e)
     {

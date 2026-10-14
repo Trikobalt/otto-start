@@ -22,7 +22,9 @@ namespace OttoStart.Panel;
 /// <item>Close: on a toggle, Deactivated, Esc, Alt+F4, or <see cref="CloseAfterLaunch"/>. The rules are in
 /// <see cref="PanelToggle"/>.</item>
 /// <item>The time from the toggle signal to the first rendered frame is logged on every open.</item>
-/// <item>Popups (step 11, <see cref="PopupController"/>): Esc closes an open popup first, then the panel; closing the
+/// <item>Esc (step 13, <see cref="EscapeOrder"/>): an open popup first, then a non-empty search is cleared, then the panel
+/// closes.</item>
+/// <item>Popups (step 11, <see cref="PopupController"/>): closing the
 /// panel closes its popup; a popup taking activation does not close the panel (decided once the activation has
 /// settled).</item>
 /// <item>Dragging in Pinned (step 12) runs DoDragDrop's modal loop: a drag start closes any popup; no menu opens and Esc
@@ -99,8 +101,19 @@ public sealed class PanelController : IDisposable, IPanelCloser
         };
         _panel.EscapePressed += () =>
         {
-            if (!_popups.HandleEscape())
-                Apply(_toggle.OnEscape(), "Esc");
+            switch (EscapeOrder.Decide(_popups.IsOpen, ViewModel.SearchText))
+            {
+                case EscapeAction.ClosePopup:
+                    _popups.HandleEscape();
+                    break;
+                case EscapeAction.ClearSearch:
+                    ViewModel.SearchText = "";
+                    _panel.FocusSearch();
+                    break;
+                default:
+                    Apply(_toggle.OnEscape(), "Esc");
+                    break;
+            }
         };
         _panel.DismissPopup = () =>
         {
@@ -115,10 +128,10 @@ public sealed class PanelController : IDisposable, IPanelCloser
             if (_drag.AllowsMenus(_toggle.IsOpen))
                 _popups.OpenMenu(target, element, fromKeyboard);
         };
-        _panel.PowerClicked += () =>
+        _panel.PowerClicked += fromKeyboard =>
         {
             if (_drag.AllowsMenus(_toggle.IsOpen))
-                _popups.TogglePower(_panel.PowerButton);
+                _popups.TogglePower(_panel.PowerButton, fromKeyboard);
         };
         _panel.CloseRequested += () => Apply(_toggle.OnEscape(), "close request");
         _panel.PanelRoot.SizeChanged += (_, e) =>

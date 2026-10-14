@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Documents;
 using System.Windows.Media;
 
@@ -9,7 +11,8 @@ namespace OttoStart.Panel;
 /// One line of text with extra space after every character, like CSS <c>letter-spacing</c> (WPF's TextBlock has
 /// none). Used for the search results label (monospace 11 px, ~1.5 px spacing). Font, size, weight and brush come
 /// from the usual inherited text properties (FontFamily, FontSize, Foreground, ...). No wrapping or trimming: the
-/// label is short.
+/// label is short. UI Automation sees it as Text named by <c>AutomationProperties.Name</c> (if set) or its text, so it can
+/// be a live region (step 13).
 /// </summary>
 public sealed class SpacedTextBlock : FrameworkElement
 {
@@ -99,6 +102,8 @@ public sealed class SpacedTextBlock : FrameworkElement
         return new Size(width, height);
     }
 
+    protected override AutomationPeer OnCreateAutomationPeer() => new TextPeer(this);
+
     protected override void OnRender(DrawingContext drawingContext)
     {
         var x = 0.0;
@@ -107,6 +112,19 @@ public sealed class SpacedTextBlock : FrameworkElement
             part.SetForegroundBrush(Foreground);
             drawingContext.DrawText(part, new Point(x, 0));
             x += part.WidthIncludingTrailingWhitespace + LetterSpacing;
+        }
+    }
+
+    private sealed class TextPeer(SpacedTextBlock owner) : FrameworkElementAutomationPeer(owner)
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Text;
+
+        protected override string GetClassNameCore() => nameof(SpacedTextBlock);
+
+        protected override string GetNameCore()
+        {
+            var name = AutomationProperties.GetName(Owner);
+            return string.IsNullOrEmpty(name) ? ((SpacedTextBlock)Owner).Text ?? "" : name;
         }
     }
 }

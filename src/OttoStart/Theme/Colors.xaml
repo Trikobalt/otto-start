@@ -7,8 +7,12 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime"
                     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
                     mc:Ignorable="po">
+
+    <!-- Marks this dictionary as the colour set ThemeResources swaps (the high-contrast set says "HighContrast"). -->
+    <sys:String x:Key="ThemeColorSet">Design</sys:String>
 
     <!-- Surfaces -->
     <Color x:Key="SurfaceColor">#151B26</Color>                <!-- panel -->
@@ -33,6 +37,8 @@
     <Color x:Key="Ink42Color">#6BE9ECF2</Color>                <!-- search result folder line (dimmest allowed) -->
     <Color x:Key="InkHoverColor">#FFFFFF</Color>               <!-- menu item text on hover (Right-click menu) -->
     <Color x:Key="OnIconColor">#0B0D12</Color>                 <!-- text on accent buttons and icon placeholders -->
+    <Color x:Key="HoverInkColor">#E9ECF2</Color>               <!-- = Ink: header text buttons, Close and power glyph on hover (HighlightText in high contrast) -->
+    <Color x:Key="PowerOpenInkColor">#CCE9ECF2</Color>         <!-- = Ink80: power glyph while its menu is open (HighlightText in high contrast) -->
 
     <!-- Fills -->
     <Color x:Key="HoverColor">#14FFFFFF</Color>                <!-- 8%: rows, tiles, menu items -->
@@ -40,6 +46,7 @@
     <Color x:Key="Fill5Color">#0DFFFFFF</Color>                <!-- search field, power button, open-folder panel -->
     <Color x:Key="Fill6Color">#0FFFFFFF</Color>                <!-- rename text box -->
     <Color x:Key="Fill10Color">#1AFFFFFF</Color>               <!-- folder icons, power hover, icon placeholder -->
+    <Color x:Key="HoverStrongColor">#1AFFFFFF</Color>          <!-- = Fill10 as a hover/open fill: power button, Close (Highlight in high contrast) -->
 
     <!-- Lines -->
     <Color x:Key="BorderPanelColor">#17FFFFFF</Color>          <!-- 9%: panel edge -->
@@ -53,6 +60,7 @@
     <!-- Accent (fixed, overrides #8) -->
     <Color x:Key="AccentColor">#8FB4FF</Color>                 <!-- New dot/tag, drag line, merge outline, Save, Reset, rename border, drag hint -->
     <Color x:Key="AccentMergeColor">#338FB4FF</Color>          <!-- merge highlight: accent at 20% (Dragging) -->
+    <Color x:Key="FocusOutlineColor">#8FB4FF</Color>           <!-- keyboard focus outline: 2 px accent (Accessibility) -->
 
     <Color x:Key="ShadowColor">#000000</Color>
 
@@ -76,11 +84,17 @@
     <SolidColorBrush x:Key="Ink42Brush" Color="{StaticResource Ink42Color}" po:Freeze="True" />
     <SolidColorBrush x:Key="InkHoverBrush" Color="{StaticResource InkHoverColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="OnIconBrush" Color="{StaticResource OnIconColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="HoverInkBrush" Color="{StaticResource HoverInkColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="PowerOpenInkBrush" Color="{StaticResource PowerOpenInkColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="HoverInPanelBrush" Color="{StaticResource HoverInPanelColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="Fill5Brush" Color="{StaticResource Fill5Color}" po:Freeze="True" />
     <SolidColorBrush x:Key="Fill6Brush" Color="{StaticResource Fill6Color}" po:Freeze="True" />
     <SolidColorBrush x:Key="Fill10Brush" Color="{StaticResource Fill10Color}" po:Freeze="True" />
+    <SolidColorBrush x:Key="HoverStrongBrush" Color="{StaticResource HoverStrongColor}" po:Freeze="True" />
+    <!-- Text of a hovered (or open) item, for Panel.ItemText: none here (hovered text keeps its ink); HighlightText in
+         high contrast (DECISIONS "High-contrast hover"). -->
+    <x:Null x:Key="HoverTextBrush" />
     <SolidColorBrush x:Key="BorderPanelBrush" Color="{StaticResource BorderPanelColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="BorderPopupBrush" Color="{StaticResource BorderPopupColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="BorderStrongBrush" Color="{StaticResource BorderStrongColor}" po:Freeze="True" />
@@ -90,6 +104,7 @@
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="{StaticResource ScrollThumbColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="AccentMergeBrush" Color="{StaticResource AccentMergeColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="FocusOutlineBrush" Color="{StaticResource FocusOutlineColor}" po:Freeze="True" />
 
     <!-- Shadows: the panel (Shell and window) and popups (Right-click menu). -->
     <DropShadowEffect x:Key="PanelShadowEffect" BlurRadius="90" ShadowDepth="30" Direction="270" Opacity="0.6"

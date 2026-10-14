@@ -1,50 +1,89 @@
-# Review — Step 12 (Drag and drop, app), re-review after fixes
+# Review — Step 13 (Keyboard + accessibility, app), re-review of the fixes — 2026-10-13
 
-_2026-10-13, reviewer. Scope: the uncommitted working tree on top of 6ecebe0, i.e. step 12 plus the fixes for the three
-findings of the first review (same date)._
+This re-review checks the working tree after the implementer's fixes for the first step 13 review. That review found
+5 issues:
+1. focus was lost after Close folder;
+2. UI Automation Invoke on power items was not covered by the DECISIONS rule;
+3. Tab focused menu items that looked armed;
+4. hover was invisible in high contrast;
+5. STATUS still said step 12 was not committed.
 
-`dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 326 passed, app 592 passed (19 new since the first review).
-I checked by reading the code. I also re-ran my finding 1 reproduction as a unit test in a scratch copy of the repo,
-since deleted. I did not drive the real UI. state.json, the Start Menu folders, the Run key and power items were not
-touched. No OttoStart process or Run entry is left behind.
+Out of scope: the 13b "Hide uninstaller shortcuts" DECISIONS amendment and the `.gitignore` line.
 
-## Earlier findings
+`dotnet build`: 0 warnings, 0 errors. `dotnet test` ran 4 times in a row: Core 326/326 and app 709/709 every time.
+The Core project alone ran 8 more times, all passing.
+Method: code reading and unit tests. I sent no synthesized input and did not start OttoStart. I did not touch
+state.json, the Start Menu folders, the Run key or any system setting.
 
-1. **Fixed: a drop could move an app that had vanished mid-drag** (`PinnedViewModel.IsShown`, `IndicatorFor`,
-   `ApplyDragVisuals`).
-   - **The fix:** `IndicatorFor` now returns `None` unless the dragged item is still shown, i.e. its grid tile is in
-     `Tiles`, or (for an app from a folder) its folder tile is shown and still holds that app. `Drop` derives its
-     position from `IndicatorFor`, so it now returns `NotApplied` without calling the model. `ApplyDragVisuals` also
-     drops a showing target when the source goes away.
-   - **Reproduction re-run:** the old scenario (pinned [a, b, c], drag a, a re-scan removes a, drop on the middle of c)
-     now shows `None`, returns `NotApplied` and makes no model call. Nothing is saved and no folder opens.
-   - **Extra check:** if a comes back in a second re-scan mid-drag, the merge is offered again and applies.
-   - **New tests:** a vanished grid app, a vanished folder app, and a target that is no longer shown.
-2. **Fixed: the grid took drops in the part scrolled out of view** (`Panel/DropHitArea`, `PinnedView.InVisibleGrid`).
-   - **The fix:** the hit test now uses the grid's rect clipped to the body's viewport, converted to grid coordinates.
-     `TileAt` returns no tile outside it, and `TileAt` is used by DragOver, Drop and `RefreshDropTarget`. DragLeave
-     clears the target outside it.
-   - **Behaviour otherwise unchanged:** `RefreshDropTarget` now goes through `DragOver(null)`, which clears the target
-     exactly as the old explicit `ClearDropTarget` did. Without a ScrollViewer ancestor, the check falls back to the
-     whole grid.
-   - **New tests:** `DropHitArea` covers fully visible, clipped at the top, below the viewport, and scrolled out.
-3. **Fixed: the drag lifecycle rules had no tests** (`Panel/DragActivation`, `DragActivationTests`).
-   - **Same rules as before:** Deactivated during a drag is deferred, and anything else goes through
-     `PopupActivation.ShouldDefer` as before. A drag start closes an open popup. Menus are allowed only when the panel
-     is open and no drag is running.
-   - **What happens at drag end:**
-     - A deferred deactivation is re-checked at Input priority.
-     - The check uses `PopupActivation.Classify` with the new `PopupController.Handle`.
-     - The menu now closes unless the foreground is the panel or its popup. The only difference from before is that a
-       popup in the foreground keeps the menu open. That cannot happen in practice, because the popup is closed at drag
-       start and none can open during the drag.
-     - A zero foreground still closes the menu, as before.
-   - **Timing unchanged:** `PanelWindow.IsDragging` (Esc gating, auto-scroll) and the controller's
-     `DragActivation.IsDragging` are both set and cleared by the same `DragStarting`/`DragEnded` pair (cleared in
-     `RunDrag`'s `finally`).
+## Fix verification
 
-## New findings
-None.
+1. **Close folder from the keyboard. Fixed.**
+   - `PanelWindow.OnPinnedClick` handles `ButtonBase.ClickEvent` on PinnedView. WPF raises Click before the button's
+     command runs, so the folder is still known.
+   - It acts only for the `CloseFolder` button while that button has keyboard focus. A mouse click never focuses it,
+     and a UI Automation Invoke without focus doesn't either, so both are untouched.
+   - At Input priority, after the panel collapses, it focuses `PanelNavigator.AfterFolderClosed`: the folder's tile,
+     else the first pinned tile, else search. The next Tab then continues from the Pinned zone.
+   - It is guarded by `IsVisible`, so it does nothing if the panel closed meanwhile.
+   - Two tests cover it in `PanelNavigatorTests`.
+2. **UI Automation Invoke on a power item. Settled.** DECISIONS now has rule (c): an explicit UI Automation Invoke,
+   which is a deliberate assistive-technology action. The code is unchanged and now matches the recorded rule.
+3. **Tab inside popup menus. Fixed.**
+   - `Key.Tab` (with or without Shift) maps to `MenuKey.Tab`. `MenuInput` swallows it when the popup itself or a menu
+     item has focus.
+   - In the rename form the focused element is a TextBox or button, so Tab is `NotHandled` and keeps cycling there.
+   - A new DECISIONS entry, "Tab inside popup menus", records this. Three new MenuInput tests cover the power menu, the
+     app menu (the arrow-reached item stays armed) and the rename form.
+4. **High-contrast hover. Fixed.**
+   - `Hover`, `HoverInPanel` and the new `HoverStrong` map to Highlight. `InkHover`, `HoverInk` and `PowerOpenInk` map
+     to HighlightText.
+   - Text inside items now uses `Panel.ItemText.Ink` instead of `Foreground`. The inherited `IsHighlighted` property,
+     set by the hover, keyboard-focus and folder-open triggers, switches that text to `HoverTextBrush`: HighlightText
+     in high contrast, null (keep the ink) in the design colours.
+   - I checked that no text inside a hoverable item still sets a plain `Foreground`. The New tag, the counts, the
+     caret and the menu glyphs all use ItemText. The All folder glyph keeps WindowText on purpose: it sits on its own
+     Window-coloured square.
+   - Live theme swaps still work: the `Ink` DynamicResource changes, which re-runs the update.
+   - New tests cover hover text, the open folder tile and every hover trigger. A new DECISIONS entry, "High-contrast
+     hover", records it.
+5. **STATUS. Fixed.** Step 12 is now shown as committed (017ef06).
+
+## Power safety, re-checked with the Tab change
+The Tab change only removes a way to reach an item. Tab is now swallowed in the power menu, and before the change a
+Tab-focused item was not armed anyway. Every path from the first review still holds:
+- Enter, held Enter or Space on ⏻ opens the menu with nothing armed.
+- A second Space goes to search.
+- Enter on an item that was not reached with the arrow keys is swallowed.
+- Hover never moves focus.
+- Narrator SetFocus doesn't arm an item.
+- Only an arrow-reached item plus Enter, a press and release on the item, or (by rule (c)) an explicit UI Automation
+  Invoke runs a command.
+
+## Test serialization
+- **The serialization is sound.** `ThemeLoading` is an xUnit `[CollectionDefinition]`. The 3 test classes that call
+  `Application.LoadComponent` on the theme XAML all carry `[Collection(ThemeLoading.Name)]`: `ThemeDictionaryTests`,
+  `HighContrastTests` (also through `ThemeResources.LoadDesignColors`) and `ScalingTests`. Those classes therefore run
+  one at a time.
+- **No other test class loads theme XAML or creates views.** The other matches for "new …View" are view models.
+- **The rest of the suite still runs in parallel.** Only those 3 classes are serialized, and the app tests still
+  take about 2 s.
+
+## Findings
+
+1. **tests/OttoStart.Tests/Host/InventoryScannerTests.cs:71-87 (`RequestsDuringAScan_AreMergedIntoOneFollowUp`)** — The
+   test assumes the worker has started the first scan within `Task.Delay(50)`. It is a timing race (pre-existing;
+   not step 13 code). I could not reproduce the failure in 12 runs, but the code shows how it fails:
+   - The first scan runs from `Task.Run(Work)`. `Work` takes `_pending` only when a thread-pool thread picks it up.
+   - If that takes longer than 50 ms, for example while the STA rendering tests load the pool, the 11 follow-up
+     requests are OR-ed into the first scan's `_pending` (InventoryScanner.cs:50).
+   - The result is a single scan: `_results.Count == 1` and `_shortcutScans == 1`, so `Assert.Equal(2, …)` fails.
+     This matches the reported one-off failure.
+   - Fix: signal a `ManualResetEventSlim started` from the shortcuts callback before `gate.Wait()`, and wait on it
+     instead of the first `Task.Delay(50)`. The second delay is not needed, because `IdleAsync` returns the worker
+     task, which runs the follow-up in the same loop.
+
+No other findings.
 
 ## Verdict
-**approve**
+**approve.** All step 13 findings are fixed or recorded, and power safety holds. The InventoryScannerTests race is
+pre-existing test flakiness, not a step 13 defect. It is worth the small fix above, but it doesn't block the commit.

@@ -13,7 +13,7 @@ namespace OttoStart.Panel;
 /// The popup window (see PopupWindow.xaml). View only: <see cref="PopupController"/> decides when it shows and where.
 /// Keyboard while it is open: Esc closes it (<see cref="EscapePressed"/>); in a menu Up/Down move between the enabled
 /// items (cycling) and Enter runs the item they reached; Space never runs an item; text typed in the power menu goes to
-/// the search field (rules in <see cref="MenuInput"/>). Hovering never moves keyboard focus. In the rename form Tab cycles
+/// the search field; Tab does nothing in a menu (rules in <see cref="MenuInput"/>). Hovering never moves keyboard focus. In the rename form Tab cycles
 /// inside the popup and Enter saves.
 /// Created once and never closed while the app runs.
 /// </summary>
@@ -96,6 +96,7 @@ public partial class PopupWindow : Window
             Key.Down => MenuKey.Down,
             Key.Enter => MenuKey.Enter,
             Key.Space => MenuKey.Space,
+            Key.Tab => MenuKey.Tab,
             _ => MenuKey.Other,
         };
         var focusedButton = FindMenuButton(Keyboard.FocusedElement as DependencyObject);

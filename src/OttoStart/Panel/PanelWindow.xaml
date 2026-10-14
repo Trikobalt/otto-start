@@ -55,18 +55,20 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <!-- The field has focus whenever the panel is open and shows it with its caret; WPF's dotted
-                         rectangle around the whole field is off. (Step 13 settles the focus outlines.) -->
+                         rectangle is off. The 2 px focus outline shows only after keyboard navigation returned to it
+                         (FocusRing.IsShown, set by the window). -->
                     <TextBox x:Name="SearchBox" Style="{StaticResource SearchBoxStyle}" Tag="Search apps"
                              FocusVisualStyle="{x:Null}"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                              AutomationProperties.Name="Search apps">
-                        <!-- Enter launches the first search result (full keyboard navigation is step 13). -->
+                        <!-- Enter launches the first search result (the rest of the keyboard model: PanelNavigator). -->
                         <TextBox.InputBindings>
                             <KeyBinding Key="Enter" Command="{Binding LaunchFirstResultCommand}" />
                         </TextBox.InputBindings>
                     </TextBox>
-                    <Button x:Name="PowerButton" Grid.Column="2" Style="{StaticResource PowerButtonStyle}"
-                            ToolTip="Power" AutomationProperties.Name="Power" />
+                    <!-- A NavButton (plain Button role) so UI Automation sees just "Power", not the unnamed glyph inside. -->
+                    <panel:NavButton x:Name="PowerButton" Grid.Column="2" Style="{StaticResource PowerButtonStyle}"
+                                     ToolTip="Power" AutomationProperties.Name="Power" />
                 </Grid>
 
                 <!-- Body: the only part that scrolls. The browse view (Pinned, Newly installed, All) and the search results
@@ -85,13 +87,13 @@
                         </ScrollViewer.Style>
                         <StackPanel x:Name="Body" Margin="{StaticResource BodyPadding}">
                             <panel:PinnedView x:Name="PinnedSection" DataContext="{Binding Pinned}" />
-                            <panel:NewlyInstalledView DataContext="{Binding NewlyInstalled}" />
-                            <panel:AllAppsView DataContext="{Binding All}" />
+                            <panel:NewlyInstalledView x:Name="NewSection" DataContext="{Binding NewlyInstalled}" />
+                            <panel:AllAppsView x:Name="AllSection" DataContext="{Binding All}" />
                         </StackPanel>
                     </ScrollViewer>
                     <ScrollViewer x:Name="SearchScroller" Style="{StaticResource BodyScrollViewerStyle}"
                                   Visibility="{Binding IsSearch, Converter={StaticResource VisibleIfTrue}}">
-                        <panel:SearchResultsView DataContext="{Binding Search}" Margin="{StaticResource BodyPadding}" />
+                        <panel:SearchResultsView x:Name="SearchSection" DataContext="{Binding Search}" Margin="{StaticResource BodyPadding}" />
                     </ScrollViewer>
                 </Grid>
             </panel:RoundedClipGrid>

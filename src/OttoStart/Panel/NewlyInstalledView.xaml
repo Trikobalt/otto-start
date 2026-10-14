@@ -33,6 +33,7 @@
         </Border>
 
         <!-- 3 columns, 2 px gaps (cell margin 1), 16 below. -->
+        <panel:ItemsGroup x:Name="Cells" Role="List" AutomationProperties.Name="Newly installed">
         <ItemsControl ItemsSource="{Binding Items}" Margin="{StaticResource NewlyInstalledGridMargin}" Focusable="False">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -43,8 +44,9 @@
                 <!-- Cell: icon, 10 gap, name (13 Ink92) over the date line (11 Ink60), both cut with an ellipsis. The New
                      dot (8 px accent, 2 px ring in the panel colour) overhangs the icon's top-right corner by 3 px. -->
                 <DataTemplate DataType="{x:Type vm:NewAppViewModel}">
-                    <Button Style="{StaticResource NewCellStyle}" Command="{Binding ActivateCommand}"
-                            AutomationProperties.Name="{Binding Name}">
+                    <panel:NavButton Role="ListItem" Style="{StaticResource NewCellStyle}" Command="{Binding ActivateCommand}"
+                                     AutomationProperties.Name="{Binding AutomationName}"
+                                     AutomationProperties.HelpText="{Binding AutomationHelpText}">
                         <DockPanel LastChildFill="True">
                             <Grid DockPanel.Dock="Left" Width="{StaticResource NewIconSize}" Height="{StaticResource NewIconSize}"
                                   VerticalAlignment="Center">
@@ -59,15 +61,16 @@
                             </Grid>
                             <StackPanel Margin="{StaticResource RowContentGap}" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Name}" FontSize="{StaticResource TextFontSize}"
-                                           Foreground="{DynamicResource Ink92Brush}" TextTrimming="CharacterEllipsis" />
+                                           panel:ItemText.Ink="{DynamicResource Ink92Brush}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding DateText}" FontSize="{StaticResource CaptionFontSize}"
-                                           Foreground="{DynamicResource Ink60Brush}" TextTrimming="CharacterEllipsis"
+                                           panel:ItemText.Ink="{DynamicResource Ink60Brush}" TextTrimming="CharacterEllipsis"
                                            Margin="{StaticResource NewDateMargin}" />
                             </StackPanel>
                         </DockPanel>
-                    </Button>
+                    </panel:NavButton>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
+        </panel:ItemsGroup>
     </StackPanel>
 </UserControl>

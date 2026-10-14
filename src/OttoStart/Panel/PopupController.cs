@@ -24,7 +24,8 @@ namespace OttoStart.Panel;
 /// nothing (a click inside the panel closes only the popup); anything else → the whole menu closes, reported to the
 /// toggle-race guard like any deactivation.</item>
 /// <item>Closing the popup (Esc, an item, a click in the panel) re-activates the panel and returns keyboard focus to the
-/// element that opened the popup, or to where it was before (the search field until step 13).</item>
+/// element that opened the popup if it was opened from the keyboard, otherwise to where it was before (the search
+/// field).</item>
 /// </list>
 /// </summary>
 public sealed class PopupController : IDisposable
@@ -99,7 +100,7 @@ public sealed class PopupController : IDisposable
         _gapDip = 0;
         _alignRight = false;
         _focusFirstItem = fromKeyboard;
-        Remember(element);
+        Remember(element, fromKeyboard);
         switch (target)
         {
             case AppItemViewModel app:
@@ -111,8 +112,12 @@ public sealed class PopupController : IDisposable
         }
     }
 
-    /// <summary>The power button: opens the power menu 6 below it, right-aligned, or closes it.</summary>
-    public void TogglePower(UIElement button)
+    /// <summary>
+    /// The power button: opens the power menu 6 below it, right-aligned, or closes it. Opened from the keyboard (Enter or
+    /// Space on the focused button) or not, the menu never opens with an item focused (<see cref="MenuInput.ShouldArmFirstItem"/>);
+    /// from the keyboard, focus returns to the button when it closes.
+    /// </summary>
+    public void TogglePower(UIElement button, bool fromKeyboard)
     {
         if (!ViewModel.IsPowerOpen)
         {
@@ -120,7 +125,7 @@ public sealed class PopupController : IDisposable
             _gapDip = (int)PopupPlacement.PowerMenuGap;
             _alignRight = true;
             _focusFirstItem = false;
-            Remember(button);
+            Remember(button, fromKeyboard);
         }
 
         ViewModel.TogglePower();
@@ -185,11 +190,15 @@ public sealed class PopupController : IDisposable
         }
     }
 
-    private void Remember(UIElement opener)
+    /// <summary>
+    /// Where focus goes when the popup closes: back to the opener if it was opened from the keyboard (handoff "Focus"),
+    /// otherwise to where it was before (the search field: a click never moves focus in the panel).
+    /// </summary>
+    private void Remember(UIElement opener, bool fromKeyboard)
     {
         if (!ViewModel.IsOpen)
             _focusBefore = Keyboard.FocusedElement;
-        _opener = opener;
+        _opener = fromKeyboard ? opener : null;
     }
 
     private void OnChanged(PopupChange change)

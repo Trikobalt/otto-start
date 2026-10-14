@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-10-13 by implementer (step 12)_
+_Last updated: 2026-10-13 by implementer (step 13)_
 
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
@@ -15,7 +15,9 @@ addressed, committed. Step 8 (Panel shell + theme) committed. Step 9 (Pinned) im
 with fixes); REVIEW.md findings 1 and 3 fixed (2 was an orchestrator DECISIONS/overrides edit), committed. Step 10
 (Newly installed + All + search view) implemented and reviewed (approve with fixes); REVIEW.md findings 1-4 fixed,
 committed. Step 11 (Popups) implemented and reviewed (approve with fixes); REVIEW.md findings 1-4 fixed (5 was a DECISIONS entry plus
-a STATUS wording fix), committed. Step 12 (Drag and drop) implemented and reviewed (approve with fixes); REVIEW.md findings 1-3 fixed; not committed.
+a STATUS wording fix), committed. Step 12 (Drag and drop) implemented and reviewed (approve with fixes); REVIEW.md findings 1-3 fixed; committed (017ef06).
+Step 13 (Keyboard + accessibility) implemented and reviewed (approve with fixes); REVIEW.md findings 1, 3, 4, 5 fixed (2 was a
+DECISIONS entry); not committed.
 
 ## Plan progress
 | Step | State | Notes |
@@ -31,8 +33,9 @@ a STATUS wording fix), committed. Step 12 (Drag and drop) implemented and review
 | 9 | review fixes done (2026-10-13), ready to commit | Pinned in `src/OttoStart/{ViewModels,Panel}/` (+ two step 8 fixes); 326 + 340 tests pass |
 | 10 | review fixes done (2026-10-13), ready to commit | Newly installed, All, search view in `src/OttoStart/{ViewModels,Panel}/`; 326 + 372 tests pass |
 | 11 | review fixes done (2026-10-13), ready to commit | Right-click menu, rename, power menu in `src/OttoStart/{Panel,ViewModels,Actions}/`; 326 + 499 tests pass |
-| 12 | review fixes done (2026-10-13), ready to commit | Drag and drop in `src/OttoStart/{ViewModels,Panel}/` + `AppModel.Drop`; 326 + 592 tests pass |
-| 13–14 | not started | |
+| 12 | done (2026-10-13), committed (017ef06) | Drag and drop in `src/OttoStart/{ViewModels,Panel}/` + `AppModel.Drop`; 326 + 592 tests pass |
+| 13 | review fixes done (2026-10-13), ready to commit | Focus model, outlines, UI Automation, high contrast in `src/OttoStart/{Panel,Theme,ViewModels}/`; 326 + 709 tests pass |
+| 13b–14 | not started | |
 
 ## Step 2 — what was built
 - `Inventory/AppEntry` (record): `AppId`, `Name` (original name), `FolderName` (null = folderless),
@@ -702,6 +705,172 @@ All five REVIEW.md findings:
   registry read; `HostWindowTests` for the messages and the guard on a stand-in `HwndSource`). The
   fallback, logger and scanner-log tests were updated.
 
+## Step 13 — review fixes (2026-10-13)
+1. **Close on the open folder from the keyboard keeps focus.** `PanelWindow` listens for Click on the Pinned section; when the
+   source is the folder's Close button *with keyboard focus* (a click never focuses it), it waits for the folder panel to go
+   (Input priority) and focuses `PanelNavigator.AfterFolderClosed(layout, folder)`: the folder's tile in the pinned grid (else
+   the first pinned tile, else the search field), with its outline. Tab then continues from the pinned grid (next: Newly
+   installed / Expand all). Pure part tested (`AfterFolderClosed_*`: tile position, Tab and Shift+Tab from it, fallbacks).
+2. (Orchestrator: DECISIONS power rule (c), UIA Invoke allowed; no code change.)
+3. **Tab does nothing in popup menus** (DECISIONS "Tab inside popup menus"): new `MenuKey.Tab` (Tab and Shift+Tab);
+   `MenuInput.KeyDown` swallows it when the popup itself or a menu item has focus, so it can't focus an item that looks armed;
+   in the rename form (a TextBox/button focused) it is `NotHandled` and moves between the controls as before. Tests: power menu
+   (swallowed with nothing focused and on an item, nothing armed, Enter after it runs nothing), app menu (the arrow-armed item
+   stays the armed one), rename form.
+4. **High-contrast hover** (DECISIONS "High-contrast hover"): in high contrast `Hover`, `HoverInPanel` and a new `HoverStrong`
+   (= Fill10 in the design; the power button's hover/open fill and Close's hover) map to Highlight; `InkHover` (menu items),
+   new `HoverInk` (= Ink: text buttons, Close, power glyph on hover) and new `PowerOpenInk` (= Ink80: power glyph while its menu is
+   open) map to HighlightText. Item text that has its own ink (tile labels, row names, counts, carets, date lines, folder lines,
+   the New tag, menu glyphs, Cancel, Reset) now sets the attached `Panel/ItemText.Ink` instead of Foreground; item styles set
+   the inherited `ItemText.IsHighlighted` on hover (tiles, rows, cells, menu items incl. keyboard focus, Cancel, Reset) and
+   on a folder tile while its folder is open. A highlighted text uses the colour set's `HoverTextBrush`: HighlightText in high
+   contrast, `x:Null` in Colors.xaml, so in the design colours nothing changes. Folder icon tiles (Fill10) stay window-coloured
+   with WindowText glyphs. Tests: the HC map (Hover/HoverInPanel/HoverStrong → Highlight, HoverText/HoverInk/InkHover/
+   PowerOpenInk → HighlightText), `ItemText` in design (keeps its ink when hovered) and HC (WindowText → HighlightText →
+   back), the open folder tile highlighted with the Highlight background, and the hover triggers of five item styles.
+5. STATUS: step 12 is committed (017ef06).
+- **Test flakiness found and fixed:** with three test classes now loading the theme XAML, `Application.LoadComponent` on several
+  STA threads at once made an unrelated theme/scaling test fail now and then (a NullReferenceException inside loading, once a
+  wrong focus-ring assertion). `ThemeDictionaryTests`, `HighContrastTests` and `ScalingTests` are now one xUnit collection
+  (`Theme/ThemeLoading.cs`), so they run one at a time: 5 full runs in a row green. (One `InventoryScannerTests` timing failure
+  was also seen once under that load; not seen again.)
+- `dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 326, app 709 (12 new). Unit tests only; no real-UI re-run, no
+  OttoStart process started, state.json untouched.
+
+## Step 13 — focus model (summary; DECISIONS 2026-10-13 "Keyboard focus model")
+- **Search has focus on open; typing always goes to it.** Printable text (and Backspace) while focus is elsewhere moves focus
+  to the search field and edits it there. Space on a focused button is that button's press, not text.
+- **Arrows** move through the item zones only, in visual order: pinned grid (6 columns) → open folder (6) → Newly installed (3)
+  → All tree; or the search results while searching. Grids: Up/Down by row, Left/Right by one item inside the zone; Down on the
+  last full row goes to the last item; past a zone's edge the next/previous zone is entered in the nearest column (6→3 columns
+  scaled; from a list, the first column; Up enters the last row). Up from the top → search field. Down from the search field
+  (or ⏻) → the first item (the first result while searching). Left/Right/Home/End in the search field stay caret keys.
+- **All tree:** Up/Down through the visible rows; Right on a collapsed folder expands it, on an expanded one moves to its first
+  child; Left on an expanded folder collapses it, on a child moves to its folder. **Home/End:** first/last item of the zone.
+- **Tab / Shift+Tab** cycle: search → ⏻ → Show all (if shown) → pinned grid → Close (open folder) → folder grid → Newly
+  installed → Expand all → All tree → search. A zone is entered at its first item. Arrows never land on the header buttons.
+- **Enter/Space** press the focused button (launch; folder tile opens/closes, focus stays on it; All folder row toggles; ⏻ opens
+  the power menu). Enter in the search field still launches the first result.
+- **Menu key / Shift+F10:** the focused item's right-click menu, at the item, first item focused. In the search field the key
+  is left to the field (its own Cut/Copy/Paste menu): the step 11 "first search result" stopgap is gone.
+- **Esc:** popup → else clear a non-empty search (focus to the search field) → else close the panel. During a drag Esc only
+  cancels the drag (unchanged).
+- **Mouse vs keyboard focus:** `PanelWindow.OnPreviewGotKeyboardFocus` cancels any focus move to a `ButtonBase` while a mouse
+  button is down, and every mouse press in the panel (outside the search field) puts focus back in the search field. So a
+  click never takes typing away from the search field (the step 10 behaviour) and never leaves an outline; keyboard and UI
+  Automation `SetFocus` (Narrator) can focus everything.
+- **Popups:** opened from the keyboard (Menu key, Shift+F10, Enter/Space on ⏻) → focus returns to the opener when they close;
+  opened by the mouse → focus stays in the search field.
+- **Power button:** focusable (Tab). Enter or Space opens the power menu, which still never opens with an item armed
+  (`MenuInput.ShouldArmFirstItem` false for the power menu whatever the caller says): focus is on the popup itself, so a held
+  or repeated Enter is swallowed, a second Space is text (closes the menu, goes to search), and only an arrow-reached item plus
+  Enter runs a command.
+
+## Step 13 — what was built
+- **Pure focus model** (`src/OttoStart/Panel/`): `PanelNavigator.Move(NavLayout, NavPosition, NavKey)` → `NavOutcome`
+  (Focus / Expand / Collapse / None) and `TabOrder`; `NavLayout` (zones in visual order, `From(PanelViewModel)` builds it from the
+  view models on every key, `PositionOf`, `ItemAt`); `NavSection`, `NavZone`, `NavKey`, `NavPosition`, `TreeRow`,
+  `NavActionKind`; `EscapeOrder.Decide(popupOpen, searchText)` → `EscapeAction`.
+- **PanelWindow:** applies the navigator (builds the layout, finds the focused position by element/DataContext, focuses the
+  target's NavButton and brings it into view with 6 DIP extra so the outline isn't cut), text/Backspace routing
+  (`ShouldRouteToSearch`, internal, tested), the mouse-focus rule, Menu key on the focused item only, `PowerClicked(bool
+  fromKeyboard)`. Section views expose their item roots and header buttons (`PinnedView.GridRoot/FolderRoot/CloseFolderButton`,
+  `NewlyInstalledView.ItemsRoot`, `AllAppsView.ItemsRoot/ToggleAllButton`, `SearchResultsView.ItemsRoot`).
+- **PanelController:** Esc through `EscapeOrder`. **PopupController:** `TogglePower(button, fromKeyboard)`; the opener is
+  remembered for focus return only when opened from the keyboard.
+- **UI Automation:**
+  - `NavButton` (a Button with `Role` ListItem/TreeItem/Button, `ExpandState` bool?, `NestedItemsHost`) and
+    `NavButtonAutomationPeer` (control type from the role, Invoke, ExpandCollapse when expandable — Expand/Collapse run the toggle
+    command only when the state differs — and raise ExpandCollapseState changes; no content children; an All folder row's child
+    rows are its children). Every app surface, folder tile, All folder row and ⏻ is a NavButton.
+  - `ItemsGroup` (Decorator, `Role` List/Tree, attached `IsNestedHost`) + `ItemsGroupAutomationPeer` (children = the visible
+    NavButtons inside, not descending into nested hosts). Lists: "Pinned", the open folder (its name), "Newly installed",
+    "Search results"; Tree: "All apps".
+  - Names: app items `AutomationName` (display name; Newly installed "{name}, new, installed {when}"; All rows "{name}, new" while
+    the New tag shows), `AutomationHelpText` = the original name when renamed; folder tile "{name}, folder, {n} apps"; All folder
+    "{name}, {n} apps" (`AutomationText`). Power "Power", the folder panel's "Close folder".
+  - Live regions (`LiveRegion.Announce`, raises LiveRegionChanged only when a client listens): the search count label
+    (`SpacedTextBlock` now has a Text peer; `AutomationProperties.Name` = `SearchViewModel.AnnouncedLabel` "2 apps", Polite;
+    announced on change and when the results view appears) and the "Folder created" hint (Polite; announced when shown).
+- **Focus outline:** `FocusOutlineColor/Brush` (#8FB4FF); `FocusRingMargin` −4, `FocusRingThickness` 2, radii 12/11/10/24
+  (rows+tiles / text buttons / menu items+Reset / search+⏻) in Metrics.xaml. A `FocusRing` Border in the templates of every
+  panel button style (tiles, rows, cells, text buttons, Close, ⏻), shown on `IsKeyboardFocused`; `FocusVisualStyle` null there.
+  Search field: shown while focused **and** `FocusRing.IsShown` (set by navigation to it, cleared by typing, a click, or open).
+  Popups: `MenuItemFocusVisual` / `TextButtonFocusVisual` FocusVisualStyles (keyboard-only by WPF) on menu items, Reset,
+  Cancel, Save; menu items keep their highlight too.
+- **High contrast:** `ThemeResources.ApplyContrastMode` implemented: the colour set (marked by `ThemeColorSet` =
+  Design/HighContrast) is replaced by `CreateHighContrastColors()` (same keys from `SystemColors`: text WindowText on Window,
+  Ink42 GrayText, fills/hover Window, lines WindowText, Accent and FocusOutline Highlight, OnIcon HighlightText; see
+  `HighContrastMap`) or restored from Colors.xaml. App calls it at start-up, on `SystemParameters.StaticPropertyChanged`
+  (HighContrast) and on `SystemEvents.UserPreferenceChanged` (Color/Accessibility: a switch between high-contrast themes).
+  New dot, drag line, merge outline and focus outline all use AccentBrush/FocusOutlineBrush → Highlight.
+- **Reduced motion:** verified: the only animation is the opening (skipped when `ClientAreaAnimation` is false, checked per open);
+  every hover is an instant trigger; no storyboards anywhere.
+
+## Step 13 — decisions (implementer)
+- See DECISIONS 2026-10-13 "Keyboard focus model" for the model. Smaller calls:
+- **Outline in the templates for panel elements** (not FocusVisualStyle): the adorner layer would draw over the header when a
+  focused row is scrolled to the body's edge; inside the template it is clipped with the body. This is safe because only the
+  keyboard can focus panel elements (mouse rule above).
+- **Menu items keep their keyboard highlight and also get the outline** ("every clickable element", "never remove").
+  **The rename box gets no outline**: its accent border already marks it, and it is the only field in its popup.
+- *(Superseded by review fix 4 / DECISIONS "High-contrast hover": hover is now Highlight + HighlightText.)* **In high contrast hover tints become the window colour** (no tint), since the design's translucent white tints have no
+  system equivalent that keeps text readable; keyboard focus still shows (Highlight outline). Disabled menu items and the search
+  result folder line (both Ink42) use GrayText.
+- **Text size:** WPF does not apply Windows' "Text size" accessibility setting (only DPI scaling), and every font size here is a
+  fixed DIP size, so the largest text size changes nothing in this app. DPI scaling is uniform in WPF (layout in DIPs), so
+  truncation is the same at every scale; verified in-process (below). System settings were not touched.
+- **Folder tile Enter keeps focus on the tile**; Down from it enters the folder grid (column-clamped).
+
+## Step 13 — verification (2026-10-13, Debug, real inventory 248 apps / 39 folders; both monitors 100 %)
+- `dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 326, app 697 (105 new): `PanelNavigatorTests` (grid index math incl.
+  partial last rows, zone crossing with column scaling 6↔3 and from lists, header buttons skipped by arrows, search/⏻ entry,
+  results list, tree Left/Right/Up/Down incl. expanded-empty folder, Home/End, Tab order + cycling + Shift+Tab, empty zones,
+  stale positions, `EscapeOrder` incl. the three-press sequence, `ShouldRouteToSearch`), `AccessibilityViewModelTests`
+  (automation names/help text and their change notifications, `NavLayout.From` with real view models: zone order, open folder,
+  expanded tree rows, searching, Show all hidden while dragging), `AutomationPeerTests` (List/ListItem, Tree/TreeItem nesting,
+  hidden items left out, ExpandCollapse runs the toggle only when needed, Text peer + Polite live setting), `HighContrastTests`
+  (every key present and frozen, SystemColors mapping, swap and back, DynamicResource follows, no colour set → no-op),
+  `ScalingTests` (long labels at 100/150/200 % DPI rendered with RenderTargetBitmap: one line, cut with the ellipsis at the
+  right end, no ink in the top or bottom pixel row; DIP layout identical under scale), `ThemeDictionaryTests` (the old
+  "not focusable" theory replaced: every panel button style is focusable with the template outline of the right radius; search
+  field MultiTrigger; popup FocusVisualStyles; FocusOutline token), `MenuInputTests` (5 new, ⏻ focusable: Enter opens with
+  nothing armed and held Enter does nothing; a second Space goes to search; only arrow + Enter; Esc and reopen forgets the
+  arrow item; typing closes into search).
+- **Real app** (state.json backed up first; restored afterwards, SHA-256 `325531bf...` identical). The scratch driver
+  (scratchpad only) ran **in the tool's own PowerShell process**: it gave the panel the foreground with `AttachThreadInput` +
+  `SetForegroundWindow` (no input), checked `GetForegroundWindow()` belonged to the OttoStart PID before **every** key, checked
+  the window under the point before every click, and read focus and names with UI Automation.
+  - Arrows (Otto's state: nothing pinned): search → Down → "Claude, new, installed yesterday" [ListItem] → Right/Left between
+    the two Newly installed cells → Down → "Accessibility, 5 apps" [TreeItem] → Right expands (ExpandCollapse Expanded) → Right
+    "Live captions" → Down "Magnifier" → Left back to the folder → Left collapses → End "XBOX" → Home → Up into Newly installed →
+    Up to the search field (outline shown). Screenshots: 2 px accent outline 2 px outside the Newly installed cell, the child row,
+    the search field and ⏻, following their radii.
+  - Tab: search → Power → Claude → Expand all → Accessibility → search; Shift+Tab back.
+  - Typing "calc" with a tree row focused went into the search field; Down → "Calculator"; Menu key and Shift+F10 opened its menu
+    (foreground "Otto Start menu", "Pin to Start" focused); Esc closed it and focus returned to the Calculator row; Backspace on
+    the row edited the search ("cal"); Esc cleared the search (panel stayed); Esc closed the panel.
+  - Enter launched: "calculator", Down, Enter → Calculator started, panel closed, logged; Calculator closed again.
+  - Power menu by keyboard: Tab → Power; Enter → power menu (Sign out, Sleep, Restart, Shut down), **focus on the popup window,
+    no item focused**; Esc → closed, focus back on Power. Same with Space. **Only Esc was pressed inside the power menu; no
+    Enter/Space, no click, no power item ever run.**
+  - Mouse: clicking the Accessibility row expanded/collapsed it with focus staying in the search field (no outline); after
+    arrowing to a cell, a click on a row moved focus back to the search field; typing then went to the search. Right-click on
+    Snipping Tool opened its menu; Esc returned focus to the search field (not the cell).
+  - With a temporary test state (Paint renamed "My Paint", Notepad, folder "Tools" [Calculator, Terminal]): the UIA tree shows
+    List "Pinned" > ListItem "My Paint" (HelpText "Paint"), "Notepad", "Tools, folder, 2 apps" (Expanded after Enter), Button
+    "Close folder", List "Tools" > "Calculator", "Terminal"; arrows into and out of the folder grid and Tab to Close worked.
+  - UIA tree in browse view: Edit "Search apps", Button "Power" (no unnamed glyph child), List "Newly installed", Button "Expand
+    all", Tree "All apps" > TreeItem "Accessibility, 5 apps" (Expanded) > its five child TreeItems, then the collapsed folders. In
+    search view: Text "1 app" (the live-region label's sentence-case name) and List "Search results" > ListItem "Paint".
+- **Not exercised live:** high contrast (unit tests only; the setting was not turned on), DPI other than 100 % (in-process
+  rendering only), an actual screen reader hearing the live regions (the managed UIA client can't read LiveSetting; covered by
+  the peer test), and the "Folder created" announcement (needs a drag).
+- Left on the machine: no OttoStart process, no Run entry, state.json byte-identical, no system setting changed; the log has the
+  test runs. Screenshots and the driver are in the session scratchpad only. **Lesson for later real-app runs:** starting a new
+  console process (e.g. `powershell.exe`) takes the foreground and closes the panel (Deactivated, as designed); run the
+  driver in-process.
+
 ## Step 12 — what was built
 - **View models** (`src/OttoStart/ViewModels/`, UI-free):
   - `PinnedViewModel` drag API: `BeginDrag(tile)` (grid app/folder tile or open-folder app; refused before the state is loaded,
@@ -1367,6 +1536,15 @@ All five REVIEW.md findings:
   log has the test runs.
 
 ## For the next role
+- **Reviewer (step 13):** new code in `src/OttoStart/Panel/{PanelNavigator,NavLayout,NavSection,NavZone,NavKey,NavPosition,NavOutcome,
+  NavActionKind,TreeRow,EscapeOrder,EscapeAction,NavButton,NavButtonAutomationPeer,ItemsGroup,ItemsGroupAutomationPeer,ItemRole,
+  GroupRole,LiveRegion,FocusRing}.cs`, the keyboard/mouse handling in `PanelWindow.xaml.cs`, Esc in `PanelController`, focus return
+  in `PopupController`, `ThemeResources` (high contrast) + its wiring in `App`, the focus-ring templates in `Controls.xaml`, the
+  NavButton/ItemsGroup markup in the four section views, and `AutomationName`/`AutomationHelpText` in the item view models. The
+  delicate parts: the mouse-focus rule (`OnPreviewGotKeyboardFocus` + `OnPreviewMouseDown`) and the power button now being
+  focusable (DECISIONS "Power menu activation rules (safety)" — see "Step 13 — focus model").
+- **QA (step 15), from step 13:** check high contrast on a test machine or VM (not Otto's), 150/200 % DPI with keyboard focus
+  outlines near the body's edges, and Narrator announcing the search count and the "Folder created" hint.
 - **Reviewer (step 12, re-review):** fixes in `PinnedViewModel.IsShown`, `Panel/DropHitArea.cs`, `Panel/DragActivation.cs` and
   their wiring in `PinnedView.xaml.cs` / `PanelController`; see "Step 12 — review fixes".
 - **Reviewer (step 12):** new code in `src/OttoStart/ViewModels/{PinnedViewModel (drag API),PinnedDrag,TileDragState,DropIndicator}.cs`,

@@ -2,7 +2,7 @@
   The search results view (handoff "Search results"): the count label (Cascadia Mono 11 px, upper case, ~1.5 px letter
   spacing, Ink45) and the result rows (28 px icon, name 13.5 Ink92 over the folder line 11 Ink42). Shown instead of the
   browse view while the trimmed query is non-empty. DataContext: ViewModels.SearchViewModel.
-  Rows are Buttons (click = launch); step 11 attaches the right-click menu, step 13 the live region on the label.
+  Rows are Buttons (click = launch); step 11 attaches the right-click menu, step 13 the live region on the label (announced from the code-behind).
 -->
 <UserControl x:Class="OttoStart.Panel.SearchResultsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -17,31 +17,36 @@
     <StackPanel>
         <!-- Label: padding 2,6,2,12. -->
         <Border Padding="{StaticResource SearchLabelPadding}">
-            <panel:SpacedTextBlock Text="{Binding Label}" LetterSpacing="{StaticResource SearchLabelLetterSpacing}"
+            <!-- A polite live region: the count is announced as it changes (SearchResultsView code-behind). -->
+            <panel:SpacedTextBlock x:Name="CountLabel" Text="{Binding Label}" AutomationProperties.Name="{Binding AnnouncedLabel}"
+                                   AutomationProperties.LiveSetting="Polite" LetterSpacing="{StaticResource SearchLabelLetterSpacing}"
                                    FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource CaptionFontSize}"
                                    Foreground="{DynamicResource Ink45Brush}" HorizontalAlignment="Left" />
         </Border>
 
         <!-- Rows: padding 10,8, 1 px apart. -->
+        <panel:ItemsGroup x:Name="Rows" Role="List" AutomationProperties.Name="Search results">
         <ItemsControl ItemsSource="{Binding Results}" Margin="{StaticResource RowListMargin}" Focusable="False">
             <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="{x:Type vm:SearchResultViewModel}">
-                    <Button Style="{StaticResource ListRowStyle}" Command="{Binding ActivateCommand}"
-                            AutomationProperties.Name="{Binding Name}">
+                    <panel:NavButton Role="ListItem" Style="{StaticResource ListRowStyle}" Command="{Binding ActivateCommand}"
+                                     AutomationProperties.Name="{Binding AutomationName}"
+                                     AutomationProperties.HelpText="{Binding AutomationHelpText}">
                         <DockPanel LastChildFill="True">
                             <panel:AppIconView DockPanel.Dock="Left" Icon="{Binding Icon}" Width="{StaticResource ListIconSize}"
                                                Height="{StaticResource ListIconSize}" CornerRadius="{StaticResource SmallIconRadius}" />
                             <StackPanel Margin="{StaticResource RowContentGap}" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Name}" FontSize="{StaticResource RowNameFontSize}"
-                                           Foreground="{DynamicResource Ink92Brush}" TextTrimming="CharacterEllipsis" />
+                                           panel:ItemText.Ink="{DynamicResource Ink92Brush}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding FolderName}" FontSize="{StaticResource CaptionFontSize}"
-                                           Foreground="{DynamicResource Ink42Brush}" TextTrimming="CharacterEllipsis"
+                                           panel:ItemText.Ink="{DynamicResource Ink42Brush}" TextTrimming="CharacterEllipsis"
                                            Margin="{StaticResource SearchFolderMargin}" />
                             </StackPanel>
                         </DockPanel>
-                    </Button>
+                    </panel:NavButton>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
+        </panel:ItemsGroup>
     </StackPanel>
 </UserControl>

@@ -3,7 +3,7 @@
   with the Show all / Show less button, the 6-column grid of app and folder tiles (or the empty-state line), and the
   open-folder panel under it. DataContext: ViewModels.PinnedViewModel.
   Tiles are Buttons (click = launch / open the folder); steps 11-13 attach the right-click menu, dragging and
-  keyboard/automation details to the same templates. Dragging (step 12): the code-behind starts the drag from any tile
+  keyboard/automation details to the same templates (step 13: NavButtons in ItemsGroups, see PanelNavigator). Dragging (step 12): the code-behind starts the drag from any tile
   named "Tile" and makes the grid the drop target; each grid tile sits in a DropTargetFrame that draws its drop
   indicator (insertion line, merge highlight) and fades it while it is the dragged tile.
 -->
@@ -72,14 +72,15 @@
         <!-- App tile: 34 px icon, 8 gap, label. -->
         <DataTemplate DataType="{x:Type vm:PinnedAppViewModel}">
             <ContentControl Style="{StaticResource DropTargetFrameStyle}">
-                <Button x:Name="Tile" Style="{StaticResource PinnedTileStyle}" Command="{Binding ActivateCommand}"
-                        AutomationProperties.Name="{Binding Name}">
+                <panel:NavButton x:Name="Tile" Role="ListItem" Style="{StaticResource PinnedTileStyle}" Command="{Binding ActivateCommand}"
+                                 AutomationProperties.Name="{Binding AutomationName}"
+                                 AutomationProperties.HelpText="{Binding AutomationHelpText}">
                     <StackPanel>
                         <panel:AppIconView Icon="{Binding Icon}" Width="{StaticResource TileIconSize}" Height="{StaticResource TileIconSize}"
                                            CornerRadius="{StaticResource LargeIconRadius}" HorizontalAlignment="Center" />
                         <TextBlock Text="{Binding Name}" Style="{StaticResource TileLabelStyle}" />
                     </StackPanel>
-                </Button>
+                </panel:NavButton>
             </ContentControl>
         </DataTemplate>
 
@@ -87,8 +88,8 @@
              four apps (11 px cells, radius 3, 2 px gaps), then the folder name. -->
         <DataTemplate DataType="{x:Type vm:PinnedFolderViewModel}">
             <ContentControl Style="{StaticResource DropTargetFrameStyle}">
-                <Button x:Name="Tile" Style="{StaticResource PinnedFolderTileStyle}" Command="{Binding ActivateCommand}"
-                        AutomationProperties.Name="{Binding Name}">
+                <panel:NavButton x:Name="Tile" Role="ListItem" ExpandState="{Binding IsOpen}" Style="{StaticResource PinnedFolderTileStyle}"
+                                 Command="{Binding ActivateCommand}" AutomationProperties.Name="{Binding AutomationName}">
                     <StackPanel>
                         <Border Width="{StaticResource TileIconSize}" Height="{StaticResource TileIconSize}" HorizontalAlignment="Center"
                                 CornerRadius="{StaticResource LargeIconRadius}" Background="{DynamicResource Fill10Brush}"
@@ -111,21 +112,22 @@
                         </Border>
                         <TextBlock Text="{Binding Name}" Style="{StaticResource TileLabelStyle}" />
                     </StackPanel>
-                </Button>
+                </panel:NavButton>
             </ContentControl>
         </DataTemplate>
 
         <!-- App tile inside the open-folder panel: 32 px icon, HoverInPanel. Draggable (not a drop target): 35% while dragged. -->
         <DataTemplate DataType="{x:Type vm:FolderAppViewModel}">
-            <Button x:Name="Tile" Style="{StaticResource FolderPanelTileStyle}" Command="{Binding ActivateCommand}"
-                    AutomationProperties.Name="{Binding Name}">
+            <panel:NavButton x:Name="Tile" Role="ListItem" Style="{StaticResource FolderPanelTileStyle}" Command="{Binding ActivateCommand}"
+                             AutomationProperties.Name="{Binding AutomationName}"
+                             AutomationProperties.HelpText="{Binding AutomationHelpText}">
                 <StackPanel>
                     <panel:AppIconView Icon="{Binding Icon}" Width="{StaticResource FolderPanelIconSize}"
                                        Height="{StaticResource FolderPanelIconSize}" CornerRadius="{StaticResource LargeIconRadius}"
                                        HorizontalAlignment="Center" />
                     <TextBlock Text="{Binding Name}" Style="{StaticResource TileLabelStyle}" />
                 </StackPanel>
-            </Button>
+            </panel:NavButton>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding Drag.IsSource}" Value="True">
                     <Setter TargetName="Tile" Property="Opacity" Value="{StaticResource DragSourceOpacity}" />
@@ -143,17 +145,22 @@
                     BorderThickness="{StaticResource HairlineThickness}" CornerRadius="{StaticResource FolderPanelRadius}">
                 <StackPanel>
                     <DockPanel Margin="{StaticResource FolderPanelHeaderMargin}" LastChildFill="True">
-                        <Button DockPanel.Dock="Right" Style="{StaticResource CloseButtonStyle}"
+                        <Button x:Name="CloseFolder" DockPanel.Dock="Right" Style="{StaticResource CloseButtonStyle}"
                                 Command="{Binding DataContext.CloseFolderCommand, RelativeSource={RelativeSource AncestorType=panel:PinnedView}}"
-                                AutomationProperties.Name="Close" />
+                                AutomationProperties.Name="Close folder" />
                         <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontSize="{StaticResource TextFontSize}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{x:Static vm:PinnedDrag.FolderCreatedHint}" FontSize="{StaticResource TileLabelFontSize}"
+                        <!-- A polite live region: announced when it appears (PinnedView.AnnounceFolderHint). -->
+                        <TextBlock x:Name="CreatedHint" Text="{x:Static vm:PinnedDrag.FolderCreatedHint}" FontSize="{StaticResource TileLabelFontSize}"
                                    Foreground="{DynamicResource Ink60Brush}" Margin="{StaticResource FolderHintMargin}"
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   AutomationProperties.Name="{x:Static vm:PinnedDrag.FolderCreatedHint}"
+                                   AutomationProperties.LiveSetting="Polite"
                                    Visibility="{Binding ShowsCreatedHint, Converter={StaticResource VisibleIfTrue}}" />
                     </DockPanel>
-                    <ItemsControl ItemsSource="{Binding Items}" ItemsPanel="{StaticResource SixColumns}" Focusable="False" />
+                    <panel:ItemsGroup Role="List" AutomationProperties.Name="{Binding Name}">
+                        <ItemsControl ItemsSource="{Binding Items}" ItemsPanel="{StaticResource SixColumns}" Focusable="False" />
+                    </panel:ItemsGroup>
                 </StackPanel>
             </Border>
         </DataTemplate>
@@ -166,7 +173,7 @@
             <DockPanel LastChildFill="True">
                 <!-- While dragging, the button gives way to the drag hint (12.5 px accent). -->
                 <Grid DockPanel.Dock="Right">
-                    <Button Content="{Binding ToggleLabel}" Command="{Binding ToggleShowAllCommand}">
+                    <Button x:Name="ShowAllButton" Content="{Binding ToggleLabel}" Command="{Binding ToggleShowAllCommand}">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource TextButtonStyle}">
                                 <Setter Property="Visibility" Value="Hidden" />
@@ -199,6 +206,7 @@
 
         <!-- The grid: 6 columns, 2 px gaps (tile margin 1), bottom padding 20. Collapsed when there are no tiles. The drop
              target while dragging; its transparent background makes the gaps between tiles part of it. -->
+        <panel:ItemsGroup Role="List" AutomationProperties.Name="Pinned">
         <ItemsControl x:Name="Grid" ItemsSource="{Binding Tiles}" ItemsPanel="{StaticResource SixColumns}"
                       Margin="{StaticResource PinnedGridMargin}" Focusable="False" AllowDrop="True" Background="Transparent">
             <ItemsControl.Style>
@@ -211,6 +219,7 @@
                 </Style>
             </ItemsControl.Style>
         </ItemsControl>
+        </panel:ItemsGroup>
 
         <!-- The open folder's panel; collapsed when no folder is open (a null Content would still get the template). -->
         <ContentControl x:Name="FolderPanel" Content="{Binding OpenFolder}" ContentTemplate="{StaticResource FolderPanelTemplate}"

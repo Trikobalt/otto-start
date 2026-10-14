@@ -10,6 +10,9 @@ public enum MenuKey
     Down,
     Enter,
     Space,
+
+    /// <summary>Tab or Shift+Tab.</summary>
+    Tab,
 }
 
 /// <summary>What the popup window does with a key or text.</summary>
@@ -42,6 +45,8 @@ public enum MenuInputAction
 /// <item>Space never runs a menu item (Windows menus use Enter); in the power menu it is text like any other.</item>
 /// <item>The power menu never opens with an item armed (<see cref="ShouldArmFirstItem"/>).</item>
 /// <item>Any text typed while the power menu is open closes it and goes to the search field.</item>
+/// <item>Tab and Shift+Tab do nothing in a menu (DECISIONS "Tab inside popup menus"): they would focus an item that looks
+/// armed but isn't. In the rename form they move between its controls as usual.</item>
 /// <item>A mouse click runs an item only when press and release are both on it (WPF Button, ClickMode Release).</item>
 /// </list>
 /// </summary>
@@ -79,6 +84,8 @@ public sealed class MenuInput(Func<bool> isPowerMenu)
                 if (item is null)
                     return focused is null ? MenuInputAction.Swallow : MenuInputAction.NotHandled;
                 return ReferenceEquals(item, _keyboardItem) && item.IsEnabled ? MenuInputAction.Activate : MenuInputAction.Swallow;
+            case MenuKey.Tab:
+                return focused is null || item is not null ? MenuInputAction.Swallow : MenuInputAction.NotHandled;
             case MenuKey.Space:
                 // Never clicks a menu item. A handled key-down produces no text in WPF, so in the power menu the space is
                 // routed here like any other text; elsewhere it is just swallowed.

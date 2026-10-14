@@ -18,6 +18,13 @@ public sealed class NewAppViewModel : AppItemViewModel
     public string DateText
     {
         get => _dateText;
-        internal set => Set(ref _dateText, value);
+        internal set
+        {
+            if (Set(ref _dateText, value))
+                OnAutomationTextChanged();
+        }
     }
+
+    /// <summary>"{name}, new, installed {when}" (handoff "Accessibility").</summary>
+    public override string AutomationName => AutomationText.NewlyInstalled(Name, DateText);
 }

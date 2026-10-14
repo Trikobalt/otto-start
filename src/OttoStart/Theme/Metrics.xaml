@@ -105,6 +105,15 @@
     <Thickness x:Key="SaveButtonPadding">14,0,14,0</Thickness>
     <Thickness x:Key="PopupButtonGapMargin">6,0,0,0</Thickness>   <!-- 6 px between Cancel and Save -->
 
+    <!-- Keyboard focus outline (Accessibility; step 13): 2 px, 2 px outside the element, following its corner radius
+         (the outline's outer radius = the element's radius + 4). -->
+    <Thickness x:Key="FocusRingMargin">-4</Thickness>
+    <Thickness x:Key="FocusRingThickness">2</Thickness>
+    <CornerRadius x:Key="FocusRingRowRadius">12</CornerRadius>         <!-- tiles and rows (8) -->
+    <CornerRadius x:Key="FocusRingTextButtonRadius">11</CornerRadius>  <!-- text buttons, Cancel/Save (7) -->
+    <CornerRadius x:Key="FocusRingMenuItemRadius">10</CornerRadius>    <!-- menu items, Reset (6) -->
+    <CornerRadius x:Key="FocusRingRoundRadius">24</CornerRadius>       <!-- search field and power button (20) -->
+
     <!-- Sizes -->
     <sys:Double x:Key="HeaderControlSize">40</sys:Double>         <!-- search field height, power button -->
     <sys:Double x:Key="ScrollBarSize">8</sys:Double>

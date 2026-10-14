@@ -7,6 +7,7 @@ using OttoStart.Core.Inventory;
 using OttoStart.Host;
 using OttoStart.Icons;
 using OttoStart.Panel;
+using OttoStart.Theme;
 using OttoStart.ViewModels;
 
 namespace OttoStart;
@@ -69,6 +70,11 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             Log.Error("Unhandled exception (terminating)", args.ExceptionObject as Exception);
 
+        // High contrast (step 13): the colour set follows the system setting, also while running.
+        ApplyContrastMode();
+        SystemParameters.StaticPropertyChanged += OnSystemParameterChanged;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+
         Host = new ResidentHost(Dispatcher, Instance, Log);
         Host.ExitRequested += () =>
         {
@@ -128,8 +134,30 @@ public partial class App : Application
         }
     }
 
+    private void ApplyContrastMode()
+    {
+        var highContrast = SystemParameters.HighContrast;
+        if (ThemeResources.ApplyContrastMode(Resources, highContrast))
+            Log.Info($"Colours: {(highContrast ? "high contrast" : "design")}");
+    }
+
+    private void OnSystemParameterChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SystemParameters.HighContrast))
+            Dispatcher.BeginInvoke(ApplyContrastMode);
+    }
+
+    /// <summary>A change between high-contrast themes changes the system colours without toggling the setting.</summary>
+    private void OnUserPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is Microsoft.Win32.UserPreferenceCategory.Color or Microsoft.Win32.UserPreferenceCategory.Accessibility)
+            Dispatcher.BeginInvoke(ApplyContrastMode);
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        SystemParameters.StaticPropertyChanged -= OnSystemParameterChanged;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         Panel?.Dispose();
         Host?.Dispose();
         base.OnExit(e);

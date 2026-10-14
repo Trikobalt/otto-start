@@ -36,6 +36,9 @@ public sealed class PinnedFolderViewModel : ObservableObject, IPinnedTileViewMod
         private set => Set(ref _name, value);
     }
 
+    /// <summary>"{name}, folder, {n} apps" (handoff "Accessibility").</summary>
+    public string AutomationName => $"{Name}, folder, {AutomationText.AppCount(Items.Count)}";
+
     /// <summary>The folder's apps in order (missing apps hidden), for the open-folder panel.</summary>
     public ObservableCollection<FolderAppViewModel> Items { get; } = [];
 
@@ -84,6 +87,7 @@ public sealed class PinnedFolderViewModel : ObservableObject, IPinnedTileViewMod
         _byAppId = next;
         CollectionSync.Sync(Items, items);
         UpdatePreview(dpiScale);
+        OnPropertyChanged(nameof(AutomationName));
     }
 
     internal void UpdateIcons(double dpiScale)

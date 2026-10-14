@@ -235,4 +235,109 @@ public class MenuInputTests
         Assert.True(_input.ShouldArmFirstItem(true));
         Assert.False(_input.ShouldArmFirstItem(false));
     }
+
+    // ---- step 13: the power button is focusable (Tab), and Enter or Space on it opens the menu --------------------------
+
+    /// <summary>What PopupController does when the focused ⏻ is pressed by the keyboard: the power menu opens, and
+    /// FocusInitial asks whether to arm the first item (it passes "opened from the keyboard" = true).</summary>
+    private object? OpenPowerFromFocusedButton()
+    {
+        OpenPower();
+        // PopupWindow.FocusInitial: an item is focused (and armed) only if ShouldArmFirstItem; otherwise the popup itself.
+        return _input.ShouldArmFirstItem(openedFromKeyboard: true) ? Item("Sign out") : null;
+    }
+
+    [Fact]
+    public void FocusedPowerButton_Enter_OpensWithNothingArmed_HeldEnterRunsNothing()
+    {
+        var focused = OpenPowerFromFocusedButton();
+        Assert.Null(focused);
+        // Auto-repeat of the Enter that opened it lands in the menu: nothing focused → swallowed, nothing runs.
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(MenuInputAction.Swallow, _input.KeyDown(MenuKey.Enter, focused));
+        Assert.Empty(_actions.PowerCalls);
+        Assert.True(_popups.IsPowerOpen);
+    }
+
+    [Fact]
+    public void FocusedPowerButton_SpaceTwice_SecondSpaceGoesToSearch_NothingRuns()
+    {
+        var focused = OpenPowerFromFocusedButton();
+        Type(' ', focused);
+        Assert.False(_popups.IsOpen);
+        Assert.Equal(" ", _search);
+        Assert.Empty(_actions.PowerCalls);
+    }
+
+    [Fact]
+    public void FocusedPowerButton_OnlyArrowThenEnterRunsAnItem()
+    {
+        var focused = OpenPowerFromFocusedButton();
+        // Enter first: nothing. Then Down reaches "Sign out", and only then Enter runs it (FakePower: never the real one).
+        Assert.Equal(MenuInputAction.Swallow, _input.KeyDown(MenuKey.Enter, focused));
+        Assert.Equal(MenuInputAction.Move, _input.KeyDown(MenuKey.Down, focused));
+        var signOut = Item("Sign out");
+        _input.FocusedByKeyboard(signOut);
+        Assert.NotEqual(MenuInputAction.Activate, _input.KeyDown(MenuKey.Space, signOut)); // Space never runs it
+        Assert.Equal(MenuInputAction.Activate, _input.KeyDown(MenuKey.Enter, signOut));   // decision only; not executed here
+    }
+
+    [Fact]
+    public void FocusedPowerButton_EscThenReopen_ForgetsTheArrowItem()
+    {
+        var focused = OpenPowerFromFocusedButton();
+        _input.FocusedByKeyboard(Item("Restart"));
+        Assert.True(_popups.HandleEscape());
+        Assert.False(_popups.IsOpen);
+
+        focused = OpenPowerFromFocusedButton();
+        Assert.Null(focused);
+        // Focus is on the popup itself after reopening; Enter with the old item as focus target is not armed either.
+        Assert.Equal(MenuInputAction.Swallow, _input.KeyDown(MenuKey.Enter, focused));
+        Assert.Equal(MenuInputAction.Swallow, _input.KeyDown(MenuKey.Enter, Item("Restart")));
+        Assert.Empty(_actions.PowerCalls);
+    }
+
+    [Fact]
+    public void FocusedPowerButton_TypingClosesTheMenuIntoSearch()
+    {
+        var focused = OpenPowerFromFocusedButton();
+        foreach (var c in "notepad")
+            Type(c, focused);
+        Assert.False(_popups.IsOpen);
+        Assert.Equal("notepad", _search);
+        Assert.Empty(_actions.PowerCalls);
+    }
+
+    // ---- Tab in popup menus (DECISIONS "Tab inside popup menus") -------------------------------------------------------
+
+    [Fact]
+    public void Tab_IsSwallowedInThePowerMenu_AndArmsNothing()
+    {
+        OpenPower();
+        Assert.Equal(MenuInputAction.Swallow, _input.KeyDown(MenuKey.Tab, null));
+        Assert.Equal(MenuInputAction.Swallow, _input.KeyDown(MenuKey.Tab, Item("Sign out")));
+        Assert.Null(_input.KeyboardItem);
+        // Enter afterwards still runs nothing.
+        Assert.Equal(MenuInputAction.Swallow, _input.KeyDown(MenuKey.Enter, null));
+        Assert.Empty(_actions.PowerCalls);
+    }
+
+    [Fact]
+    public void Tab_IsSwallowedInTheAppMenu_TheArrowItemStaysArmed()
+    {
+        _popups.OpenForApp(new ListAppViewModel(new AppEntry { AppId = "a", Name = "A", InstallDate = default }, "A", false, 28, 1,
+            (a, d, s) => new OttoStart.Icons.AppIcon(a.AppId, 28), _ => { }));
+        _input.Opened();
+        var pin = Item("Pin to Start");
+        _input.FocusedByKeyboard(pin);
+        Assert.Equal(MenuInputAction.Swallow, _input.KeyDown(MenuKey.Tab, pin));
+        Assert.Same(pin, _input.KeyboardItem);
+    }
+
+    [Fact]
+    public void Tab_InTheRenameForm_MovesBetweenItsControls()
+    {
+        Assert.Equal(MenuInputAction.NotHandled, _input.KeyDown(MenuKey.Tab, new object()));
+    }
 }

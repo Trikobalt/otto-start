@@ -93,8 +93,42 @@ public partial class PinnedView : UserControl
                 // The "Folder created" hint goes after a few seconds (or earlier, see PinnedViewModel.DismissFolderHint).
                 _hintTimer.Stop();
                 if (_viewModel?.HintFolder is not null)
+                {
                     _hintTimer.Start();
+                    AnnounceFolderHint();
+                }
+
                 break;
+        }
+    }
+
+    /// <summary>The grid's tiles (for keyboard navigation).</summary>
+    public FrameworkElement GridRoot => Grid;
+
+    /// <summary>The open folder's panel (for keyboard navigation).</summary>
+    public FrameworkElement FolderRoot => FolderPanel;
+
+    /// <summary>The open folder's Close button, or null when no folder is open.</summary>
+    public Button? CloseFolderButton =>
+        FolderPanel.IsVisible ? Descendants(FolderPanel).OfType<Button>().FirstOrDefault(b => b.Name == "CloseFolder") : null;
+
+    /// <summary>The "Folder created" hint is a polite live region: announce it once the folder panel shows it.</summary>
+    private void AnnounceFolderHint() =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            if (Descendants(FolderPanel).OfType<TextBlock>().FirstOrDefault(t => t.Name == "CreatedHint") is { IsVisible: true } hint)
+                LiveRegion.Announce(hint);
+        });
+
+    internal static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var nested in Descendants(child))
+                yield return nested;
         }
     }
 
