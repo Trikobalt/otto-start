@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\OttoStart\OttoStart.csproj" />
+    <!-- Aliased: the launcher compiles its own copy of OttoStart.Host.InstanceNames (a linked file). -->
+    <ProjectReference Include="..\..\src\OttoStartLauncher\OttoStartLauncher.csproj" Aliases="launcher" />
   </ItemGroup>
 
 </Project>

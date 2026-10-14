@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.IO;
 using System.IO.MemoryMappedFiles;
-using System.Security.Principal;
 using System.Windows.Threading;
 using OttoStart.Interop;
 
@@ -10,8 +9,8 @@ namespace OttoStart.Host;
 /// <summary>
 /// One Otto Start per user session. The first process owns a named mutex; a later process (the user
 /// clicked the taskbar pin) sets a named auto-reset event and exits. The owner waits for the event on
-/// a background thread and raises <see cref="Signaled"/> on the UI dispatcher. Names live in the
-/// session's <c>Local\</c> namespace and include the user's SID.
+/// a background thread and raises <see cref="Signaled"/> on the UI dispatcher. Names: <see cref="InstanceNames"/>
+/// (per user and session; shared with <c>OttoStartLauncher</c>, which does what a second process does here).
 /// <para>Foreground rights: the owner runs in the background, so Windows may refuse to bring its panel
 /// to the front. The second process was started by the shell right after the user's click and does have
 /// foreground rights, so before signalling it passes them on with <c>AllowSetForegroundWindow</c> to the
@@ -44,8 +43,7 @@ public sealed class SingleInstance : IDisposable
     public long LastSignalTimestamp => Interlocked.Read(ref _lastSignal);
 
     /// <summary>The default name prefix: <c>Local\OttoStart.&lt;user SID&gt;</c>.</summary>
-    public static string DefaultName =>
-        $@"Local\OttoStart.{WindowsIdentity.GetCurrent().User?.Value ?? Environment.UserName}";
+    public static string DefaultName => InstanceNames.DefaultPrefix;
 
     /// <summary>
     /// Becomes the running instance and returns it, or, if another process already is, signals it and
@@ -56,8 +54,8 @@ public sealed class SingleInstance : IDisposable
     public static SingleInstance? TryAcquire(string? name = null)
     {
         name ??= DefaultName;
-        var signal = new EventWaitHandle(false, EventResetMode.AutoReset, name + ".Show");
-        var mutex = new Mutex(initiallyOwned: true, name + ".Instance", out var createdNew);
+        var signal = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceNames.ToggleEvent(name));
+        var mutex = new Mutex(initiallyOwned: true, InstanceNames.Mutex(name), out var createdNew);
         var owned = createdNew;
         if (!owned)
         {
@@ -127,7 +125,7 @@ public sealed class SingleInstance : IDisposable
     {
         try
         {
-            using var map = MemoryMappedFile.OpenExisting(name + ".Pid", MemoryMappedFileRights.Read);
+            using var map = MemoryMappedFile.OpenExisting(InstanceNames.ProcessId(name), MemoryMappedFileRights.Read);
             using var view = map.CreateViewAccessor(0, sizeof(int), MemoryMappedFileAccess.Read);
             var pid = view.ReadInt32(0);
             return pid > 0 ? pid : null;
@@ -143,7 +141,7 @@ public sealed class SingleInstance : IDisposable
     {
         try
         {
-            var map = MemoryMappedFile.CreateOrOpen(name + ".Pid", sizeof(int));
+            var map = MemoryMappedFile.CreateOrOpen(InstanceNames.ProcessId(name), sizeof(int));
             using var view = map.CreateViewAccessor(0, sizeof(int));
             view.Write(0, Environment.ProcessId);
             return map;

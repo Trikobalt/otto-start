@@ -1,71 +1,73 @@
-# Review — step 13b: Hide uninstallers (Core)
+# Review — Step 14 (Launcher + install) — 2026-10-14
 
-Date: 2026-10-13
-Scope: uncommitted working tree — `src/OttoStart.Core/Inventory/UninstallerFilter.cs` (new),
-`src/OttoStart.Core/Inventory/StartMenuScanner.cs` (modified),
-`tests/OttoStart.Core.Tests/Inventory/UninstallerFilterTests.cs` (new),
-`tests/OttoStart.Tests/Host/InventoryScannerTests.cs` (race fix in `RequestsDuringAScan_AreMergedIntoOneFollowUp`).
-Binding rule: DECISIONS 2026-10-13 "Hide uninstaller shortcuts, like Windows".
+Scope: uncommitted working tree (`install/*`, `src/OttoStartLauncher/*`, `src/OttoStart/Host/InstanceNames.cs`,
+`SingleInstance`/`HostWindow` edits, `tests/OttoStart.Tests/OttoStartLauncher/LauncherTests.cs`, CLAUDE.md, sln, csproj).
 
-## Verification performed
-- `dotnet build`: 0 warnings, 0 errors.
-- `dotnet test`: 709 + 378 passed, 0 failed.
-- Read-only real-machine scan (throwaway console program in the session scratchpad, outside the repo,
-  calling the Core reader and `UninstallerFilter`, then `new StartMenuScanner().Scan()`): exactly 8
-  shortcuts are hidden: AstroGrep, Foxit PDF Reader, ImHex, Logi Download Assistant\Uninstall, Node.js,
-  TI Connect, Netwide Assembler 3.01\Uninstall (NASM), Zoom Workplace. All 8 match on the name rule, and
-  most also match on the target rule (Uninstall.exe, or msiexec `/x {GUID}`, or `/uninstall`). Wise Program Uninstaller
-  stays visible. The full scan returns 192 apps, `IsComplete = True`, and none of them matches the filter.
+Verified by the reviewer:
+- `dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 378, app 717, all pass.
+- Under **Windows PowerShell 5.1** (`powershell.exe`, 5.1.26100): `install.ps1 -InstallDir %TEMP%\OttoStartReviewInstall
+  -NoStartup -NoExplorer` built the AOT launcher, installed and started the app; the launcher returned exit 0 twice (log:
+  "Toggle requested" → panel opened, then "Panel closed (toggle)"); `uninstall.ps1 -InstallDir` the same folder: the log shows
+  "Session ending: exiting" → "Stopped" (so `Model.Save` ran through `ResidentHost.Dispose`), then "Startup unregistered",
+  folder removed, no OttoStart process and no `OttoStart` Run value left. (Nothing was installed or registered beforehand, so no
+  real registration was affected.)
+- Graceful stop: `HostWindow.Hook` → `SessionEnded(true)` → `ResidentHost.Exit` → `Dispose` (saves) → `ExitRequested` →
+  `App` disposes the panel and calls `Shutdown(0)`. Correct, and it doesn't need a WM_QUERYENDSESSION first.
+- Launcher vs `SingleInstance` second-process path: same names (linked file, tested), same create-or-open event, so a click
+  while the app starts is queued (tested), and ASFW only to the published pid. While the app is exiting (host disposed, mutex
+  not yet released) a click is lost; that window is milliseconds and harmless. No defect found in the launcher.
 
-## Predicate vs. the rule
-- Name rule: `names.Any(n => n.Trim().StartsWith("uninstall", OrdinalIgnoreCase))` is checked against the
-  shell display name (desktop.ini localized) and the file name. The scanner passes both, so a localized
-  name or a raw file name starting with "Uninstall" hides the shortcut. This works for .lnk, advertised .lnk and .url files. Correct.
-- Target rule: the target is trimmed, unquoted and has env vars expanded, then reduced to its file name. It must
-  start with `unins` and end in `.exe`. Correct for every exe case, including `UNINS001.EXE`, quoted, `%SystemRoot%`.
-  A directory named `Uninstall\` does not count, and `AppUninstall.exe` / `WiseProgramUninstaller.exe` do not count.
-- msiexec rule: the target file name equals `msiexec.exe` (System32 and SysWOW64 both work), and an argument token
-  starting with `/` or `-` is `x…` or `uninstall`. This covers `/x {G}`, `/X{G}`, `-x`, `/qb /x a.msi`, `/uninstall`, `-Uninstall`.
-  `/i`, `/fa`, `/update` and `/l*v` are not matched. msiexec has no other option that starts with `x`, so the prefix test is sound.
-- Non-exe targets (Manual.pdf, readme.txt, help.chm) and website/store .url files stay visible (tested).
+## Findings (most severe first)
 
-## Scan change
-- The filter runs inside `ReadEntry` after the shortcut is read and returns `null`. That is the same path
-  already used for non-app files, so the root's `complete` flag is unaffected. An inventory with hidden
-  uninstallers is still complete, which is the intended effect: StartState treats any old pin, rename or
-  first-seen entry for an uninstaller AppId as uninstalled and purges it after the grace period.
-  This matches "hidden everywhere … and pinning".
-- No file I/O was added. The code only reads the shortcut, the shell display name and `FileInfo`, as before.
-  `Scan_DoesNotTouchUninstallerShortcutFiles` checks the bytes and the write time.
-- `GetDisplayName` is now called once (hoisted) instead of in the initializer. There is no behavior change,
-  and it is still inside the scan's per-file try/catch.
+1. **install/uninstall.ps1:41 + src/OttoStart/Host/StartupRegistration.cs:48 — uninstalling *any* install folder deletes the
+   real start-at-login registration.** `--unregister-startup` "removes the Run value, whatever it points at"; only the script's
+   fallback (line 46-50) checks that the value points into `$InstallDir`, and it runs after the unconditional one. Scenario:
+   Otto's real install at `%LOCALAPPDATA%\Programs\OttoStart` is registered; an agent follows CLAUDE.md ("use `-InstallDir
+   <temp dir>` and run the matching uninstall afterwards") → `uninstall.ps1 -InstallDir %TEMP%\X` → the Run value
+   `"…\Programs\OttoStart\OttoStart.exe"` is deleted → Otto Start no longer starts at login. (My run's log shows "Startup
+   unregistered" from the temp uninstall.) Combined with install.ps1:229 `Stop-OttoStart` with no `-UnderPath`, a temp test
+   install also stops Otto's real running instance and the temp uninstall never restarts it. Fix: in uninstall, only
+   unregister when the Run value points into `$InstallDir` (drop the unconditional `--unregister-startup`, or make
+   `Unregister` delete only when `IsRegistered`); CLAUDE.md's "it removes the Run value" then needs rewording.
 
-## Race fix in InventoryScannerTests
-- Sound. `started` is set inside the shortcut delegate. At that point the worker has already cleared
-  `_pending` and `_running` is true, so the 11 follow-up `Request` calls merge into `_pending` and do not start a
-  new task. `IdleAsync` returns the single `_worker` task, and it only completes after the loop has run
-  the follow-up scan, so removing the trailing `Task.Delay(50)` is safe. The follow-up scan sets `started` again, which does no harm.
+2. **install/common.ps1:120-130 (used at install.ps1:190/240 and uninstall.ps1:28/56) — the wipe guard accepts any folder
+   that contains a file named `OttoStart.exe` or `OttoStartLauncher.exe`.** Reproduced: a temp folder holding
+   `precious.txt` and an empty `OttoStartLauncher.exe` → `Test-OttoStartInstallDir` returns `True`. Scenario: Otto once ran the
+   documented `dotnet publish src/OttoStart -c Release -o C:\Tools` (CLAUDE.md "Publish"), or copied the launcher into
+   `Downloads`; `install.ps1 -InstallDir C:\Tools` then deletes every other file and subfolder in `C:\Tools`
+   (`Get-ChildItem | Remove-Item -Recurse -Force`), and `uninstall.ps1 -InstallDir C:\Tools` deletes the whole folder. Fix:
+   have install write a marker/manifest (e.g. `.ottostart-install` listing the files it copied) and treat only an empty
+   folder or a folder with that marker as safe; on upgrade remove only files from the old manifest (or require the marker
+   before the wipe). The check is also done ~minutes before the wipe (before the build), so re-check right before line 240.
 
-## Findings
+3. **install/install.ps1:175, uninstall.ps1:26 — a relative `-InstallDir` resolves against the process's current directory,
+   not the PowerShell location.** Verified in 5.1 and 7: after `Set-Location C:\Windows`, `[IO.Path]::GetFullPath('foo')`
+   returned `<process start dir>\foo`. Scenario: in an open PowerShell window started in `C:\Users\Otto`, Otto `cd`s to the
+   project and runs `.\install\install.ps1 -InstallDir apps\OttoStart` (README says "Run these from the project root in
+   PowerShell") → installs into `C:\Users\Otto\apps\OttoStart` instead; with uninstall, a relative path may hit (and, per
+   finding 2, delete) a different folder than the one named. Fix: resolve with
+   `$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InstallDir)`.
 
-1. **src/OttoStart.Core/Inventory/UninstallerFilter.cs:49** (low, correctness): `HasMsiUninstallSwitch` splits on whitespace
-   without honoring quotes, so a `-x`/`/x` inside a quoted property value counts as the removal switch.
-   Example: msiexec with `/i app.msi OPTS="run -x fast"` → hidden as an uninstaller. Nothing like this is on this machine, and msiexec
-   shortcuts with quoted property values are rare. Not blocking.
+4. **install/install.ps1:276 + common.ps1:73-76 — running install from an elevated PowerShell starts Otto Start elevated,
+   and later scripts can't see or stop it.** `Start-Process` from an elevated shell starts the app at high integrity. Then
+   (a) its mutex/event carry a High label, so the medium-integrity taskbar launcher's `EventWaitHandle` open for modify is
+   denied → exit 4, clicks do nothing; (b) a later non-elevated install: `$_.Path` of an elevated process is unreadable, so
+   `Get-OttoStartProcess` drops it, `Stop-OttoStart` returns `$true`, and the wipe deletes every unlocked file in the install
+   folder, retries for 60 s on the locked exe/DLLs and throws, leaving a half-deleted install (and even if found, UIPI blocks
+   the WM_ENDSESSION). Fix: refuse to run elevated (check `WindowsPrincipal.IsInRole(Administrator)` with a clear message), or
+   at least start the app unelevated (e.g. via `explorer.exe "<app>"`).
 
-2. **src/OttoStart.Core/Inventory/UninstallerFilter.cs:29** (low, divergence from the DECISIONS text): the target rule requires `.exe`, but
-   DECISIONS says "its target file name starts with `unins`" with no extension condition. A shortcut "Remove Foo" → `uninstall.cmd`
-   or `uninstall.bat` stays visible. The test `OrdinaryTargets_AreNotUninstallers` deliberately keeps `uninstall.txt`/`unins000.dat` visible,
-   and the orchestrator brief says "exe". Either amend the DECISIONS wording to "unins*.exe", or also accept .bat/.cmd. A one-line decision is needed.
-
-3. **Info (rule-level, not a code defect):** the prefix rules hide the real product "Uninstall Tool" (CrystalIdea): its name starts with "Uninstall" and its exe is
-   `UninstallTool.exe`. This is exactly what the decision specifies, and it is not installed here. It is listed only so the trade-off is known.
-
-No missing tests: each rule (name and file name, trim, localized name, exe prefix, quoting, env-var expansion, every msiexec switch
-form, removal switch only counting for msiexec, non-exe targets, .url, advertised links, empty folder hidden, files untouched) has a test.
+## Not findings (checked)
+- PowerShell 5.1 compatibility: the Add-Type C# compiles under the 5.1 (C# 5) compiler, and the whole install/uninstall cycle
+  ran under `powershell.exe` 5.1.
+- uninstall's fallback Run-value check (`Trim('"').StartsWith(dir + '\')`) is correct for the value format `"<path>"`.
+- Tests: `LauncherTests` cover the launcher's paths well; the scripts have no automated tests (acceptable for this step, but
+  findings 1-3 are each a one-line Pester-free check worth a manual re-run after fixing).
 
 ## Verdict
-**approve** (findings 1–2 are low and optional; finding 2 needs a one-line DECISIONS clarification either way).
+**approve with fixes** — the launcher and the graceful stop are correct; fix findings 1-3 (registration loss and two
+folder-deletion risks) before Otto runs the installer for real; 4 is a smaller, guard-only fix.
 
 ---
-_2026-10-13, orchestrator: finding 2 resolved by wording DECISIONS as `.exe` targets (a .bat/.cmd uninstaller is still caught by the name rule when named "Uninstall…"); finding 1 (unquoted msiexec tokenizing) accepted as a known limitation, not seen on this machine._
+_2026-10-14, orchestrator: all four findings fixed in the scripts (see STATUS "Step 14 — review fixes"); verified by re-running the
+guard, relative-path and two-copy install/uninstall checks under Windows PowerShell 5.1._

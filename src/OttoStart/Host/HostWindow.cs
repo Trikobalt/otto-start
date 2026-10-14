@@ -9,6 +9,8 @@ namespace OttoStart.Host;
 /// host needs: WM_SETTINGCHANGE "Environment", WM_TIMECHANGE (clock or time zone changed), and the session-end pair WM_QUERYENDSESSION /
 /// WM_ENDSESSION. WM_QUERYENDSESSION always answers TRUE: Otto Start never blocks or delays a sign-out
 /// or shutdown. Create and use on the UI thread.
+/// <para>The install scripts (<c>install/common.ps1</c>) find this window by its title and send it WM_ENDSESSION(TRUE) to
+/// stop Otto Start the graceful way (save, then exit). Keep the title and that behaviour, or update the scripts.</para>
 /// </summary>
 public sealed class HostWindow : IDisposable
 {

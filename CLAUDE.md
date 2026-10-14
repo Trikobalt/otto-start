@@ -22,6 +22,18 @@ All from the project root. `global.json` pins the .NET 10 SDK (10.0.300, rollFor
   Switches: `--register-startup` / `--unregister-startup` (HKCU Run value; never run on a normal launch).
   Log: `%LOCALAPPDATA%\OttoStart\log.txt`.
 - Test: `dotnet test` (all), or `dotnet test --filter "Category!=Integration"` (unit tests only)
+- Publish (what the install script does): `dotnet publish src/OttoStart -c Release -o <dir>` (framework-dependent;
+  needs the .NET 10 Desktop Runtime) and `dotnet publish src/OttoStartLauncher -c Release -r win-x64 -o <dir>` (Native
+  AOT; needs the VS "Desktop development with C++" tools, and `%ProgramFiles(x86)%\Microsoft Visual Studio\Installer` on
+  PATH so the AOT linker finds vswhere.exe).
+- Install / upgrade: `powershell -ExecutionPolicy Bypass -File install\install.ps1` (`-InstallDir <dir>`, `-NoStartup`,
+  `-NoExplorer`); uninstall: `install\uninstall.ps1` (keeps `%LOCALAPPDATA%\OttoStart`). See install/README.md.
+  **Tests and agents never install into the real `%LOCALAPPDATA%\Programs\OttoStart`**: use `-InstallDir <temp dir>
+  -NoStartup -NoExplorer` and run the matching uninstall afterwards. Uninstall removes the Run value only if it points
+  into its folder; install stops only an Otto Start running from its folder. Both refuse an elevated shell, and only
+  empty folders or folders with install's `.ottostart-install` marker are ever emptied or removed.
+- Taskbar pin target: `OttoStartLauncher.exe` (toggles the running Otto Start, or starts it; exit codes in
+  `src/OttoStartLauncher/Launcher.cs`).
 
 ## Layout
 ```
@@ -32,8 +44,11 @@ OttoStart.sln    solution (all projects below)
 global.json      SDK pin
 src/OttoStart/        WPF app (net10.0-windows10.0.19041.0, per-monitor DPI v2 via app.manifest): panel window, theme (Theme/*.xaml), Win32 interop, icons, launching
 src/OttoStart.Core/   UI-free logic (net10.0-windows10.0.19041.0, no WPF/WinForms): inventory, search, config
+src/OttoStartLauncher/  taskbar pin target: tiny Native AOT exe (net10.0-windows, no WPF); links src/OttoStart/Host/InstanceNames.cs
+install/         install.ps1, uninstall.ps1, common.ps1, README.md
 tests/OttoStart.Core.Tests/  xUnit tests for Core
-tests/OttoStart.Tests/       xUnit tests for the app (UseWPF; internals via InternalsVisibleTo): icons, host, actions, panel, theme
+tests/OttoStart.Tests/       xUnit tests for the app (UseWPF; internals via InternalsVisibleTo): icons, host, actions, panel, theme;
+                             and the launcher (referenced with extern alias `launcher`)
 .claude/agents/  role instances for this project
 .claude/skills/  skills for this project
 ```

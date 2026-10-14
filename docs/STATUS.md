@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-10-13 by implementer (step 13)_
+_Last updated: 2026-10-14 by orchestrator (step 14)_
 
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
@@ -17,7 +17,10 @@ with fixes); REVIEW.md findings 1 and 3 fixed (2 was an orchestrator DECISIONS/o
 committed. Step 11 (Popups) implemented and reviewed (approve with fixes); REVIEW.md findings 1-4 fixed (5 was a DECISIONS entry plus
 a STATUS wording fix), committed. Step 12 (Drag and drop) implemented and reviewed (approve with fixes); REVIEW.md findings 1-3 fixed; committed (017ef06).
 Step 13 (Keyboard + accessibility) implemented and reviewed (approve with fixes); REVIEW.md findings 1, 3, 4, 5 fixed (2 was a
-DECISIONS entry); not committed.
+DECISIONS entry); committed (5dd9838). Step 13b (Hide uninstallers) committed (a704bb2).
+Step 14 (Launcher + install) implemented (the implementer session was cut off by a PC restart before it wrote STATUS;
+the orchestrator verified the work on 2026-10-14 and wrote this up); reviewed (approve with fixes), REVIEW.md
+findings 1-4 fixed, committed. Next: step 15 (QA).
 
 ## Plan progress
 | Step | State | Notes |
@@ -36,7 +39,7 @@ DECISIONS entry); not committed.
 | 12 | done (2026-10-13), committed (017ef06) | Drag and drop in `src/OttoStart/{ViewModels,Panel}/` + `AppModel.Drop`; 326 + 592 tests pass |
 | 13 | done (2026-10-13), committed (5dd9838) | Focus model, outlines, UI Automation, high contrast in `src/OttoStart/{Panel,Theme,ViewModels}/`; 326 + 709 tests pass |
 | 13b | done (2026-10-13) | Hide uninstallers; commit a704bb2 |
-| 14 | not started | |
+| 14 | done (2026-10-14), committed | `src/OttoStartLauncher/`, `install/`, `Host/InstanceNames.cs`; 378 + 717 tests pass |
 
 ## Step 2 — what was built
 - `Inventory/AppEntry` (record): `AppId`, `Name` (original name), `FolderName` (null = folderless),
@@ -705,6 +708,49 @@ All five REVIEW.md findings:
   `EnvironmentRefresherTests` with a fake source and fake process environment, plus a read-only real
   registry read; `HostWindowTests` for the messages and the guard on a stand-in `HwndSource`). The
   fallback, logger and scanner-log tests were updated.
+
+## Step 14 — what was built
+- **`src/OttoStartLauncher`** (Native AOT WinExe, `net10.0-windows`, no WPF): `Launcher.Run(prefix, dir, start)`. If the
+  instance mutex exists: read the owner's pid from the `.Pid` memory block, `AllowSetForegroundWindow(pid)` (never ASFW_ANY),
+  set the toggle event → exit 0. Otherwise start `OttoStart.exe` from the launcher's folder → 1; missing app 2; start failed 3;
+  anything else 4. Never throws.
+- **`src/OttoStart/Host/InstanceNames.cs`**: the object names (mutex, toggle event, pid block), moved out of `SingleInstance`
+  and compiled into the launcher as a linked file. Names unchanged since step 7.
+- **`install/`**: `install.ps1` (checks the SDK and Desktop Runtime, publishes the app framework-dependent and the launcher AOT
+  into a temp staging folder, falls back to a ReadyToRun launcher if AOT fails, asks a running Otto Start to exit gracefully via
+  WM_ENDSESSION to its host window — never kills, replaces the install folder's contents with retries, `--register-startup`
+  unless `-NoStartup`, starts the app, opens Explorer with the launcher selected and prints pin instructions); `uninstall.ps1`
+  (graceful stop, `--unregister-startup` plus a Run-value fallback only if it points into the install folder, deletes the
+  folder, keeps `%LOCALAPPDATA%\OttoStart`); `common.ps1`; `README.md`. Refuses a non-empty folder that holds no Otto Start.
+- `HostWindow` doc comment notes the scripts depend on its title and WM_ENDSESSION behaviour. CLAUDE.md: publish, install
+  and pin-target commands, layout lines, and the rule that tests/agents only install into temp folders.
+- Tests: 8 new `LauncherTests` (names identical in app and launcher; signal while running starts nothing; signal before the
+  owner listens isn't lost; not running → starts the app from its folder; after the owner exited; missing/failed/throwing
+  start; `StartProcess` on a non-program; no owner → no pid). The launcher is referenced with `extern alias launcher`.
+
+## Step 14 — verification (2026-10-14, orchestrator; primary 2560×1440 at 100 %)
+- `dotnet build`: 0 warnings, 0 errors. `dotnet test`: 378 + 717 passed.
+- `install.ps1 -InstallDir %TEMP%\OttoStartInstallCheck -NoStartup -NoExplorer`: AOT launcher built (1.67 MB), app started.
+- Launcher from my shell, 8 runs while running: exit 0 every time, toggles alternated open/close correctly. Launcher
+  process lifetime (start → exit) 37–45 ms (the old .NET second process took 60–170 ms just to signal). Panel first frame
+  after the signal: 68 ms on the first open, 14 ms after that. The panel opened `activated True, foreground True`.
+- `uninstall.ps1` with the same folder: process exited gracefully, folder removed, no `OttoStart` Run value.
+- The cut-off implementer session's log (2026-10-13 21:38) shows the start-at-login path too: `--unregister-startup` ran during
+  its uninstall. Nothing was ever installed into the real `%LOCALAPPDATA%\Programs\OttoStart`.
+- Not done here: a real taskbar-pin click (Otto pins it; QA step 15) and the first click after a real login.
+
+## Step 14 — review fixes (2026-10-14, orchestrator)
+1. **Start at login is only removed for this folder.** `uninstall.ps1` no longer runs `--unregister-startup` (which deletes the
+   Run value whatever it points at); it removes the value only if it points into `-InstallDir`, else says it left it. `install.ps1`
+   stops only an Otto Start running from its own folder; if another copy is running it warns and doesn't start the new one.
+2. **Install marker.** install writes `.ottostart-install` into its folder (before the wipe, which keeps it). Only a missing,
+   empty, or marked folder is ever emptied (install) or removed (uninstall); the check is repeated right before the wipe.
+3. **Relative `-InstallDir`** is resolved against the PowerShell location (`Resolve-OttoStartDir`).
+4. **Elevated shells are refused** (`Assert-NotElevated`, both scripts).
+Verified (Windows PowerShell 5.1): a folder with `precious.txt` + an empty `OttoStartLauncher.exe` is refused by both scripts and
+left intact; `rel\x` after `Set-Location $env:TEMP` → `%TEMP%\rel\x`; install A (with start at login) then install B
+(`-NoStartup`): A kept running, B not started (warning); uninstall B left A's Run value and process alone; uninstall A removed
+both. Not verified: the elevated refusal itself (would need a UAC prompt); it passes in a normal shell. Tests: 378 + 717 pass.
 
 ## Step 13 — review fixes (2026-10-13)
 1. **Close on the open folder from the keyboard keeps focus.** `PanelWindow` listens for Click on the Pinned section; when the
@@ -1537,6 +1583,10 @@ All five REVIEW.md findings:
   log has the test runs.
 
 ## For the next role
+- **Reviewer (step 14):** new code in `src/OttoStartLauncher/`, `src/OttoStart/Host/InstanceNames.cs` (+ its use in
+  `SingleInstance`), `install/*.ps1`, `tests/OttoStart.Tests/OttoStartLauncher/LauncherTests.cs`. The delicate parts: the
+  install folder wipe (`Get-ChildItem | Remove-Item` inside the retry loop) and its safety check `Test-OttoStartInstallDir`, and
+  the graceful-stop path. Never install into the real `%LOCALAPPDATA%\Programs\OttoStart`.
 - **Reviewer (step 13):** new code in `src/OttoStart/Panel/{PanelNavigator,NavLayout,NavSection,NavZone,NavKey,NavPosition,NavOutcome,
   NavActionKind,TreeRow,EscapeOrder,EscapeAction,NavButton,NavButtonAutomationPeer,ItemsGroup,ItemsGroupAutomationPeer,ItemRole,
   GroupRole,LiveRegion,FocusRing}.cs`, the keyboard/mouse handling in `PanelWindow.xaml.cs`, Esc in `PanelController`, focus return

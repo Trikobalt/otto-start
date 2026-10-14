@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The taskbar pin's target (DECISIONS 2026-10-13 "The taskbar pin targets a tiny native launcher"). Native AOT, so
+       a click costs no .NET runtime start-up. WinExe: no console window flashes. Plain net10.0-windows (no Windows SDK
+       version): the WinRT projection the other projects use is not needed here and is not wanted in an AOT image. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Linked, so the launcher and the app build the object names with the same code. -->
+    <Compile Include="..\OttoStart\Host\InstanceNames.cs" Link="Host\InstanceNames.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OttoStart.Tests" />
+  </ItemGroup>
+
+</Project>
