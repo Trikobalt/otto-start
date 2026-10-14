@@ -1,89 +1,71 @@
-# Review — Step 13 (Keyboard + accessibility, app), re-review of the fixes — 2026-10-13
+# Review — step 13b: Hide uninstallers (Core)
 
-This re-review checks the working tree after the implementer's fixes for the first step 13 review. That review found
-5 issues:
-1. focus was lost after Close folder;
-2. UI Automation Invoke on power items was not covered by the DECISIONS rule;
-3. Tab focused menu items that looked armed;
-4. hover was invisible in high contrast;
-5. STATUS still said step 12 was not committed.
+Date: 2026-10-13
+Scope: uncommitted working tree — `src/OttoStart.Core/Inventory/UninstallerFilter.cs` (new),
+`src/OttoStart.Core/Inventory/StartMenuScanner.cs` (modified),
+`tests/OttoStart.Core.Tests/Inventory/UninstallerFilterTests.cs` (new),
+`tests/OttoStart.Tests/Host/InventoryScannerTests.cs` (race fix in `RequestsDuringAScan_AreMergedIntoOneFollowUp`).
+Binding rule: DECISIONS 2026-10-13 "Hide uninstaller shortcuts, like Windows".
 
-Out of scope: the 13b "Hide uninstaller shortcuts" DECISIONS amendment and the `.gitignore` line.
+## Verification performed
+- `dotnet build`: 0 warnings, 0 errors.
+- `dotnet test`: 709 + 378 passed, 0 failed.
+- Read-only real-machine scan (throwaway console program in the session scratchpad, outside the repo,
+  calling the Core reader and `UninstallerFilter`, then `new StartMenuScanner().Scan()`): exactly 8
+  shortcuts are hidden: AstroGrep, Foxit PDF Reader, ImHex, Logi Download Assistant\Uninstall, Node.js,
+  TI Connect, Netwide Assembler 3.01\Uninstall (NASM), Zoom Workplace. All 8 match on the name rule, and
+  most also match on the target rule (Uninstall.exe, or msiexec `/x {GUID}`, or `/uninstall`). Wise Program Uninstaller
+  stays visible. The full scan returns 192 apps, `IsComplete = True`, and none of them matches the filter.
 
-`dotnet build`: 0 warnings, 0 errors. `dotnet test` ran 4 times in a row: Core 326/326 and app 709/709 every time.
-The Core project alone ran 8 more times, all passing.
-Method: code reading and unit tests. I sent no synthesized input and did not start OttoStart. I did not touch
-state.json, the Start Menu folders, the Run key or any system setting.
+## Predicate vs. the rule
+- Name rule: `names.Any(n => n.Trim().StartsWith("uninstall", OrdinalIgnoreCase))` is checked against the
+  shell display name (desktop.ini localized) and the file name. The scanner passes both, so a localized
+  name or a raw file name starting with "Uninstall" hides the shortcut. This works for .lnk, advertised .lnk and .url files. Correct.
+- Target rule: the target is trimmed, unquoted and has env vars expanded, then reduced to its file name. It must
+  start with `unins` and end in `.exe`. Correct for every exe case, including `UNINS001.EXE`, quoted, `%SystemRoot%`.
+  A directory named `Uninstall\` does not count, and `AppUninstall.exe` / `WiseProgramUninstaller.exe` do not count.
+- msiexec rule: the target file name equals `msiexec.exe` (System32 and SysWOW64 both work), and an argument token
+  starting with `/` or `-` is `x…` or `uninstall`. This covers `/x {G}`, `/X{G}`, `-x`, `/qb /x a.msi`, `/uninstall`, `-Uninstall`.
+  `/i`, `/fa`, `/update` and `/l*v` are not matched. msiexec has no other option that starts with `x`, so the prefix test is sound.
+- Non-exe targets (Manual.pdf, readme.txt, help.chm) and website/store .url files stay visible (tested).
 
-## Fix verification
+## Scan change
+- The filter runs inside `ReadEntry` after the shortcut is read and returns `null`. That is the same path
+  already used for non-app files, so the root's `complete` flag is unaffected. An inventory with hidden
+  uninstallers is still complete, which is the intended effect: StartState treats any old pin, rename or
+  first-seen entry for an uninstaller AppId as uninstalled and purges it after the grace period.
+  This matches "hidden everywhere … and pinning".
+- No file I/O was added. The code only reads the shortcut, the shell display name and `FileInfo`, as before.
+  `Scan_DoesNotTouchUninstallerShortcutFiles` checks the bytes and the write time.
+- `GetDisplayName` is now called once (hoisted) instead of in the initializer. There is no behavior change,
+  and it is still inside the scan's per-file try/catch.
 
-1. **Close folder from the keyboard. Fixed.**
-   - `PanelWindow.OnPinnedClick` handles `ButtonBase.ClickEvent` on PinnedView. WPF raises Click before the button's
-     command runs, so the folder is still known.
-   - It acts only for the `CloseFolder` button while that button has keyboard focus. A mouse click never focuses it,
-     and a UI Automation Invoke without focus doesn't either, so both are untouched.
-   - At Input priority, after the panel collapses, it focuses `PanelNavigator.AfterFolderClosed`: the folder's tile,
-     else the first pinned tile, else search. The next Tab then continues from the Pinned zone.
-   - It is guarded by `IsVisible`, so it does nothing if the panel closed meanwhile.
-   - Two tests cover it in `PanelNavigatorTests`.
-2. **UI Automation Invoke on a power item. Settled.** DECISIONS now has rule (c): an explicit UI Automation Invoke,
-   which is a deliberate assistive-technology action. The code is unchanged and now matches the recorded rule.
-3. **Tab inside popup menus. Fixed.**
-   - `Key.Tab` (with or without Shift) maps to `MenuKey.Tab`. `MenuInput` swallows it when the popup itself or a menu
-     item has focus.
-   - In the rename form the focused element is a TextBox or button, so Tab is `NotHandled` and keeps cycling there.
-   - A new DECISIONS entry, "Tab inside popup menus", records this. Three new MenuInput tests cover the power menu, the
-     app menu (the arrow-reached item stays armed) and the rename form.
-4. **High-contrast hover. Fixed.**
-   - `Hover`, `HoverInPanel` and the new `HoverStrong` map to Highlight. `InkHover`, `HoverInk` and `PowerOpenInk` map
-     to HighlightText.
-   - Text inside items now uses `Panel.ItemText.Ink` instead of `Foreground`. The inherited `IsHighlighted` property,
-     set by the hover, keyboard-focus and folder-open triggers, switches that text to `HoverTextBrush`: HighlightText
-     in high contrast, null (keep the ink) in the design colours.
-   - I checked that no text inside a hoverable item still sets a plain `Foreground`. The New tag, the counts, the
-     caret and the menu glyphs all use ItemText. The All folder glyph keeps WindowText on purpose: it sits on its own
-     Window-coloured square.
-   - Live theme swaps still work: the `Ink` DynamicResource changes, which re-runs the update.
-   - New tests cover hover text, the open folder tile and every hover trigger. A new DECISIONS entry, "High-contrast
-     hover", records it.
-5. **STATUS. Fixed.** Step 12 is now shown as committed (017ef06).
-
-## Power safety, re-checked with the Tab change
-The Tab change only removes a way to reach an item. Tab is now swallowed in the power menu, and before the change a
-Tab-focused item was not armed anyway. Every path from the first review still holds:
-- Enter, held Enter or Space on ⏻ opens the menu with nothing armed.
-- A second Space goes to search.
-- Enter on an item that was not reached with the arrow keys is swallowed.
-- Hover never moves focus.
-- Narrator SetFocus doesn't arm an item.
-- Only an arrow-reached item plus Enter, a press and release on the item, or (by rule (c)) an explicit UI Automation
-  Invoke runs a command.
-
-## Test serialization
-- **The serialization is sound.** `ThemeLoading` is an xUnit `[CollectionDefinition]`. The 3 test classes that call
-  `Application.LoadComponent` on the theme XAML all carry `[Collection(ThemeLoading.Name)]`: `ThemeDictionaryTests`,
-  `HighContrastTests` (also through `ThemeResources.LoadDesignColors`) and `ScalingTests`. Those classes therefore run
-  one at a time.
-- **No other test class loads theme XAML or creates views.** The other matches for "new …View" are view models.
-- **The rest of the suite still runs in parallel.** Only those 3 classes are serialized, and the app tests still
-  take about 2 s.
+## Race fix in InventoryScannerTests
+- Sound. `started` is set inside the shortcut delegate. At that point the worker has already cleared
+  `_pending` and `_running` is true, so the 11 follow-up `Request` calls merge into `_pending` and do not start a
+  new task. `IdleAsync` returns the single `_worker` task, and it only completes after the loop has run
+  the follow-up scan, so removing the trailing `Task.Delay(50)` is safe. The follow-up scan sets `started` again, which does no harm.
 
 ## Findings
 
-1. **tests/OttoStart.Tests/Host/InventoryScannerTests.cs:71-87 (`RequestsDuringAScan_AreMergedIntoOneFollowUp`)** — The
-   test assumes the worker has started the first scan within `Task.Delay(50)`. It is a timing race (pre-existing;
-   not step 13 code). I could not reproduce the failure in 12 runs, but the code shows how it fails:
-   - The first scan runs from `Task.Run(Work)`. `Work` takes `_pending` only when a thread-pool thread picks it up.
-   - If that takes longer than 50 ms, for example while the STA rendering tests load the pool, the 11 follow-up
-     requests are OR-ed into the first scan's `_pending` (InventoryScanner.cs:50).
-   - The result is a single scan: `_results.Count == 1` and `_shortcutScans == 1`, so `Assert.Equal(2, …)` fails.
-     This matches the reported one-off failure.
-   - Fix: signal a `ManualResetEventSlim started` from the shortcuts callback before `gate.Wait()`, and wait on it
-     instead of the first `Task.Delay(50)`. The second delay is not needed, because `IdleAsync` returns the worker
-     task, which runs the follow-up in the same loop.
+1. **src/OttoStart.Core/Inventory/UninstallerFilter.cs:49** (low, correctness): `HasMsiUninstallSwitch` splits on whitespace
+   without honoring quotes, so a `-x`/`/x` inside a quoted property value counts as the removal switch.
+   Example: msiexec with `/i app.msi OPTS="run -x fast"` → hidden as an uninstaller. Nothing like this is on this machine, and msiexec
+   shortcuts with quoted property values are rare. Not blocking.
 
-No other findings.
+2. **src/OttoStart.Core/Inventory/UninstallerFilter.cs:29** (low, divergence from the DECISIONS text): the target rule requires `.exe`, but
+   DECISIONS says "its target file name starts with `unins`" with no extension condition. A shortcut "Remove Foo" → `uninstall.cmd`
+   or `uninstall.bat` stays visible. The test `OrdinaryTargets_AreNotUninstallers` deliberately keeps `uninstall.txt`/`unins000.dat` visible,
+   and the orchestrator brief says "exe". Either amend the DECISIONS wording to "unins*.exe", or also accept .bat/.cmd. A one-line decision is needed.
+
+3. **Info (rule-level, not a code defect):** the prefix rules hide the real product "Uninstall Tool" (CrystalIdea): its name starts with "Uninstall" and its exe is
+   `UninstallTool.exe`. This is exactly what the decision specifies, and it is not installed here. It is listed only so the trade-off is known.
+
+No missing tests: each rule (name and file name, trim, localized name, exe prefix, quoting, env-var expansion, every msiexec switch
+form, removal switch only counting for msiexec, non-exe targets, .url, advertised links, empty folder hidden, files untouched) has a test.
 
 ## Verdict
-**approve.** All step 13 findings are fixed or recorded, and power safety holds. The InventoryScannerTests race is
-pre-existing test flakiness, not a step 13 defect. It is worth the small fix above, but it doesn't block the commit.
+**approve** (findings 1–2 are low and optional; finding 2 needs a one-line DECISIONS clarification either way).
+
+---
+_2026-10-13, orchestrator: finding 2 resolved by wording DECISIONS as `.exe` targets (a .bat/.cmd uninstaller is still caught by the name rule when named "Uninstall…"); finding 1 (unquoted msiexec tokenizing) accepted as a known limitation, not seen on this machine._

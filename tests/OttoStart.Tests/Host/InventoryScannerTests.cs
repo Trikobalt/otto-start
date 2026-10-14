@@ -21,9 +21,10 @@ public sealed class InventoryScannerTests : IDisposable
         new() { AppId = id, Name = id, InstallDate = default, IsPackaged = packaged, AppUserModelId = packaged ? id : null };
 
     private InventoryScanner Create(Func<AppInventory>? shortcuts = null, Func<ScanResult<AppEntry>>? packaged = null,
-        ManualResetEventSlim? gate = null) =>
+        ManualResetEventSlim? gate = null, ManualResetEventSlim? started = null) =>
         new(() =>
             {
+                started?.Set();
                 gate?.Wait();
                 Interlocked.Increment(ref _shortcutScans);
                 return shortcuts?.Invoke() ?? new AppInventory([App(@"c:\a.exe")], isComplete: true);
@@ -71,14 +72,14 @@ public sealed class InventoryScannerTests : IDisposable
     public async Task RequestsDuringAScan_AreMergedIntoOneFollowUp()
     {
         using var gate = new ManualResetEventSlim(false);
-        var scanner = Create(gate: gate);
+        using var started = new ManualResetEventSlim(false);
+        var scanner = Create(gate: gate, started: started);
         scanner.Request(ScanKind.All);
-        await Task.Delay(50);
+        Assert.True(started.Wait(TimeSpan.FromSeconds(10)), "first scan never started");
         for (var i = 0; i < 10; i++)
             scanner.Request(ScanKind.Shortcuts);
         scanner.Request(ScanKind.Packaged);
         gate.Set();
-        await Task.Delay(50);
         await scanner.IdleAsync();
 
         Assert.Equal(2, _results.Count);

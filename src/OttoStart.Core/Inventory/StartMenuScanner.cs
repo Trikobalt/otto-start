@@ -6,7 +6,8 @@ namespace OttoStart.Core.Inventory;
 /// Scans Start Menu Programs folders into an <see cref="AppInventory"/>. Read-only.
 /// Includes .lnk files and .url files with an app-protocol URL (e.g. steam://); everything else
 /// (desktop.ini, web and document links, .txt, ...) is ignored (DECISIONS 2026-10-12, "Which Start
-/// Menu files count as apps"). A file that cannot be read is skipped; it never aborts the scan.
+/// Menu files count as apps"). Uninstaller shortcuts are skipped (<see cref="UninstallerFilter"/>).
+/// A file that cannot be read is skipped; it never aborts the scan.
 /// </summary>
 public sealed class StartMenuScanner
 {
@@ -231,6 +232,12 @@ public sealed class StartMenuScanner
             return null;
         }
 
+        // Uninstallers are hidden everywhere, like Windows (DECISIONS 2026-10-13).
+        var fileName = Path.GetFileNameWithoutExtension(file);
+        var name = ShortcutReader.GetDisplayName(file, fileName);
+        if (UninstallerFilter.IsUninstaller([name, fileName], info.TargetPath, info.Arguments))
+            return null;
+
         // GetCreationTimeUtc does not throw for a missing file (it returns 1601-01-01), so check:
         // the file may have been deleted since it was read.
         var fileInfo = new FileInfo(file);
@@ -240,7 +247,7 @@ public sealed class StartMenuScanner
         return new AppEntry
         {
             AppId = appId,
-            Name = ShortcutReader.GetDisplayName(file, Path.GetFileNameWithoutExtension(file)),
+            Name = name,
             FolderName = TopLevelFolderName(root, file, folderNames),
             InstallDate = new DateTimeOffset(fileInfo.CreationTimeUtc, TimeSpan.Zero),
             ShortcutPath = file,

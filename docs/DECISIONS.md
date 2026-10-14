@@ -279,7 +279,7 @@ its error line.
 ## 2026-10-13 — Hide uninstaller shortcuts, like Windows
 **Decision:** Start Menu shortcuts that are uninstallers are hidden from Otto Start everywhere:
 All list, search, Newly installed and pinning. A shortcut is an uninstaller when any of these hold:
-- its target file name starts with `unins` (covers `uninst*`, `uninstall*`, `unins000`), case-insensitive;
+- its target is an `.exe` whose file name starts with `unins` (covers `uninst*`, `uninstall*`, `unins000`), case-insensitive;
 - its target is `msiexec.exe` with an `/x` or `/uninstall` argument;
 - its name starts with "uninstall" (case-insensitive).
 Prefix rules, not "contains": Wise Program Uninstaller is a real app on Otto's machine and stays
