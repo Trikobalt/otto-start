@@ -2,6 +2,29 @@
 
 _Last updated: 2026-10-14 by implementer (hands-on fixes 2-4)_
 
+## Resume here (paused 2026-10-14)
+**Where we are:** v1 (steps 1–15) is done and committed. Otto installed it for real (`%LOCALAPPDATA%\Programs\OttoStart`,
+pinned launcher, start at login on) and is walking through the hands-on checklist one test at a time, reporting issues per
+test. Installed copy = commit 43159aa (upgrade with `install\install.ps1 -NoExplorer` after each fix round; it keeps state).
+
+**Hands-on checklist** (as given to Otto; his results so far):
+1. Open/close with the pin on each monitor — PASS after fix 1 (stale-frame flash).
+2. Click away, then the pin — PASS (works as intended).
+3. Normal use: search + launch, pin, make/rename folders, rename + Reset, drag out of a folder — round 1 fixes built
+   (fixed half-height panel, drag follower / no no-drop cursor / drop-on-empty appends, Ungroup). **Otto re-tested and
+   says "there are some dragging issues" — not described yet. Start the next session by asking Otto what they are.**
+   Rename + Reset of an app was not reported on yet.
+4. Restart: tray Exit, click the pin, pins/renames still there — not done.
+5. Sign out and in: tray icon there, first click fast — not done.
+6. Install/uninstall an app: All list updates within ~2 s — not done.
+7. Run as administrator on a desktop app (UAC, elevated window) — not done.
+8–11 (optional): high contrast, 150 % scaling, animation effects off, Narrator — not done.
+
+**Working agreement with Otto for this phase:** one test at a time; Otto describes issues, the orchestrator asks only
+what's unclear, records Otto's answers in DECISIONS.md, then implementer → reviewer → fix → commit → upgrade the install.
+Agents testing live must stop the installed copy gracefully (`Stop-OttoStart` from install/common.ps1), back up and
+restore `%LOCALAPPDATA%\OttoStart\state.json` (Otto's real pins), and restart the installed copy at the end.
+
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
 full v1 (14 steps). The orchestrator runs the cycle autonomously (DECISIONS 2026-10-12).
