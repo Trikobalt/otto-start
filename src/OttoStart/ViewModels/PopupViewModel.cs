@@ -10,8 +10,8 @@ namespace OttoStart.ViewModels;
 /// <see cref="Changed"/>. UI thread.
 /// <list type="bullet">
 /// <item>App menu: Pin to Start / Unpin from Start (by whether the app is pinned anywhere), Rename, separator, Run as
-/// administrator (disabled for packaged and .url apps), Open file location. Folder menu: Rename folder, Unpin from
-/// Start (the folder and its apps). Pin, Unpin and Rename are disabled until the state is loaded.</item>
+/// administrator (disabled for packaged and .url apps), Open file location. Folder menu: Rename folder, Ungroup (the apps
+/// back to the top level at the folder's place, DECISIONS 2026-10-14), Unpin from Start (the folder and its apps). Pin, Unpin and Rename are disabled until the state is loaded.</item>
 /// <item>Rename replaces the menu at the same anchor (<see cref="PopupChange.Replaced"/>).</item>
 /// <item>Power menu: Sign out, Sleep, Restart, Shut down, with no confirmation (like the Windows Start menu).</item>
 /// <item>Esc order: <see cref="HandleEscape"/> closes the open popup and reports true; with none open it reports
@@ -28,6 +28,7 @@ public sealed class PopupViewModel : ObservableObject
     public const string UnpinLabel = "Unpin from Start";
     public const string RenameLabel = "Rename";
     public const string RenameFolderLabel = "Rename folder";
+    public const string UngroupLabel = "Ungroup";
     public const string RunAsAdministratorLabel = "Run as administrator";
     public const string OpenFileLocationLabel = "Open file location";
     public const string SignOutLabel = "Sign out";
@@ -113,6 +114,7 @@ public sealed class PopupViewModel : ObservableObject
         var items = new List<object>
         {
             new MenuItemViewModel("RenameGlyph", RenameFolderLabel, () => StartFolderRename(key, folder.Name), editable),
+            new MenuItemViewModel("UngroupGlyph", UngroupLabel, () => CloseThenChange(s => s.UngroupFolder(key)), editable),
             new MenuItemViewModel("UnpinGlyph", UnpinLabel, () => CloseThenChange(s => s.UnpinFolder(key)), editable),
         };
         Open(PopupKind.FolderMenu, new PopupMenuViewModel(items), MenuWidth, folder);

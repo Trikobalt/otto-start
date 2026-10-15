@@ -145,6 +145,7 @@ public class ThemeDictionaryTests
     [InlineData("PinGlyph", 0xE718)]
     [InlineData("UnpinGlyph", 0xE77A)]
     [InlineData("RenameGlyph", 0xE8AC)]
+    [InlineData("UngroupGlyph", 0xECA5)]
     [InlineData("RunAsAdminGlyph", 0xE7EF)]
     [InlineData("FileLocationGlyph", 0xE838)]
     [InlineData("SignOutGlyph", 0xF3B1)]

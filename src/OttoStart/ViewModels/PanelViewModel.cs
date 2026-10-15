@@ -23,7 +23,7 @@ public sealed class PanelViewModel : ObservableObject
     private readonly TimeProvider _clock;
     private string _searchText = "";
     private double _panelWidth = 680;
-    private double _maxPanelHeight = double.PositiveInfinity;
+    private double _panelHeight = 600;
     private double _iconScale = 1;
     private StartState _state = new();
     private AppInventory _inventory = AppInventory.NotScanned;
@@ -84,11 +84,14 @@ public sealed class PanelViewModel : ObservableObject
         set => Set(ref _panelWidth, value);
     }
 
-    /// <summary>Maximum panel height in DIPs (clear area − 16); the body scrolls above it.</summary>
-    public double MaxPanelHeight
+    /// <summary>
+    /// Panel height in DIPs: fixed at half the monitor's height (capped at the clear area − 16), whatever the content;
+    /// the body scrolls.
+    /// </summary>
+    public double PanelHeight
     {
-        get => _maxPanelHeight;
-        set => Set(ref _maxPanelHeight, value);
+        get => _panelHeight;
+        set => Set(ref _panelHeight, value);
     }
 
     /// <summary>

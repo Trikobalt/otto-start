@@ -18,5 +18,8 @@ is backed by an entry in `docs/DECISIONS.md`._
 | 10 | Newly installed uses install date | Uses a stored **first-seen** date (min of install date and time first observed), so updates don't make apps "new" again. An app pinned once stays out of the section even if unpinned later. | DECISIONS: first-seen date; step 4 decisions |
 | 12 | Show all always shown; icons have radius 9/7/3 | Show all hidden at ≤ 12 entries; real icons not clipped (placeholders are) | DECISIONS: Pinned details |
 | 11 | Uninstalled apps removed from saved state on the next scan | Removed only after 24 h missing from complete scans; hidden meanwhile | DECISIONS: grace period |
+| 13 | Panel grows with its content up to work-area height − 16 | **Fixed height**: half the monitor's height (capped at work-area height − 16), the same while browsing and searching; the body scrolls | DECISIONS 2026-10-14: fixed panel height (Otto) |
+| 14 | Drag uses the system drag cursors | The dragged icon follows the cursor; no "not allowed" cursor inside Pinned; a drop on empty Pinned space appends; a drop outside Pinned cancels | DECISIONS 2026-10-14: drag feel (Otto) |
+| 15 | Folder menu: Rename folder, Unpin | Adds **Ungroup** (apps back to the top level at the folder's place) | DECISIONS 2026-10-14: Ungroup (Otto) |
 
 Everything else in the handoff README is followed as written, including its "Recommended defaults".

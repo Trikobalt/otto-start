@@ -17,8 +17,13 @@ namespace OttoStart.Panel;
 /// panel's apps) becomes a drag once the mouse moves the system drag distance (<see cref="DragGesture"/>);
 /// <see cref="DragDrop.DoDragDrop"/> then runs its modal loop until the drop, Esc or a release elsewhere. The drag takes
 /// the mouse capture from the pressed Button, so a drag never ends in a click (no launch, no folder toggle).</item>
-/// <item>The grid is the only drop target. The tile under the cursor is found by position (its whole cell, gaps
-/// included), and the view model decides the indicator from the cursor's relative X.</item>
+/// <item>The whole section is the drop target (DECISIONS 2026-10-14 "Drag feel in Pinned"): the grid, the open folder's
+/// panel, the header and the gaps all accept the drop, so the "not allowed" cursor never shows there. The tile under the
+/// cursor is found by position (its whole grid cell, gaps included), and the view model decides the indicator from the
+/// cursor's relative X; a drop on no tile appends. Outside the section nothing accepts our private data format, so a
+/// release there cancels.</item>
+/// <item>Feedback: a <see cref="DragFollower"/> (the dragged icon) follows the cursor during the whole modal loop, also
+/// outside the panel window, dimmed wherever the drop would be cancelled; the cursor stays the normal arrow.</item>
 /// </list>
 /// </summary>
 public partial class PinnedView : UserControl
@@ -30,6 +35,8 @@ public partial class PinnedView : UserControl
     private const string DragFormat = "OttoStart.PinnedDrag";
 
     private readonly DragGesture _gesture = new();
+    private DragFollower? _follower;
+    private bool _overPinned;
     private readonly DispatcherTimer _hintTimer;
     private PinnedViewModel? _viewModel;
 
@@ -54,10 +61,23 @@ public partial class PinnedView : UserControl
         PreviewMouseLeftButtonDown += OnPress;
         PreviewMouseMove += OnMove;
         PreviewMouseLeftButtonUp += (_, _) => _gesture.Reset();
-        Grid.DragEnter += OnDragOver;
-        Grid.DragOver += OnDragOver;
-        Grid.DragLeave += OnDragLeave;
-        Grid.Drop += OnDrop;
+        DragEnter += OnDragOver;
+        DragOver += OnDragOver;
+        DragLeave += OnDragLeave;
+        Drop += OnDrop;
+        GiveFeedback += OnGiveFeedback;
+        QueryContinueDrag += (_, e) =>
+        {
+            // The menu was closed mid-drag (e.g. a launcher toggle): end the drag too, or the follower would float on.
+            if (_viewModel is not { IsDragging: true })
+            {
+                e.Action = DragAction.Cancel;
+                e.Handled = true;
+                return;
+            }
+
+            _follower?.Update(_overPinned);
+        };
     }
 
     /// <summary>A drag is about to start (the panel closes any popup and stops acting on deactivation and Esc).</summary>
@@ -71,7 +91,7 @@ public partial class PinnedView : UserControl
     /// </summary>
     public void RefreshDropTarget()
     {
-        if (_viewModel is not { IsDragging: true } vm || !Grid.IsVisible || !NativeMethods.GetCursorPos(out var cursor))
+        if (_viewModel is not { IsDragging: true } vm || !NativeMethods.GetCursorPos(out var cursor))
             return;
         var (tile, relativeX) = TileAt(Grid.PointFromScreen(new Point(cursor.X, cursor.Y)));
         vm.DragOver(tile, relativeX);
@@ -82,7 +102,7 @@ public partial class PinnedView : UserControl
         switch (e.PropertyName)
         {
             case nameof(PinnedViewModel.OpenFolder) when _viewModel?.OpenFolder is not null:
-                // A folder opened: once it is laid out, scroll the body so its panel is visible (the panel may be at max height).
+                // A folder opened: once it is laid out, scroll the body so its panel is visible (the panel has a fixed height).
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
                 {
                     if (_viewModel?.OpenFolder is not null && FolderPanel.IsVisible)
@@ -161,16 +181,40 @@ public partial class PinnedView : UserControl
         try
         {
             DragStarting?.Invoke();
+            _overPinned = true;
+            if (TileIcon(button) is { } icon)
+                _follower = DragFollower.Start(icon, Mouse.GetPosition(icon));
             // Modal until the drop, Esc (WPF's default QueryContinueDrag cancels on Esc) or a release elsewhere.
             DragDrop.DoDragDrop(button, new DataObject(DragFormat, DragFormat), DragDropEffects.Move);
         }
         finally
         {
+            _follower?.Dispose();
+            _follower = null;
             _gesture.Reset();
             vm.EndDrag();
             DragEnded?.Invoke();
         }
     }
+
+    /// <summary>
+    /// The drop target under the cursor answered (raised on the drag source, wherever the cursor is): the follower moves
+    /// and dims where the drop would be cancelled (no target accepted it). The cursor is always the normal arrow.
+    /// </summary>
+    private void OnGiveFeedback(object sender, GiveFeedbackEventArgs e)
+    {
+        if (_viewModel is not { IsDragging: true })
+            return;
+        _overPinned = e.Effects != DragDropEffects.None;
+        _follower?.Update(_overPinned);
+        e.UseDefaultCursors = false;
+        NativeMethods.SetCursor(NativeMethods.LoadCursor(IntPtr.Zero, NativeMethods.IdcArrow));
+        e.Handled = true;
+    }
+
+    /// <summary>The tile's icon (the first element of its content): what the follower shows.</summary>
+    private static FrameworkElement? TileIcon(Button tile) =>
+        tile.Content is System.Windows.Controls.Panel { Children.Count: > 0 } content ? content.Children[0] as FrameworkElement : null;
 
     private void OnDragOver(object sender, DragEventArgs e)
     {
@@ -178,16 +222,24 @@ public partial class PinnedView : UserControl
         e.Effects = DragDropEffects.None;
         if (!IsOurDrag(e, out var vm))
             return;
+        if (!InVisiblePart(this, e.GetPosition(this)) || vm.IsInDraggedAppsFolder(FolderItemUnder(e)))
+        {
+            vm.ClearDropTarget();
+            return;
+        }
+
+        // Anywhere in the section accepts (no "not allowed" cursor): on a tile zone the view model shows its indicator,
+        // elsewhere the drop appends.
         var (tile, relativeX) = TileAt(e.GetPosition(Grid));
-        if (vm.DragOver(tile, relativeX) != DropIndicator.None)
-            e.Effects = DragDropEffects.Move;
+        vm.DragOver(tile, relativeX);
+        e.Effects = DragDropEffects.Move;
     }
 
     private void OnDragLeave(object sender, DragEventArgs e)
     {
         e.Handled = true;
-        // Also raised when the cursor moves between elements inside the grid: clear only when it really left.
-        if (_viewModel is { } vm && !InVisibleGrid(e.GetPosition(Grid)))
+        // Also raised when the cursor moves between elements inside the section: clear only when it really left.
+        if (_viewModel is { } vm && !InVisiblePart(this, e.GetPosition(this)))
             vm.ClearDropTarget();
     }
 
@@ -195,11 +247,31 @@ public partial class PinnedView : UserControl
     {
         e.Handled = true;
         e.Effects = DragDropEffects.None;
-        if (!IsOurDrag(e, out var vm))
+        if (!IsOurDrag(e, out var vm) || !InVisiblePart(this, e.GetPosition(this)))
             return;
+        if (vm.IsInDraggedAppsFolder(FolderItemUnder(e)))
+        {
+            vm.EndDrag();
+            return;
+        }
+
         var (tile, relativeX) = TileAt(e.GetPosition(Grid));
         if (vm.Drop(tile, relativeX).Applied)
             e.Effects = DragDropEffects.Move;
+    }
+
+    /// <summary>The view model of the open-folder panel's app tile under the cursor, or null.</summary>
+    private static FolderAppViewModel? FolderItemUnder(DragEventArgs e)
+    {
+        for (var element = e.OriginalSource as DependencyObject; element is not null; element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is FrameworkElement { DataContext: FolderAppViewModel app })
+                return app;
+            if (element is PinnedView)
+                break;
+        }
+
+        return null;
     }
 
     private bool IsOurDrag(DragEventArgs e, out PinnedViewModel vm)
@@ -210,11 +282,11 @@ public partial class PinnedView : UserControl
 
     /// <summary>
     /// The grid tile whose cell contains <paramref name="at"/> (grid coordinates), and the relative X across that cell; none
-    /// outside the grid's visible part (<see cref="InVisibleGrid"/>).
+    /// outside the grid's visible part (<see cref="InVisiblePart"/>).
     /// </summary>
     private (IPinnedTileViewModel? Tile, double RelativeX) TileAt(Point at)
     {
-        if (!InVisibleGrid(at))
+        if (!Grid.IsVisible || !InVisiblePart(Grid, at))
             return (null, 0);
         foreach (var item in Grid.Items)
         {
@@ -229,13 +301,16 @@ public partial class PinnedView : UserControl
         return (null, 0);
     }
 
-    /// <summary>Whether a grid point is in the part of the grid visible in the body's viewport (<see cref="DropHitArea"/>).</summary>
-    private bool InVisibleGrid(Point at)
+    /// <summary>
+    /// Whether a point (in <paramref name="element"/>'s coordinates) is in the part of the element visible in the body's
+    /// viewport (<see cref="DropHitArea"/>).
+    /// </summary>
+    private bool InVisiblePart(FrameworkElement element, Point at)
     {
-        var viewport = new Rect(Grid.RenderSize);
-        if (FindScroller() is { IsVisible: true } scroller && scroller.TransformToDescendant(Grid) is { } toGrid)
-            viewport = toGrid.TransformBounds(new Rect(0, 0, scroller.ViewportWidth, scroller.ViewportHeight));
-        return DropHitArea.Contains(Grid.RenderSize, viewport, at);
+        var viewport = new Rect(element.RenderSize);
+        if (FindScroller() is { IsVisible: true } scroller && scroller.TransformToDescendant(element) is { } toElement)
+            viewport = toElement.TransformBounds(new Rect(0, 0, scroller.ViewportWidth, scroller.ViewportHeight));
+        return DropHitArea.Contains(element.RenderSize, viewport, at);
     }
 
     private ScrollViewer? FindScroller()

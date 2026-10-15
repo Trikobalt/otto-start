@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-10-14 by orchestrator (step 15)_
+_Last updated: 2026-10-14 by implementer (hands-on fixes 2-4)_
 
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
@@ -24,7 +24,8 @@ findings 1-4 fixed, committed (f3e9602).
 Step 15 (QA) done 2026-10-14: verdict **ship** (docs/QA.md: 45 PASS, 1 FAIL, 4 BLOCKED). The FAIL (Ink45/Ink42 contrast) is
 fixed per DECISIONS 2026-10-14; Run as administrator for packaged apps is recorded as a known limitation. The BLOCKED
 checks need Otto (QA.md "For Otto"). **v1 is complete pending Otto's hands-on checks.**
-Otto's hands-on round started 2026-10-14 (installed for real); fixes are listed under "Hands-on fixes".
+Otto's hands-on round started 2026-10-14 (installed for real); fixes are listed under "Hands-on fixes". Fixes 2-4 (fixed
+panel height, drag feel, Ungroup) implemented 2026-10-14, not committed, ready for review; the installed copy is still the old build.
 
 ## Plan progress
 | Step | State | Notes |
@@ -722,6 +723,93 @@ All five REVIEW.md findings:
    0 and hides both windows after the third Rendering callback (250 ms timer fallback); `Show` cancels a pending hide.
    Verified by capture: no bright first frame, the fade starts from the background. Tests 378 + 717 pass. Installed copy
    upgraded with install.ps1.
+
+2. **Fixed panel height (DECISIONS 2026-10-14, overrides #13).** `PanelPlacement.Compute` now gives a fixed `HeightPx` =
+   min(monitor height / 2 (integer, rounds down), clear-area height − 2 × gap), never negative; the clear area is the work
+   area kept clear of the taskbar as before, so the cap is "work area − 16" (also with an auto-hide taskbar). `PanelGeometry`
+   lost `MaxHeightPx`/`MaxPanelHeight` and the height arguments: `PanelRect`, `PanelWindowRect` (+ slide strip) and
+   `ShadowWindowRect` are properties; `PanelHeight` (DIPs) = `HeightPx / Scale`. `PanelViewModel.MaxPanelHeight` became
+   `PanelHeight`, bound to `PanelRoot.Height` (was `MaxHeight`). `PanelController.Place` no longer measures the content on an
+   infinite Canvas; the `PanelRoot.SizeChanged → Reanchor(height)` handler is gone; `Reanchor()` places both windows from the
+   geometry (still with the slide strip while the opening animation runs, still re-placed on a DPI change). The body row is `*`,
+   so the two scrollers fill the rest and short content leaves empty space at the bottom.
+   - Decisions: half of the *physical* monitor height, so the panel is the same share of the screen at every scale (only the
+     DIP value changes); odd heights round down; no minimum height (a tiny work area gives a tiny panel, as the cap requires).
+   - Tests: `PanelPlacementTests` updated (720 px on this machine's 1440 monitors; top/left taskbars; shadow cut at the
+     monitor top when the panel nearly fills the clear area) + new: half-monitor theory (1440, 2160, odd 1441, 768 laptop,
+     short work area capped, degenerate 0), same 540 px at 100/125/150/200 %, 1366×768 at 200 % with a tall taskbar capped
+     in pixels (336 px = 168 DIPs), taskbar thickness moves only the anchor.
+   - Live (secondary 2560×1440 at 100 %, bottom taskbar): panel window (3500,664)-(4180,1384) = 720 px tall right after the
+     open, after the slide, while searching "calc" (2 results, empty space below), with no results, and after Esc cleared the
+     search; with a folder open too. Bottom edge 8 above the taskbar. Not checked live: other DPI scales, a top/side taskbar.
+3. **Drag feel in Pinned (DECISIONS 2026-10-14, overrides #14).**
+   - **Follower** (`Panel/DragFollower.cs`, pure math in `Panel/FollowerPlacement.cs`): a plain Win32 layered popup
+     (`WS_EX_LAYERED|TRANSPARENT|NOACTIVATE|TOOLWINDOW|TOPMOST`, class with `DefWindowProcW`, no managed wndproc) drawn with
+     `UpdateLayeredWindow` from a premultiplied 32-bit DIB. It shows the dragged tile's icon (the first child of the tile
+     Button's content: the app icon, or the folder's 2×2 frame) at its own size, rendered by `RenderIcon` for the scale of the
+     monitor under the cursor and rendered again when that scale changes (physical pixels, so no WPF window and no
+     WM_DPICHANGED handling). The grabbed point (DIPs from the icon's top-left at drag start) stays under the cursor. Moved
+     from `GiveFeedback` and `QueryContinueDrag` (both raised on the drag source wherever the cursor is) with `GetCursorPos`;
+     alpha 0.8 over Pinned, 0.3 elsewhere (`GiveFeedback`'s `Effects == None`). Created in `PinnedView.RunDrag` before
+     `DoDragDrop`, disposed in its `finally`. The source tile keeps its 35 % fade (the fade is on an ancestor, so the copy is
+     not faded).
+   - **Cursor:** `GiveFeedback` sets `UseDefaultCursors = false` and `SetCursor(IDC_ARROW)` throughout the drag.
+   - **Whole section is the target:** `PinnedView` itself has `AllowDrop` + a transparent background and handles
+     DragEnter/Over/Leave/Drop (was the grid only). Inside the section's visible part (`DropHitArea` on the section, so a part
+     scrolled under the header doesn't count) the effect is always Move; tile zones still come from the grid cells
+     (`TileAt`), so the 28/44/28 zones, insertion line, merge highlight, hint, auto-scroll and Esc are unchanged.
+   - **Drop on no tile → end of the top level:** new Core rule `StartState.DropAtEnd(source)` (grid entry → moved to the end,
+     key kept; app from a folder → new entry at the end, then the usual folder cleanup; already last / unknown → not applied),
+     `AppModel.DropAtEnd` (through `ChangeState`, logs "Drop: … at the end"), and `PinnedViewModel.Drop(null, x)` → the new
+     `dropAtEnd` delegate (constructor parameter, wired in `App`). A drop on the dragged tile itself still changes nothing.
+   - Decisions: "Pinned section" = the whole `PinnedView` incl. its own header row ("Pinned" / drag hint) and the open folder's
+     panel; the panel's search/header row, Newly installed and All are outside (cancel, follower dimmed). After a drop on empty
+     space while the grid is collapsed with more than 12 entries, Show all turns on so the moved item stays in sight. The
+     follower shows only the icon, not the label (the label is light text on transparent, unreadable on light windows). A
+     cursor still over the dragged tile shows no indicator but accepts (the drop there does nothing). A source hidden by a
+     re-scan mid-drag is not dropped at the end either. This replaces step 12's "No ghost adorner" decision.
+   - Tests: Core `DropTests` (+7: app/folder to the end, last entry, out of a 3-app / 2-app / last folder, unknown sources),
+     `InvariantTests` walk now mixes in `DropAtEnd` and `UngroupFolder`; app `PinnedDragTests` (+7: append, last tile, folder,
+     out of the open folder over its panel, 2-app folder collapses and closes, collapsed grid expands, vanished source),
+     `AppModelTests` (+2: saved and Changed raised; last entry / placeholder), `FollowerPlacementTests` (grab offset at 100–200 %
+     and negative coordinates, pixel size rounding, alpha), `DragFollowerTests` (the bitmap is exactly the icon's box at 100 /
+     150 / 200 %, not its offset in the tile; transparency kept).
+   - Found while verifying: a `VisualBrush` of the live icon rendered into a `RenderTargetBitmap` comes out fully transparent,
+     so `RenderIcon` renders the element itself into a bitmap covering offset + size and crops it (`CroppedBitmap`).
+   - Live (Debug build, test pins written into state.json, real input via `SendInput` with the foreground and the window under
+     each press checked first; the panel never lost the foreground): Calculator released in empty grid space → moved to the end
+     ("at the end; applied True"); the follower 34×34 px tracked the cursor at the grab offset at every waypoint; cursor = the
+     arrow at every waypoint (inside the grid, over All, over another app's window); released over the All list → nothing
+     changed (state hash equal); dragged outside the panel window over another app → follower drawn there, dimmed, then Esc →
+     drag cancelled, panel still open, follower window destroyed, state unchanged; Terminal dragged out of the open Tools folder
+     and released on the folder panel's empty space → at the end, Tools kept [Photos, Snipping Tool] and stayed open; released
+     on the Pinned header row → appended; an app dragged out of a 2-app folder and released in the folder panel's bottom
+     padding → the folder became the other app in its place, the app went to the end, the panel closed; insertion line before
+     ImHex and merge highlight onto Calculator unchanged (merge created and opened "Folder"). Not live: 125–200 % or mixed-DPI
+     monitors (both are 100 %), the collapsed-grid expand (needs > 12 pins; unit-tested).
+4. **Ungroup a pinned folder (DECISIONS 2026-10-14, overrides #15).** `StartState.UngroupFolder(key)` next to `UnpinFolder`:
+   the folder's apps replace it, in order, at its index, each with a new key; the folder (and so its name) is gone; app
+   renames and hidden (missing) apps are kept like any pinned app; false for an app key / unknown key. Menu: `PopupViewModel`
+   folder menu = Rename folder, **Ungroup**, Unpin from Start; `CloseThenChange(s => s.UngroupFolder(key))` (saved through
+   `AppModel.ChangeState`), disabled until the state is loaded like its neighbours. Glyph `UngroupGlyph` = Segoe Fluent
+   `ECA5` ("Tiles"; checked present in SegoeIcons.ttf). Keyboard and UI Automation come from the shared menu item template
+   (arrow keys, Enter, Button + Invoke).
+   - Tests: Core `UngroupTests` (position, order at first/last/middle, folder and its name removed, app rename kept, unique
+     new keys, hidden apps kept, unknown keys, saved and reloaded without the name), `PopupViewModelTests` (menu order and
+     glyphs, Ungroup applies once and closes, disabled before load), `AppModelTests` (through ChangeState, saved, renamed folder's
+     name gone from state.json), `ThemeDictionaryTests` (glyph).
+   - Live: right-click "Folder" → menu Rename folder / Ungroup / Unpin from Start with the glyph; Down, Down → focus on
+     "Ungroup" (UIA Button with Invoke), Enter → PuTTY and Visual Studio in the folder's place, saved, focus back in the search
+     field. Mouse click on Ungroup for "Tools" → Photos, Snipping Tool in its place; "Tools" gone from state.json.
+   - Tests total: Core 393 (was 378), app 757 (was 717); `dotnet build` 0 warnings.
+   - Left on the machine: state.json restored byte-identical (SHA-256 `3E28C760…1D81`, checked before the restart and after
+     the installed copy's first scan), the installed copy restarted from `%LOCALAPPDATA%\Programs\OttoStart` (one real
+     process; the 0-thread snapshot entry from Known issues appeared again), screenshots deleted, nothing installed, no Run
+     key or settings touched. The log has the test runs.
+
+5. **Review fixes (2026-10-14, orchestrator):** letting go over the dragged app's own folder (itself or a sibling) changes
+   nothing; a drag whose menu was closed mid-drag is cancelled in QueryContinueDrag. Tests 393 + 758 pass. Installed copy
+   upgraded with install.ps1; Otto to re-run test 3.
 
 ## Step 14 — what was built
 - **`src/OttoStartLauncher`** (Native AOT WinExe, `net10.0-windows`, no WPF): `Launcher.Run(prefix, dir, start)`. If the
@@ -1597,6 +1685,20 @@ both. Not verified: the elevated refusal itself (would need a UAC prompt); it pa
   log has the test runs.
 
 ## For the next role
+- **Reviewer (hands-on fixes 2–4, 2026-10-14, uncommitted):** files: `src/OttoStart/Panel/{PanelPlacement,PanelGeometry,
+  PanelController,PanelWindow.xaml}`, `ViewModels/PanelViewModel` (fixed height); `Panel/{DragFollower,FollowerPlacement}.cs`
+  (new), `Panel/PinnedView.xaml(.cs)`, `ViewModels/PinnedViewModel` (drop on no tile), `Host/AppModel.DropAtEnd`, `App.xaml.cs`,
+  `Interop/NativeMethods` (follower interop block); `Core/State/StartState.{DropAtEnd,UngroupFolder}`, `ViewModels/PopupViewModel`,
+  `Theme/Glyphs.xaml`; tests in `tests/OttoStart.Core.Tests/State/{UngroupTests,DropTests,InvariantTests}`,
+  `tests/OttoStart.Tests/{Panel/{PanelPlacementTests,FollowerPlacementTests,DragFollowerTests},ViewModels/{PinnedDragTests,
+  PopupViewModelTests},Host/AppModelTests,Theme/ThemeDictionaryTests}`. Delicate parts: (1) `DragFollower`'s native resources
+  (window class registered once per process, DIB selected into a memory DC, everything released in `Dispose`, which runs in
+  `RunDrag`'s `finally`) and `UpdateLayeredWindow` with a NULL size/source for plain moves; (2) the cursor override in
+  `PinnedView.OnGiveFeedback` and the follower's dim state, which relies on `GiveFeedback.Effects` (None wherever no target
+  accepts our private format); (3) `PinnedView`'s drop handlers now on the whole section (AllowDrop is inherited) with the
+  visible-part check on the section and the tile lookup still on the grid; (4) `PinnedViewModel.Drop(null, …)` now applies a
+  drop (append) instead of doing nothing; (5) the panel no longer re-anchors on content size changes, so anything that
+  relied on `PanelRoot.SizeChanged` moving the windows is gone.
 - **Reviewer (step 14):** new code in `src/OttoStartLauncher/`, `src/OttoStart/Host/InstanceNames.cs` (+ its use in
   `SingleInstance`), `install/*.ps1`, `tests/OttoStart.Tests/OttoStartLauncher/LauncherTests.cs`. The delicate parts: the
   install folder wipe (`Get-ChildItem | Remove-Item` inside the retry loop) and its safety check `Test-OttoStartInstallDir`, and

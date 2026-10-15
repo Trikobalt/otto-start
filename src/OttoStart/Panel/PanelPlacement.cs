@@ -4,10 +4,11 @@ namespace OttoStart.Panel;
 /// The panel's size and position on a monitor (handoff "Shell and window", overrides #6). Pure math on
 /// physical pixels, so it is unit-tested; <see cref="ScreenQuery"/> supplies the real monitor data.
 /// <list type="bullet">
-/// <item>Width = min(680, 94% of the clear area's width); max height = clear height − 16 (8 above and below).</item>
+/// <item>Width = min(680, 94% of the clear area's width).</item>
+/// <item>Height (fixed, DECISIONS 2026-10-14, overrides #13) = half the monitor's height (the whole monitor, not the work
+/// area), capped at clear height − 16 (8 above and below). It doesn't change with the content.</item>
 /// <item>Bottom taskbar (and no taskbar): centred, bottom edge 8 above the taskbar. Top taskbar: centred, top
-/// edge 8 below it, growing downwards. Left/right taskbar: 8 from the taskbar, bottom edge 8 above the
-/// bottom of the screen.</item>
+/// edge 8 below it. Left/right taskbar: 8 from the taskbar, bottom edge 8 above the bottom of the screen.</item>
 /// <item>The clear area is the work area, also kept clear of the taskbar itself: with an auto-hide taskbar
 /// the work area is the whole monitor, so the taskbar's thickness is taken off its edge.</item>
 /// </list>
@@ -40,7 +41,7 @@ public static class PanelPlacement
         var clear = ClearArea(monitor, workArea, taskbar);
         var gap = Px(Gap, scale);
         var width = Math.Max(0, Math.Min(Px(MaxWidth, scale), (int)Math.Round(clear.Width * WidthFraction)));
-        var maxHeight = Math.Max(0, clear.Height - 2 * gap);
+        var height = Math.Max(0, Math.Min(monitor.Height / 2, clear.Height - 2 * gap));
 
         var left = edge switch
         {
@@ -51,7 +52,7 @@ public static class PanelPlacement
         var anchor = edge == TaskbarEdge.Top ? clear.Top + gap : clear.Bottom - gap;
 
         var shadow = new PixelRect(Px(ShadowSide, scale), Px(ShadowAbove, scale), Px(ShadowSide, scale), Px(ShadowBelow, scale));
-        return new PanelGeometry(scale, edge, clear, left, anchor, width, maxHeight, Px(Slide, scale), shadow);
+        return new PanelGeometry(scale, edge, clear, left, anchor, width, height, Px(Slide, scale), shadow);
     }
 
     /// <summary>

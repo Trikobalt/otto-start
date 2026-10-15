@@ -1,73 +1,73 @@
-# Review — Step 14 (Launcher + install) — 2026-10-14
+# Review: hands-on fixes 2–4 (fixed panel height, drag feel in Pinned, Ungroup)
 
-Scope: uncommitted working tree (`install/*`, `src/OttoStartLauncher/*`, `src/OttoStart/Host/InstanceNames.cs`,
-`SingleInstance`/`HostWindow` edits, `tests/OttoStart.Tests/OttoStartLauncher/LauncherTests.cs`, CLAUDE.md, sln, csproj).
+_2026-10-14, reviewer. Scope: uncommitted working tree (24 modified, 5 untracked files; bin/obj ignored). Spec: DECISIONS
+2026-10-14 "Fixed panel height", "Drag feel in Pinned", "Ungroup a pinned folder"; overrides #13–15._
 
-Verified by the reviewer:
-- `dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 378, app 717, all pass.
-- Under **Windows PowerShell 5.1** (`powershell.exe`, 5.1.26100): `install.ps1 -InstallDir %TEMP%\OttoStartReviewInstall
-  -NoStartup -NoExplorer` built the AOT launcher, installed and started the app; the launcher returned exit 0 twice (log:
-  "Toggle requested" → panel opened, then "Panel closed (toggle)"); `uninstall.ps1 -InstallDir` the same folder: the log shows
-  "Session ending: exiting" → "Stopped" (so `Model.Save` ran through `ResidentHost.Dispose`), then "Startup unregistered",
-  folder removed, no OttoStart process and no `OttoStart` Run value left. (Nothing was installed or registered beforehand, so no
-  real registration was affected.)
-- Graceful stop: `HostWindow.Hook` → `SessionEnded(true)` → `ResidentHost.Exit` → `Dispose` (saves) → `ExitRequested` →
-  `App` disposes the panel and calls `Shutdown(0)`. Correct, and it doesn't need a WM_QUERYENDSESSION first.
-- Launcher vs `SingleInstance` second-process path: same names (linked file, tested), same create-or-open event, so a click
-  while the app starts is queued (tested), and ASFW only to the published pid. While the app is exiting (host disposed, mutex
-  not yet released) a click is lost; that window is milliseconds and harmless. No defect found in the launcher.
+`dotnet build`: 0 warnings, 0 errors. `dotnet test`: Core 393 passed, app 757 passed, 0 failed. The app was not run; nothing
+was sent to the desktop.
 
-## Findings (most severe first)
+## Findings
 
-1. **install/uninstall.ps1:41 + src/OttoStart/Host/StartupRegistration.cs:48 — uninstalling *any* install folder deletes the
-   real start-at-login registration.** `--unregister-startup` "removes the Run value, whatever it points at"; only the script's
-   fallback (line 46-50) checks that the value points into `$InstallDir`, and it runs after the unconditional one. Scenario:
-   Otto's real install at `%LOCALAPPDATA%\Programs\OttoStart` is registered; an agent follows CLAUDE.md ("use `-InstallDir
-   <temp dir>` and run the matching uninstall afterwards") → `uninstall.ps1 -InstallDir %TEMP%\X` → the Run value
-   `"…\Programs\OttoStart\OttoStart.exe"` is deleted → Otto Start no longer starts at login. (My run's log shows "Startup
-   unregistered" from the temp uninstall.) Combined with install.ps1:229 `Stop-OttoStart` with no `-UnderPath`, a temp test
-   install also stops Otto's real running instance and the temp uninstall never restarts it. Fix: in uninstall, only
-   unregister when the Run value points into `$InstallDir` (drop the unconditional `--unregister-startup`, or make
-   `Unregister` delete only when `IsRegistered`); CLAUDE.md's "it removes the Run value" then needs rewording.
+1. **src/OttoStart/ViewModels/PinnedViewModel.cs:296** (with `PinnedView.xaml.cs:241`, `TileAt` only looks at grid cells):
+   a drop of an **open-folder app on its own tile** (or on any other app in the same folder panel) counts as "no tile" and
+   moves the app out of the folder to the end of the top level. Example: folder [A, B] is open. Press A, move 5 px (past the
+   drag threshold), change your mind and let go on A. A leaves the folder, the folder turns into B, the panel closes, and
+   this is saved. A grid tile let go on itself does nothing (`IndicatorFor` line 340 returns None when target == source,
+   and `Drop` then does nothing). STATUS says "A drop on the dragged tile itself still changes nothing", but that holds only
+   for grid sources. The spec's "a drop that hits no tile zone… from an open folder moves the app out" covers the folder
+   panel's empty space. Letting go on the very tile you started from is an accidental drag, not a request to move it, so
+   it should be a no-op. Smallest fix: in `OnDrop`/`Drop`, ignore the drop when the cursor is over the source's own
+   folder-panel tile (hit-test the `FolderAppViewModel` under the cursor and compare with `_drag`). A test should cover
+   it. Related, for Otto rather than a defect: dropping a folder app on a **sibling** in its own folder (an attempt to
+   reorder inside the folder) also takes it out. With a 2-app folder that breaks the folder up. This is the literal spec,
+   but it is easy to do by accident.
 
-2. **install/common.ps1:120-130 (used at install.ps1:190/240 and uninstall.ps1:28/56) — the wipe guard accepts any folder
-   that contains a file named `OttoStart.exe` or `OttoStartLauncher.exe`.** Reproduced: a temp folder holding
-   `precious.txt` and an empty `OttoStartLauncher.exe` → `Test-OttoStartInstallDir` returns `True`. Scenario: Otto once ran the
-   documented `dotnet publish src/OttoStart -c Release -o C:\Tools` (CLAUDE.md "Publish"), or copied the launcher into
-   `Downloads`; `install.ps1 -InstallDir C:\Tools` then deletes every other file and subfolder in `C:\Tools`
-   (`Get-ChildItem | Remove-Item -Recurse -Force`), and `uninstall.ps1 -InstallDir C:\Tools` deletes the whole folder. Fix:
-   have install write a marker/manifest (e.g. `.ottostart-install` listing the files it copied) and treat only an empty
-   folder or a folder with that marker as safe; on upgrade remove only files from the old manifest (or require the marker
-   before the wipe). The check is also done ~minutes before the wipe (before the build), so re-check right before line 240.
+2. **src/OttoStart/Panel/PinnedView.xaml.cs:69 / :195**: if the menu is hidden during a drag, the follower stays on
+   screen, undimmed, until the mouse button is released. Example: during a drag, `PanelController.Toggle` runs. That
+   happens on a launcher signal, e.g. Win+<n> for the pinned launcher, which the OLE modal loop still pumps. Then
+   `Hide → ResetTransientState → EndDrag` sets `IsDragging` to false. `OnGiveFeedback` now returns early: no cursor
+   override and no dimming. But `QueryContinueDrag` keeps calling `_follower.Update(_overPinned)` with the last value
+   (true). So the icon floats over the desktop at 80 % alpha ("letting go drops here") with the menu gone. Letting go
+   then does nothing (`IsOurDrag` is false), and only then is the follower disposed. Nothing leaks, because `Dispose`
+   still runs in `finally`, but the feedback is wrong. Fix: in the `QueryContinueDrag` handler, when `_viewModel` is not
+   dragging, set `e.Action = DragAction.Cancel` (this ends the loop and disposes the follower), or at least dispose the
+   follower. Low severity: it needs a keyboard toggle while the mouse button is held.
 
-3. **install/install.ps1:175, uninstall.ps1:26 — a relative `-InstallDir` resolves against the process's current directory,
-   not the PowerShell location.** Verified in 5.1 and 7: after `Set-Location C:\Windows`, `[IO.Path]::GetFullPath('foo')`
-   returned `<process start dir>\foo`. Scenario: in an open PowerShell window started in `C:\Users\Otto`, Otto `cd`s to the
-   project and runs `.\install\install.ps1 -InstallDir apps\OttoStart` (README says "Run these from the project root in
-   PowerShell") → installs into `C:\Users\Otto\apps\OttoStart` instead; with uninstall, a relative path may hit (and, per
-   finding 2, delete) a different folder than the one named. Fix: resolve with
-   `$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InstallDir)`.
-
-4. **install/install.ps1:276 + common.ps1:73-76 — running install from an elevated PowerShell starts Otto Start elevated,
-   and later scripts can't see or stop it.** `Start-Process` from an elevated shell starts the app at high integrity. Then
-   (a) its mutex/event carry a High label, so the medium-integrity taskbar launcher's `EventWaitHandle` open for modify is
-   denied → exit 4, clicks do nothing; (b) a later non-elevated install: `$_.Path` of an elevated process is unreadable, so
-   `Get-OttoStartProcess` drops it, `Stop-OttoStart` returns `$true`, and the wipe deletes every unlocked file in the install
-   folder, retries for 60 s on the locked exe/DLLs and throws, leaving a half-deleted install (and even if found, UIPI blocks
-   the WM_ENDSESSION). Fix: refuse to run elevated (check `WindowsPrincipal.IsInRole(Administrator)` with a clear message), or
-   at least start the app unelevated (e.g. via `explorer.exe "<app>"`).
-
-## Not findings (checked)
-- PowerShell 5.1 compatibility: the Add-Type C# compiles under the 5.1 (C# 5) compiler, and the whole install/uninstall cycle
-  ran under `powershell.exe` 5.1.
-- uninstall's fallback Run-value check (`Trim('"').StartsWith(dir + '\')`) is correct for the value format `"<path>"`.
-- Tests: `LauncherTests` cover the launcher's paths well; the scripts have no automated tests (acceptable for this step, but
-  findings 1-3 are each a one-line Pester-free check worth a manual re-run after fixing).
+## Checked, no defect found
+- **DragFollower native lifetime:** HWND, memory DC and DIB are all released in `Dispose`, which runs in `RunDrag`'s
+  `finally` on every exit: drop, Esc (default `QueryContinueDrag` cancel, not overridden), release outside, and an
+  exception from `DoDragDrop`. On a scale change the old DIB is selected out (the stock bitmap goes back) before
+  `DeleteObject`. The failure paths (`Create` false, `CreateDIBSection` failing) dispose or skip cleanly. The window
+  class is registered once per process. If the app exits mid-drag, the process teardown destroys the window. The
+  transparent, layered, no-activate style keeps it out of `WindowFromPoint` and OLE target lookup.
+- **DPI:** the process is per-monitor v2, so `GetCursorPos` is physical. The scale comes from the monitor under the
+  cursor. The bitmap is rendered at 96 × scale and re-rendered when the scale changes. The grab offset is kept in DIPs
+  and converted with that same scale.
+- **Cursor:** the arrow is forced only inside `GiveFeedback` while `IsDragging` is true. Nothing persists after
+  `DoDragDrop` returns: the next `WM_SETCURSOR` of whatever window is under the cursor restores its own cursor.
+- **Whole-section target:** `AllowDrop` is inherited only inside `PinnedView`. A drop on the Pinned header/hint row or
+  the folder panel's Close button bubbles to `OnDrop` and appends, as decided, without clicking anything. Drags from
+  outside sources (files from Explorer etc.) fail `IsOurDrag` (private format) and get `Effects = None`. A part
+  scrolled out of view is excluded by `InVisiblePart(this, …)`.
+- **`Drop(null)`:** the only production caller is `PinnedView.OnDrop`. `RefreshDropTarget` and `DragLeave` call
+  `DragOver`/`ClearDropTarget`, not `Drop`. A vanished source and an unloaded state still do nothing. Old tests were
+  updated (PinnedDragTests 410–506).
+- **Fixed height:** `monitor.Height / 2` is capped at clear height − 2 × gap. Taskbar on any edge only moves the anchor
+  (`PanelRect` hangs down from a top anchor, otherwise stands on it). The slide strip and shadow are derived from the
+  fixed `PanelRect`. A DPI change re-places through `Place`. No code is left that resizes on content (`SizeChanged`
+  handler, infinite measure, `MaxPanelHeight`/`MaxHeightPx` and `ActualHeight` uses are all gone). The body row is `*`
+  for both scrollers.
+- **Ungroup:** the apps go in at the folder's index, in folder order, each with a new key. `CleanUp` keeps keys unique.
+  The folder name is gone. App renames, `Launched`, first-seen and the pinned-once state are untouched (the apps stay
+  pinned, so Newly installed is unaffected). It is saved through `ChangeState`. An open folder that is ungrouped closes
+  through `Update`'s open-folder check. Menu order is Rename folder / Ungroup / Unpin, disabled with its neighbours
+  until the state is loaded.
 
 ## Verdict
-**approve with fixes** — the launcher and the graceful stop are correct; fix findings 1-3 (registration loss and two
-folder-deletion risks) before Otto runs the installer for real; 4 is a smaller, guard-only fix.
+**approve with fixes**: fix finding 1, so that letting go on its own folder-panel tile is a no-op, and add a test for
+it. Finding 2 is optional but cheap.
 
 ---
-_2026-10-14, orchestrator: all four findings fixed in the scripts (see STATUS "Step 14 — review fixes"); verified by re-running the
-guard, relative-path and two-copy install/uninstall checks under Windows PowerShell 5.1._
+_2026-10-14, orchestrator: finding 1 fixed (`PinnedViewModel.IsInDraggedAppsFolder`, used by `PinnedView` DragOver/Drop; the sibling
+case decided the same way, DECISIONS 2026-10-14 "Letting go inside the app's own open folder changes nothing"; test added).
+Finding 2 fixed: `QueryContinueDrag` cancels the drag once the view model is no longer dragging. Tests 393 + 758 pass._

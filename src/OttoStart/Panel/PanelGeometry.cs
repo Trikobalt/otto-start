@@ -2,9 +2,9 @@ namespace OttoStart.Panel;
 
 /// <summary>
 /// Where the panel goes on one monitor (result of <see cref="PanelPlacement.Compute"/>). Pixel values are
-/// physical pixels of that monitor; <see cref="PanelWidth"/> and <see cref="MaxPanelHeight"/> are the same
-/// sizes in DIPs at <see cref="Scale"/>, for the XAML. The panel's height follows its content, so the
-/// rectangles are functions of the current height.
+/// physical pixels of that monitor; <see cref="PanelWidth"/> and <see cref="PanelHeight"/> are the same
+/// sizes in DIPs at <see cref="Scale"/>, for the XAML. The panel's height is fixed (DECISIONS 2026-10-14
+/// "Fixed panel height"): it does not follow its content, the body scrolls.
 /// </summary>
 public sealed record PanelGeometry(
     double Scale,
@@ -13,17 +13,17 @@ public sealed record PanelGeometry(
     int Left,
     int Anchor,
     int WidthPx,
-    int MaxHeightPx,
+    int HeightPx,
     int SlidePx,
     PixelRect ShadowExtentPx)
 {
     /// <summary>Panel width in DIPs (exactly <see cref="WidthPx"/> at <see cref="Scale"/>).</summary>
     public double PanelWidth => WidthPx / Scale;
 
-    /// <summary>Maximum panel height in DIPs; above it the body scrolls.</summary>
-    public double MaxPanelHeight => MaxHeightPx / Scale;
+    /// <summary>Panel height in DIPs (exactly <see cref="HeightPx"/> at <see cref="Scale"/>).</summary>
+    public double PanelHeight => HeightPx / Scale;
 
-    /// <summary>The panel grows downwards from a top taskbar; everywhere else it grows upwards.</summary>
+    /// <summary>The panel hangs down from a top taskbar; everywhere else it stands on its bottom edge.</summary>
     public bool AnchoredAtTop => Edge == TaskbarEdge.Top;
 
     /// <summary>
@@ -34,31 +34,23 @@ public sealed record PanelGeometry(
 
     public int ToPixels(double dip) => (int)Math.Round(dip * Scale);
 
-    /// <summary>The visible panel for a content height in pixels (clamped to the maximum).</summary>
-    public PixelRect PanelRect(int heightPx)
-    {
-        var height = Math.Clamp(heightPx, 0, MaxHeightPx);
-        return AnchoredAtTop
-            ? PixelRect.FromSize(Left, Anchor, WidthPx, height)
-            : new PixelRect(Left, Anchor - height, Left + WidthPx, Anchor);
-    }
+    /// <summary>The visible panel.</summary>
+    public PixelRect PanelRect => AnchoredAtTop
+        ? PixelRect.FromSize(Left, Anchor, WidthPx, HeightPx)
+        : new PixelRect(Left, Anchor - HeightPx, Left + WidthPx, Anchor);
 
     /// <summary>
-    /// The panel window: exactly the panel, plus the slide distance on the side the opening animation starts
-    /// from so the moving panel isn't cut off. That strip is fully transparent, so clicks go through it.
+    /// The panel window while the opening slide runs: the panel plus the slide distance on the side the animation
+    /// starts from so the moving panel isn't cut off. That strip is fully transparent, so clicks go through it.
     /// </summary>
-    public PixelRect PanelWindowRect(int heightPx)
-    {
-        var panel = PanelRect(heightPx);
-        return AnchoredAtTop ? panel.Inflate(0, SlidePx, 0, 0) : panel.Inflate(0, 0, 0, SlidePx);
-    }
+    public PixelRect PanelWindowRect => AnchoredAtTop ? PanelRect.Inflate(0, SlidePx, 0, 0) : PanelRect.Inflate(0, 0, 0, SlidePx);
 
     /// <summary>
     /// The click-through shadow window behind the panel: the panel plus the shadow's reach, cut to the
     /// clear area so the shadow never covers the taskbar or spills onto another monitor.
     /// </summary>
-    public PixelRect ShadowWindowRect(int heightPx) =>
-        PanelRect(heightPx)
+    public PixelRect ShadowWindowRect =>
+        PanelRect
             .Inflate(ShadowExtentPx.Left, ShadowExtentPx.Top, ShadowExtentPx.Right, ShadowExtentPx.Bottom)
             .Intersect(ClearArea);
 }

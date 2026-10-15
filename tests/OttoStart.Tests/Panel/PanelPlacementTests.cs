@@ -19,12 +19,12 @@ public class PanelPlacementTests
         Assert.Equal(680, g.PanelWidth);
         Assert.Equal(940, g.Left); // (2560 − 680) / 2
         Assert.Equal(1384, g.Anchor); // 1392 − 8
-        Assert.Equal(1376, g.MaxHeightPx); // 1392 − 16
-        Assert.Equal(1376, g.MaxPanelHeight);
+        Assert.Equal(720, g.HeightPx); // half of the 1440 monitor
+        Assert.Equal(720, g.PanelHeight);
         Assert.False(g.AnchoredAtTop);
         Assert.Equal(16, g.SlideFrom);
 
-        Assert.Equal(new PixelRect(940, 1298, 1620, 1384), g.PanelRect(86));
+        Assert.Equal(new PixelRect(940, 664, 1620, 1384), g.PanelRect);
     }
 
     [Theory]
@@ -40,8 +40,8 @@ public class PanelPlacementTests
         Assert.Equal(panelPx, g.WidthPx);
         Assert.Equal(680, g.PanelWidth, 3);
         Assert.Equal(height - bar - gapPx, g.Anchor);
-        Assert.Equal(height - bar - 2 * gapPx, g.MaxHeightPx);
-        Assert.Equal(g.MaxHeightPx / scale, g.MaxPanelHeight, 6);
+        Assert.Equal(height / 2, g.HeightPx); // the fixed height is half the monitor in physical pixels at any scale
+        Assert.Equal(height / 2 / scale, g.PanelHeight, 6);
         Assert.Equal((width - panelPx) / 2, g.Left);
         Assert.Equal((int)Math.Round(16 * scale), g.SlidePx);
     }
@@ -76,7 +76,7 @@ public class PanelPlacementTests
 
         Assert.Equal(-1920 + (1920 - 680) / 2, g.Left);
         Assert.Equal(824, g.Anchor);
-        Assert.Equal(1032 - 16, g.MaxHeightPx); // work area 1032 high
+        Assert.Equal(540, g.HeightPx); // half the 1080 monitor
     }
 
     [Theory]
@@ -89,7 +89,7 @@ public class PanelPlacementTests
         Assert.Equal(TaskbarEdge.Bottom, g.Edge);
         Assert.Equal(new PixelRect(0, 0, 2560, 1392), g.ClearArea);
         Assert.Equal(1384, g.Anchor);
-        Assert.Equal(1376, g.MaxHeightPx);
+        Assert.Equal(720, g.HeightPx);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class PanelPlacementTests
 
         Assert.Equal(TaskbarEdge.Bottom, g.Edge);
         Assert.Equal(1432, g.Anchor);
-        Assert.Equal(1424, g.MaxHeightPx);
+        Assert.Equal(720, g.HeightPx);
     }
 
     [Fact]
@@ -112,8 +112,8 @@ public class PanelPlacementTests
         Assert.Equal(-16, g.SlideFrom);
         Assert.Equal(940, g.Left);
         Assert.Equal(56, g.Anchor);
-        Assert.Equal(new PixelRect(940, 56, 1620, 156), g.PanelRect(100));
-        Assert.Equal(new PixelRect(940, 40, 1620, 156), g.PanelWindowRect(100)); // slide strip above
+        Assert.Equal(new PixelRect(940, 56, 1620, 776), g.PanelRect);
+        Assert.Equal(new PixelRect(940, 40, 1620, 776), g.PanelWindowRect); // slide strip above
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public class PanelPlacementTests
         Assert.Equal(TaskbarEdge.Left, g.Edge);
         Assert.Equal(70, g.Left);
         Assert.Equal(1432, g.Anchor);
-        Assert.Equal(1424, g.MaxHeightPx);
+        Assert.Equal(new PixelRect(70, 712, 750, 1432), g.PanelRect);
     }
 
     [Fact]
@@ -147,13 +147,61 @@ public class PanelPlacementTests
     public void EdgeOf_FromShapeAndPosition(int left, int top, int right, int bottom, TaskbarEdge expected) =>
         Assert.Equal(expected, PanelPlacement.EdgeOf(Monitor, new PixelRect(left, top, right, bottom)));
 
-    [Fact]
-    public void PanelRect_ClampsToMaxHeight_AndGrowsUpwards()
+    [Theory]
+    [InlineData(1440, 1392, 720)]  // this machine: half the monitor
+    [InlineData(2160, 2112, 1080)] // tall 4K monitor
+    [InlineData(1441, 1393, 720)]  // odd height: rounded down
+    [InlineData(768, 720, 384)]    // small laptop: still half
+    [InlineData(600, 300, 284)]    // tall taskbar / short work area: capped at work area − 16
+    [InlineData(400, 10, 0)]       // degenerate work area: never negative
+    public void FixedHeight_HalfTheMonitor_CappedAtTheWorkAreaMinus16(int monitorHeight, int workHeight, int expected)
     {
-        var g = PanelPlacement.Compute(Monitor, Work, BottomBar, 1.0);
+        var monitor = new PixelRect(0, 0, 1920, monitorHeight);
+        var g = PanelPlacement.Compute(monitor, new PixelRect(0, 0, 1920, workHeight),
+            new PixelRect(0, workHeight, 1920, monitorHeight), 1.0);
 
-        Assert.Equal(new PixelRect(940, 8, 1620, 1384), g.PanelRect(5000));
-        Assert.Equal(new PixelRect(940, 1384, 1620, 1384), g.PanelRect(-3));
+        Assert.Equal(expected, g.HeightPx);
+        Assert.Equal(expected, g.PanelRect.Height);
+        Assert.Equal(workHeight - 8, g.PanelRect.Bottom);
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1.25)]
+    [InlineData(1.5)]
+    [InlineData(2.0)]
+    public void FixedHeight_IsTheSameShareOfTheMonitorAtEveryScale(double scale)
+    {
+        // 1920x1080 with a 48 DIP taskbar: the panel is 540 physical pixels at any scale; only the DIP value changes.
+        var bar = (int)Math.Round(48 * scale);
+        var monitor = new PixelRect(0, 0, 1920, 1080);
+        var g = PanelPlacement.Compute(monitor, new PixelRect(0, 0, 1920, 1080 - bar), new PixelRect(0, 1080 - bar, 1920, 1080), scale);
+
+        Assert.Equal(540, g.HeightPx);
+        Assert.Equal(540 / scale, g.PanelHeight, 6);
+        Assert.Equal(1080 - bar - (int)Math.Round(8 * scale), g.PanelRect.Bottom);
+    }
+
+    [Fact]
+    public void FixedHeight_SmallMonitorAtHighScale_CappedInPixels()
+    {
+        // 1366x768 at 200 % with a 400 px taskbar: half = 384 px, but the work area leaves 368 − 2 × 16 px = 336.
+        var monitor = new PixelRect(0, 0, 1366, 768);
+        var g = PanelPlacement.Compute(monitor, new PixelRect(0, 0, 1366, 368), new PixelRect(0, 368, 1366, 768), 2.0);
+
+        Assert.Equal(336, g.HeightPx);
+        Assert.Equal(168, g.PanelHeight);
+    }
+
+    [Fact]
+    public void FixedHeight_IndependentOfTheWorkAreaWhenItFits()
+    {
+        // Same monitor, taskbar 48 vs 96 high: the height stays half the monitor, only the anchor moves.
+        var thin = PanelPlacement.Compute(Monitor, Work, BottomBar, 1.0);
+        var thick = PanelPlacement.Compute(Monitor, new PixelRect(0, 0, 2560, 1344), new PixelRect(0, 1344, 2560, 1440), 1.0);
+
+        Assert.Equal(thin.HeightPx, thick.HeightPx);
+        Assert.Equal(thin.Anchor - 48, thick.Anchor);
     }
 
     [Fact]
@@ -161,7 +209,7 @@ public class PanelPlacementTests
     {
         var g = PanelPlacement.Compute(Monitor, Work, BottomBar, 1.5);
 
-        Assert.Equal(g.PanelRect(129).Inflate(0, 0, 0, 24), g.PanelWindowRect(129));
+        Assert.Equal(g.PanelRect.Inflate(0, 0, 0, 24), g.PanelWindowRect);
     }
 
     [Fact]
@@ -169,19 +217,22 @@ public class PanelPlacementTests
     {
         var g = PanelPlacement.Compute(Monitor, Work, BottomBar, 1.0);
 
-        // Panel (940,1298)-(1620,1384): 90 to the sides, 60 above, 120 below but only down to the work area.
-        Assert.Equal(new PixelRect(850, 1238, 1710, 1392), g.ShadowWindowRect(86));
+        // Panel (940,664)-(1620,1384): 90 to the sides, 60 above, 120 below but only down to the work area.
+        Assert.Equal(new PixelRect(850, 604, 1710, 1392), g.ShadowWindowRect);
     }
 
     [Fact]
     public void ShadowWindow_CutAtTheMonitorEdges()
     {
         var g = PanelPlacement.Compute(Monitor, new PixelRect(62, 0, 2560, 1440), new PixelRect(0, 0, 62, 1440), 1.0);
-        var shadow = g.ShadowWindowRect(g.MaxHeightPx);
+        var shadow = g.ShadowWindowRect;
 
         Assert.Equal(62, shadow.Left); // not over the left taskbar
-        Assert.Equal(0, shadow.Top);
         Assert.Equal(1440, shadow.Bottom);
+
+        // A panel almost as tall as the clear area: the shadow is cut at the monitor's top too.
+        var tall = PanelPlacement.Compute(Monitor, new PixelRect(62, 0, 2560, 736), new PixelRect(0, 0, 62, 1440), 1.0);
+        Assert.Equal(0, tall.ShadowWindowRect.Top);
     }
 
     [Fact]

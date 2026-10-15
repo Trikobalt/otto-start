@@ -34,6 +34,15 @@ public sealed class InvariantTests
                 case 3 when pinned.OfType<PinnedFolder>().FirstOrDefault() is { } folder && random.Next(4) == 0:
                     state.UnpinFolder(folder.Key);
                     break;
+                case 3 when pinned.OfType<PinnedFolder>().FirstOrDefault() is { } folder && random.Next(3) == 0:
+                    state.UngroupFolder(folder.Key);
+                    break;
+                case 3 when pinned.Count > 0:
+                    var entry = pinned[random.Next(pinned.Count)];
+                    state.DropAtEnd(entry is PinnedFolder g && random.Next(2) == 0
+                        ? DragSource.FromFolder(g.Key, g.Items[random.Next(g.Items.Count)])
+                        : DragSource.FromGrid(entry.Key));
+                    break;
                 case 4:
                     // Uninstall or reinstall an app, then reconcile (complete or not) after some time.
                     if (!installed.Remove(anyId))

@@ -22,7 +22,9 @@ namespace OttoStart.ViewModels;
 /// for the tile under the cursor, then <see cref="Drop"/> or <see cref="EndDrag"/>. Meanwhile the header shows
 /// <see cref="DragHint"/> instead of Show all, the dragged tile is marked <see cref="TileDragState.IsSource"/> and the
 /// target shows its <see cref="TileDragState.Indicator"/>. Only the tiles shown (<see cref="Tiles"/>) are targets. A drop
-/// that creates a folder opens it and shows the "Folder created" hint on it (<see cref="HintFolder"/>).</item>
+/// that creates a folder opens it and shows the "Folder created" hint on it (<see cref="HintFolder"/>). A drop in the
+/// section that hits no tile appends the item to the end of the top level (DECISIONS 2026-10-14 "Drag feel in Pinned");
+/// outside the section the view never calls <see cref="Drop"/>, so the drag just ends.</item>
 /// </list>
 /// UI thread.
 /// </summary>
@@ -39,6 +41,7 @@ public sealed class PinnedViewModel : ObservableObject
     private readonly IconProvider _icons;
     private readonly Func<AppEntry, Task> _launch;
     private readonly Func<DragSource, Guid, DropPosition, DropResult> _drop;
+    private readonly Func<DragSource, DropResult> _dropAtEnd;
     private StartState? _state;
     private DragSource? _drag;
     private bool _dragIsFolder;
@@ -56,12 +59,14 @@ public sealed class PinnedViewModel : ObservableObject
     /// panel-wide <see cref="LaunchGate"/>.</param>
     /// <param name="drop">Applies a drop to the state, saves and refreshes (<c>AppModel.Drop</c>, which raises the update
     /// that calls <see cref="Update"/> before it returns). Null: drops are not applied.</param>
+    /// <param name="dropAtEnd">Applies a drop on no tile (<c>AppModel.DropAtEnd</c>, same contract). Null: not applied.</param>
     public PinnedViewModel(IconProvider icons, Func<AppEntry, Task> launch,
-        Func<DragSource, Guid, DropPosition, DropResult>? drop = null)
+        Func<DragSource, Guid, DropPosition, DropResult>? drop = null, Func<DragSource, DropResult>? dropAtEnd = null)
     {
         _icons = icons;
         _launch = launch;
         _drop = drop ?? ((_, _, _) => DropResult.NotApplied);
+        _dropAtEnd = dropAtEnd ?? (_ => DropResult.NotApplied);
         ToggleShowAllCommand = new RelayCommand(() => ShowAll = !ShowAll);
         CloseFolderCommand = new RelayCommand(CloseFolder);
     }
@@ -124,6 +129,13 @@ public sealed class PinnedViewModel : ObservableObject
 
     /// <summary>What is being dragged, or null.</summary>
     public DragSource? Dragging => _drag;
+
+    /// <summary>
+    /// Whether <paramref name="item"/> (the open-folder panel's item under the cursor) is in the folder the dragged app came
+    /// from: its own tile or a sibling. Letting go there changes nothing (DECISIONS 2026-10-14 "Drag feel in Pinned").
+    /// </summary>
+    public bool IsInDraggedAppsFolder(object? item) =>
+        _drag is { IsFromFolder: true } source && item is FolderAppViewModel app && app.FolderKey == source.Key;
 
     /// <summary>The header hint while dragging: "Drop to reorder" for a folder, else "Drop on an app to make a folder".</summary>
     public string DragHint => PinnedDrag.HintText(_dragIsFolder);
@@ -272,16 +284,24 @@ public sealed class PinnedViewModel : ObservableObject
     public void ClearDropTarget() => SetTarget(null, DropIndicator.None);
 
     /// <summary>
-    /// Drops on <paramref name="target"/> at <paramref name="relativeX"/> (see <see cref="DragOver"/>) and ends the drag.
-    /// Where no indicator would show (no tile, the dragged tile itself) nothing changes. Otherwise the drop is applied,
-    /// saved and the section updated; if it created a folder, that folder opens and shows the "Folder created" hint.
+    /// Drops in the Pinned section on <paramref name="target"/> at <paramref name="relativeX"/> (see <see cref="DragOver"/>)
+    /// and ends the drag. <paramref name="target"/> null: the drop hit no tile (empty grid space, a gap, the open folder's
+    /// panel): the item goes to the end of the top level, and a collapsed grid expands so it stays in sight. On a tile
+    /// where no indicator shows (the dragged tile itself, a tile not shown) nothing changes. Otherwise the drop is
+    /// applied, saved and the section updated; if it created a folder, that folder opens and shows the "Folder created"
+    /// hint.
     /// </summary>
     public DropResult Drop(IPinnedTileViewModel? target, double relativeX)
     {
         var source = _drag;
         var position = PinnedDrag.PositionOf(IndicatorFor(target, relativeX));
+        var shown = source is not null && _state is not null && IsShown(source);
         EndDrag();
-        if (source is null || target is null || position is not { } at)
+        if (source is null)
+            return DropResult.NotApplied;
+        if (target is null)
+            return shown ? DropAtEnd(source) : DropResult.NotApplied;
+        if (position is not { } at)
             return DropResult.NotApplied;
 
         var result = _drop(source, target.Key, at);
@@ -292,6 +312,14 @@ public sealed class PinnedViewModel : ObservableObject
             HintFolder = folder;
         }
 
+        return result;
+    }
+
+    private DropResult DropAtEnd(DragSource source)
+    {
+        var result = _dropAtEnd(source);
+        if (result.Applied && HasMore)
+            ShowAll = true;
         return result;
     }
 

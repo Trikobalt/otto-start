@@ -138,6 +138,19 @@ public sealed class AppModel
     }
 
     /// <summary>
+    /// A drop in Pinned that hit no tile (DECISIONS 2026-10-14 "Drag feel in Pinned"): the item goes to the end of the top
+    /// level (<see cref="StartState.DropAtEnd"/>), through <see cref="ChangeState"/> like <see cref="Drop"/>.
+    /// </summary>
+    public DropResult DropAtEnd(DragSource source)
+    {
+        var result = DropResult.NotApplied;
+        ChangeState(state => (result = state.DropAtEnd(source)).Applied);
+        var what = source.IsFromFolder ? $"app out of folder {source.Key}" : source.Key.ToString();
+        _log.Info($"Drop: {what} at the end; applied {result.Applied}");
+        return result;
+    }
+
+    /// <summary>
     /// If <see cref="NeedsReload"/>, loads state.json again on a thread-pool thread (Load can block about
     /// 1 s while retrying a locked file) and adopts the result on the calling (UI) thread. One reload at
     /// a time; otherwise a no-op.

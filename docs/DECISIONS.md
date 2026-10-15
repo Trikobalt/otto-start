@@ -348,3 +348,39 @@ rule is the intent. The visual change is slight.
 for a few packaged apps that declare it, e.g. Windows Terminal. Desktop apps are unaffected.
 **Why:** Recorded from QA step 15 (the choice was in STATUS only). Elevating a packaged app needs a different activation
 path and is rarely used; Terminal can still be started elevated from its own settings or a desktop shortcut. Candidate for v1.1.
+
+## 2026-10-14 — Fixed panel height (Otto, hands-on test 3)
+**Decision:** The panel is always the same height: half the height of the monitor it opens on (the full monitor, not the
+work area), capped at work-area height − 16 so it still fits above the taskbar. It no longer grows or shrinks with its
+content, in the browse view or while searching. Content that doesn't fit scrolls in the body; short content leaves
+empty space at the bottom of the body. Width is unchanged (`min(680, 94 %)`). Overrides #13.
+**Why:** Otto: the menu shrinking as he types is a bad experience, and it shouldn't be the full height of the screen.
+
+## 2026-10-14 — Drag feel in Pinned (Otto, hands-on test 3)
+**Decision:**
+- Once a drag starts, a copy of the dragged icon (tile size, slightly translucent) follows the cursor until the drop,
+  anywhere on screen. The source tile keeps its 35 % fade.
+- The "not allowed" cursor never shows over the Pinned section: the pinned grid, the open folder panel, the gaps between
+  them, and empty grid space all accept the drop. The normal arrow cursor is used throughout (the follower icon is
+  the feedback).
+- A drop that hits no tile zone, e.g. empty space after the last tile or a gap, puts the item at the **end of the top
+  level** (the next open spot). From an open folder this moves the app out of the folder (the existing folder cleanup
+  then applies: 1 app left → it becomes that app at the folder's place; 0 → removed).
+- The existing insertion line, merge highlight and hit zones (28/44/28) stay as they are.
+- Outside the Pinned section (All list, header, outside the menu) the drop is cancelled and nothing changes; there the
+  follower icon dims to show that letting go won't do anything.
+**Why:** Otto found the "do not enter" cursor confusing: a drag out of a folder looked forbidden until the cursor
+reached a tile, and big empty areas showed it too.
+
+## 2026-10-14 — Ungroup a pinned folder (Otto)
+**Decision:** The pinned folder's right-click menu gets **Ungroup** (between Rename folder and Unpin). It replaces the
+folder with its apps, in the folder's order, at the folder's position in the top level, and removes the folder (and its
+name). Saved like every other change. Unpin keeps its meaning (removes the folder and its apps from Pinned).
+**Why:** Otto wanted a simple way to undo a folder.
+
+## 2026-10-14 — Letting go inside the app's own open folder changes nothing
+**Decision:** When an app dragged from the open folder is released over an app tile of that same folder (its own tile or
+a sibling), nothing changes; the follower dims there like outside Pinned. Only empty space (the folder panel's gaps,
+the grid, the header) or a grid tile moves it out. Clarifies "Drag feel in Pinned".
+**Why:** Review of the hands-on fixes: letting go on the tile you started from is an accidental drag, and a drop on a
+sibling (an attempt to reorder inside the folder, which isn't supported) would otherwise break a 2-app folder apart.

@@ -1,7 +1,7 @@
 <!--
   The menu panel (handoff "Shell and window", "Panel layout", "Header row"). The window is exactly the panel
-  plus a transparent strip for the opening slide; PanelController sizes and positions it in physical pixels
-  and keeps it anchored to the taskbar as the panel's height changes. The shadow is drawn by ShadowWindow
+  plus a transparent strip for the opening slide; PanelController sizes and positions it in physical pixels,
+  anchored to the taskbar. The panel's height is fixed (DECISIONS 2026-10-14); the body scrolls. The shadow is drawn by ShadowWindow
   behind it, so only the panel itself takes clicks. DataContext: ViewModels.PanelViewModel.
 -->
 <Window x:Class="OttoStart.Panel.PanelWindow"
@@ -24,11 +24,10 @@
         <BooleanToVisibilityConverter x:Key="VisibleIfTrue" />
     </Window.Resources>
 
-    <!-- A Canvas measures the panel without a height limit, so the panel can grow with its content (up to
-         MaxPanelHeight) and the controller then fits the window around it. -->
+    <!-- The panel sits on a Canvas so the controller can offset it inside the window during the opening slide. -->
 
     <Canvas x:Name="Root" ClipToBounds="False">
-        <Grid x:Name="PanelRoot" Width="{Binding PanelWidth}" MaxHeight="{Binding MaxPanelHeight}"
+        <Grid x:Name="PanelRoot" Width="{Binding PanelWidth}" Height="{Binding PanelHeight}"
               RenderTransformOrigin="0.5,0.5">
             <Grid.RenderTransform>
                 <TransformGroup>

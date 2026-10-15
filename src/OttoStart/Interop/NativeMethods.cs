@@ -299,4 +299,89 @@ internal static class NativeMethods
 
     [DllImport("shell32.dll")]
     public static extern UIntPtr SHAppBarMessage(uint message, ref AppBarData data);
+
+    // ---- Drag follower (Panel/DragFollower): a layered, click-through popup drawn with UpdateLayeredWindow ----------
+
+    public const int WsPopup = unchecked((int)0x80000000);
+    public const int WsExTopmost = 0x8;
+    public const int SwShowNoActivate = 4;
+    public const uint UlwAlpha = 0x2;
+    public const byte AcSrcOver = 0x0;
+    public const byte AcSrcAlpha = 0x1;
+    public const int IdcArrow = 32512;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct WndClassEx
+    {
+        public uint CbSize;
+        public uint Style;
+        public IntPtr LpfnWndProc;
+        public int CbClsExtra;
+        public int CbWndExtra;
+        public IntPtr HInstance;
+        public IntPtr HIcon;
+        public IntPtr HCursor;
+        public IntPtr HbrBackground;
+        public string? LpszMenuName;
+        public string LpszClassName;
+        public IntPtr HIconSm;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BlendFunction
+    {
+        public byte BlendOp;
+        public byte BlendFlags;
+        public byte SourceConstantAlpha;
+        public byte AlphaFormat;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "RegisterClassExW", SetLastError = true)]
+    public static extern ushort RegisterClassEx(ref WndClassEx wndClass);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "CreateWindowExW", SetLastError = true)]
+    public static extern IntPtr CreateWindowEx(int exStyle, string className, string? windowName, int style, int x, int y,
+        int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DestroyWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool ShowWindow(IntPtr hwnd, int command);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref Point pptDst, ref Size psize, IntPtr hdcSrc,
+        ref Point pptSrc, uint crKey, ref BlendFunction pblend, uint flags);
+
+    /// <summary>Moves a layered window and/or changes its constant alpha without new content (no size, no source DC).</summary>
+    [DllImport("user32.dll", EntryPoint = "UpdateLayeredWindow", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool MoveLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref Point pptDst, IntPtr psize, IntPtr hdcSrc,
+        IntPtr pptSrc, uint crKey, ref BlendFunction pblend, uint flags);
+
+    [DllImport("gdi32.dll")]
+    public static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+
+    [DllImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DeleteDC(IntPtr hdc);
+
+    [DllImport("gdi32.dll")]
+    public static extern IntPtr SelectObject(IntPtr hdc, IntPtr obj);
+
+    [DllImport("gdi32.dll")]
+    public static extern IntPtr CreateDIBSection(IntPtr hdc, ref BitmapInfoHeader info, uint usage, out IntPtr bits,
+        IntPtr section, uint offset);
+
+    [DllImport("user32.dll", EntryPoint = "LoadCursorW")]
+    public static extern IntPtr LoadCursor(IntPtr instance, IntPtr cursorName);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetCursor(IntPtr cursor);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetModuleHandleW")]
+    public static extern IntPtr GetModuleHandle(string? moduleName);
 }

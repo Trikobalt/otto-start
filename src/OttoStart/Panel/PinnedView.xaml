@@ -4,7 +4,7 @@
   open-folder panel under it. DataContext: ViewModels.PinnedViewModel.
   Tiles are Buttons (click = launch / open the folder); steps 11-13 attach the right-click menu, dragging and
   keyboard/automation details to the same templates (step 13: NavButtons in ItemsGroups, see PanelNavigator). Dragging (step 12): the code-behind starts the drag from any tile
-  named "Tile" and makes the grid the drop target; each grid tile sits in a DropTargetFrame that draws its drop
+  named "Tile" and makes the whole section the drop target; each grid tile sits in a DropTargetFrame that draws its drop
   indicator (insertion line, merge highlight) and fades it while it is the dragged tile.
 -->
 <UserControl x:Class="OttoStart.Panel.PinnedView"
@@ -15,7 +15,10 @@
              xmlns:panel="clr-namespace:OttoStart.Panel"
              xmlns:vm="clr-namespace:OttoStart.ViewModels"
              mc:Ignorable="d"
-             d:DataContext="{d:DesignInstance vm:PinnedViewModel}">
+             d:DataContext="{d:DesignInstance vm:PinnedViewModel}"
+             AllowDrop="True" Background="Transparent">
+    <!-- The whole section is the drop target while dragging (DECISIONS 2026-10-14): the transparent background makes the
+         gaps and empty space part of it. -->
 
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="VisibleIfTrue" />
@@ -204,11 +207,11 @@
                    Margin="{StaticResource EmptyLineMargin}"
                    Visibility="{Binding IsEmpty, Converter={StaticResource VisibleIfTrue}}" />
 
-        <!-- The grid: 6 columns, 2 px gaps (tile margin 1), bottom padding 20. Collapsed when there are no tiles. The drop
-             target while dragging; its transparent background makes the gaps between tiles part of it. -->
+        <!-- The grid: 6 columns, 2 px gaps (tile margin 1), bottom padding 20. Collapsed when there are no tiles. Its tiles
+             are the drop zones while dragging; its transparent background keeps the gaps between them hit-testable. -->
         <panel:ItemsGroup Role="List" AutomationProperties.Name="Pinned">
         <ItemsControl x:Name="Grid" ItemsSource="{Binding Tiles}" ItemsPanel="{StaticResource SixColumns}"
-                      Margin="{StaticResource PinnedGridMargin}" Focusable="False" AllowDrop="True" Background="Transparent">
+                      Margin="{StaticResource PinnedGridMargin}" Focusable="False" Background="Transparent">
             <ItemsControl.Style>
                 <Style TargetType="ItemsControl">
                     <Style.Triggers>

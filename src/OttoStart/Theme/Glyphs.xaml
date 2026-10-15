@@ -12,6 +12,8 @@
     <sys:String x:Key="PinGlyph">&#xE718;</sys:String>
     <sys:String x:Key="UnpinGlyph">&#xE77A;</sys:String>
     <sys:String x:Key="RenameGlyph">&#xE8AC;</sys:String>
+    <!-- Ungroup (DECISIONS 2026-10-14; not in the handoff): Fluent "Tiles", the folder's apps back as tiles. -->
+    <sys:String x:Key="UngroupGlyph">&#xECA5;</sys:String>
     <sys:String x:Key="RunAsAdminGlyph">&#xE7EF;</sys:String>
     <sys:String x:Key="FileLocationGlyph">&#xE838;</sys:String>
     <sys:String x:Key="SignOutGlyph">&#xF3B1;</sys:String>

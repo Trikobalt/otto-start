@@ -12,6 +12,7 @@ public class PinnedDragTests
     private static readonly DateTimeOffset LongAgo = new(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private readonly List<(DragSource Source, Guid Target, DropPosition Position)> _drops = [];
+    private readonly List<DragSource> _dropsAtEnd = [];
     private StartState _state = new();
     private AppInventory _inventory = new([], isComplete: true);
     private PinnedViewModel? _vm;
@@ -398,19 +399,131 @@ public class PinnedDragTests
     }
 
     [Fact]
-    public void DroppingOnTheDraggedTileOrNowhere_ChangesNothing()
+    public void DroppingOnTheDraggedTile_OrWithoutADrag_ChangesNothing()
     {
         var vm = Setup(Pinned("a", "b"));
         vm.BeginDrag(vm.Tiles[0]);
         Assert.False(vm.Drop(vm.Tiles[0], 0.5).Applied);
         Assert.False(vm.IsDragging);
 
-        vm.BeginDrag(vm.Tiles[0]);
-        Assert.False(vm.Drop(null, 0.5).Applied);
-
         Assert.False(vm.Drop(vm.Tiles[1], 0.5).Applied); // no drag running
+        Assert.False(vm.Drop(null, 0.5).Applied);
         Assert.Empty(_drops);
+        Assert.Empty(_dropsAtEnd);
         Assert.Equal(["A", "B"], Names(vm));
+    }
+
+    // ---- Drop on no tile (DECISIONS 2026-10-14 "Drag feel in Pinned") -----------------------------
+
+    [Fact]
+    public void DroppingOnNoTile_MovesTheAppToTheEnd()
+    {
+        var vm = Setup(Pinned("a", "b", "c"));
+        vm.BeginDrag(vm.Tiles[0]);
+
+        Assert.Equal(DropIndicator.None, vm.DragOver(null, 0));
+        var result = vm.Drop(null, 0);
+
+        Assert.True(result.Applied);
+        Assert.Null(result.CreatedFolderKey);
+        Assert.Equal(["B", "C", "A"], Names(vm));
+        Assert.False(vm.IsDragging);
+        Assert.Empty(_drops);
+        Assert.Single(_dropsAtEnd);
+    }
+
+    [Fact]
+    public void DroppingTheLastTileOnNoTile_ChangesNothing()
+    {
+        var vm = Setup(Pinned("a", "b"));
+        vm.BeginDrag(vm.Tiles[1]);
+
+        Assert.False(vm.Drop(null, 0).Applied);
+        Assert.Equal(["A", "B"], Names(vm));
+    }
+
+    [Fact]
+    public void DroppingAFolderOnNoTile_MovesItToTheEnd()
+    {
+        var vm = Setup(new StartState([new PinnedFolder(Guid.NewGuid(), "F", ["x", "y"]), new PinnedApp(Guid.NewGuid(), "a")],
+            null, null, null, null, null));
+        vm.BeginDrag(vm.Tiles[0]); // F
+
+        Assert.True(vm.Drop(null, 0).Applied);
+
+        Assert.Equal(["A", "F"], Names(vm));
+    }
+
+    [Fact]
+    public void DroppingAnAppFromTheOpenFolderOnNoTile_MovesItOut_FolderStaysOpen()
+    {
+        var vm = Setup(WithFolder(Pinned("a"), "F", "x", "y", "z"));
+        var folder = OpenFolderAt(vm, 1);
+        vm.BeginDrag(folder.Items[0]); // x, released over the folder panel itself
+
+        Assert.True(vm.Drop(null, 0).Applied);
+
+        Assert.Equal(["A", "F", "X"], Names(vm));
+        Assert.Equal(["y", "z"], folder.Items.Select(i => i.AppId));
+        Assert.Same(folder, vm.OpenFolder);
+    }
+
+    [Fact]
+    public void DroppingAnAppFromATwoAppFolderOnNoTile_TheFolderBecomesTheOtherApp_AndCloses()
+    {
+        var vm = Setup(WithFolder(Pinned("a"), "F", "x", "y"));
+        var folder = OpenFolderAt(vm, 1);
+        vm.BeginDrag(folder.Items[1]); // y
+
+        Assert.True(vm.Drop(null, 0).Applied);
+
+        Assert.Equal(["A", "X", "Y"], Names(vm));
+        Assert.All(vm.Tiles, t => Assert.IsType<PinnedAppViewModel>(t));
+        Assert.Null(vm.OpenFolder);
+    }
+
+    [Fact]
+    public void AnAppInTheDraggedAppsOwnFolder_IsRecognised_OnlyForAFolderSource()
+    {
+        var vm = Setup(WithFolder(WithFolder(Pinned("a"), "F", "x", "y"), "G", "p", "q"));
+        var folder = OpenFolderAt(vm, 1);
+        vm.BeginDrag(folder.Items[0]); // x
+
+        Assert.True(vm.IsInDraggedAppsFolder(folder.Items[0])); // itself
+        Assert.True(vm.IsInDraggedAppsFolder(folder.Items[1])); // its sibling
+        Assert.False(vm.IsInDraggedAppsFolder(vm.Tiles[0]));
+        Assert.False(vm.IsInDraggedAppsFolder(null));
+        vm.EndDrag();
+        Assert.Equal(["A", "F", "G"], Names(vm)); // ending the drag there changed nothing
+
+        var other = OpenFolderAt(vm, 2);
+        vm.BeginDrag(vm.Tiles[0]); // a grid app over another folder's panel
+        Assert.False(vm.IsInDraggedAppsFolder(other.Items[0]));
+    }
+
+    [Fact]
+    public void DroppingOnNoTile_WhileCollapsed_ExpandsSoTheItemStaysInSight()
+    {
+        var vm = Setup(Pinned(Ids(14)));
+        Assert.False(vm.ShowAll);
+        vm.BeginDrag(vm.Tiles[0]);
+
+        Assert.True(vm.Drop(null, 0).Applied);
+
+        Assert.True(vm.ShowAll);
+        Assert.Equal("APP01", vm.Tiles[^1].Name);
+        Assert.Equal(14, vm.Tiles.Count);
+    }
+
+    [Fact]
+    public void DroppingOnNoTile_WhenTheDraggedItemVanished_ChangesNothing()
+    {
+        var vm = Setup(Pinned("a", "b", "c"));
+        vm.BeginDrag(vm.Tiles[0]);
+        vm.Update(_state, Inventory("b", "c"), isReady: true); // a re-scan hides a mid-drag
+
+        Assert.False(vm.Drop(null, 0).Applied);
+        Assert.Empty(_dropsAtEnd);
     }
 
     [Fact]
@@ -516,7 +629,7 @@ public class PinnedDragTests
         _state = state;
         _inventory = inventory ?? new AppInventory(AllIds(state).Select(App), isComplete: true);
         _vm = new PinnedViewModel((app, dip, scale) => new AppIcon(app.AppId, IconCache.PixelSize(dip, scale)),
-            _ => Task.CompletedTask, Drop);
+            _ => Task.CompletedTask, Drop, DropAtEnd);
         _vm.Update(_state, _inventory, isReady: true);
         return _vm;
     }
@@ -526,6 +639,16 @@ public class PinnedDragTests
     {
         _drops.Add((source, target, position));
         var result = _state.Drop(source, target, position);
+        if (result.Applied)
+            _vm!.Update(_state, _inventory, isReady: true);
+        return result;
+    }
+
+    /// <summary>What AppModel.DropAtEnd does.</summary>
+    private DropResult DropAtEnd(DragSource source)
+    {
+        _dropsAtEnd.Add(source);
+        var result = _state.DropAtEnd(source);
         if (result.Applied)
             _vm!.Update(_state, _inventory, isReady: true);
         return result;

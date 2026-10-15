@@ -353,6 +353,92 @@ public sealed class DropTests
         Assert.Equal("a Folder[x,y]", Layout(state));
     }
 
+    // ---- Drop on no tile (DECISIONS 2026-10-14 "Drag feel in Pinned") ----
+
+    [Fact]
+    public void DropAtEnd_GridApp_MovesToTheEnd_KeepsItsKey()
+    {
+        var a = A("a");
+        var state = WithPinned(a, A("b"), F("x", "y"));
+
+        Assert.True(state.DropAtEnd(DragSource.FromGrid(a.Key)).Applied);
+
+        Assert.Equal("b Folder[x,y] a", Layout(state));
+        Assert.Equal(a.Key, state.Pinned[^1].Key);
+    }
+
+    [Fact]
+    public void DropAtEnd_Folder_MovesToTheEnd()
+    {
+        var folder = NamedFolder("Office", "x", "y");
+        var state = WithPinned(A("a"), folder, A("b"));
+
+        var result = state.DropAtEnd(DragSource.FromGrid(folder.Key));
+
+        Assert.True(result.Applied);
+        Assert.Null(result.CreatedFolderKey);
+        Assert.Equal("a b Office[x,y]", Layout(state));
+    }
+
+    [Fact]
+    public void DropAtEnd_TheLastEntry_ChangesNothing()
+    {
+        var b = A("b");
+        var state = WithPinned(A("a"), b);
+
+        Assert.False(state.DropAtEnd(DragSource.FromGrid(b.Key)).Applied);
+        Assert.Equal("a b", Layout(state));
+    }
+
+    [Fact]
+    public void DropAtEnd_FromAFolderOfThree_MovesTheAppOut_FolderStays()
+    {
+        var folder = F("x", "y", "z");
+        var state = WithPinned(folder, A("a"));
+
+        Assert.True(state.DropAtEnd(DragSource.FromFolder(folder.Key, "y")).Applied);
+
+        Assert.Equal("Folder[x,z] a y", Layout(state));
+        Assert.Equal(folder.Key, state.Pinned[0].Key);
+    }
+
+    [Fact]
+    public void DropAtEnd_FromAFolderOfTwo_TheFolderBecomesTheOtherAppInItsPlace()
+    {
+        var folder = F("x", "y");
+        var state = WithPinned(A("a"), folder, A("b"));
+
+        Assert.True(state.DropAtEnd(DragSource.FromFolder(folder.Key, "x")).Applied);
+
+        Assert.Equal("a y b x", Layout(state));
+        Assert.Empty(state.Pinned.OfType<PinnedFolder>());
+    }
+
+    [Fact]
+    public void DropAtEnd_FromTheLastFolder_StillMovesTheAppOut()
+    {
+        var folder = F("x", "y", "z");
+        var state = WithPinned(A("a"), folder);
+
+        Assert.True(state.DropAtEnd(DragSource.FromFolder(folder.Key, "x")).Applied);
+
+        Assert.Equal("a Folder[y,z] x", Layout(state));
+    }
+
+    [Fact]
+    public void DropAtEnd_UnknownSource_DoesNothing()
+    {
+        var a = A("a");
+        var folder = F("x", "y");
+        var state = WithPinned(a, folder);
+
+        Assert.False(state.DropAtEnd(DragSource.FromGrid(Guid.NewGuid())).Applied);
+        Assert.False(state.DropAtEnd(DragSource.FromFolder(folder.Key, "nope")).Applied);
+        Assert.False(state.DropAtEnd(DragSource.FromFolder(a.Key, "a")).Applied);
+
+        Assert.Equal("a Folder[x,y]", Layout(state));
+    }
+
     [Fact]
     public void AfterEveryDrop_TheInvariantsHold()
     {

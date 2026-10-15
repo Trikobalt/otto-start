@@ -239,13 +239,47 @@ public class PopupViewModelTests
         _vm.OpenForFolder(Folder(key, "Office", Shortcut, UrlApp));
 
         Assert.Equal(PopupKind.FolderMenu, _vm.Kind);
-        Assert.Equal(["Rename folder", "Unpin from Start"], Labels(Menu));
-        Assert.Equal(["RenameGlyph", "UnpinGlyph"], Menu.MenuItems.Select(i => i.GlyphKey));
+        Assert.Equal(["Rename folder", "Ungroup", "Unpin from Start"], Labels(Menu));
+        Assert.Equal(["RenameGlyph", "UngroupGlyph", "UnpinGlyph"], Menu.MenuItems.Select(i => i.GlyphKey));
 
         Run("Unpin from Start");
         Assert.False(_vm.IsOpen);
         Assert.Empty(_actions.State.Pinned); // the folder and everything in it
         Assert.False(_actions.State.IsPinned(Shortcut.AppId));
+    }
+
+    [Fact]
+    public void FolderMenu_Ungroup_PutsTheAppsBackAtTheFoldersPlace()
+    {
+        var key = Guid.NewGuid();
+        _actions.State = new StartState(
+            [new PinnedApp(Guid.NewGuid(), Packaged.AppId), new PinnedFolder(key, "Office", [UrlApp.AppId, Shortcut.AppId])],
+            null, null, null, null, null);
+
+        _vm.OpenForFolder(Folder(key, "Office", UrlApp, Shortcut));
+        Run("Ungroup");
+
+        Assert.False(_vm.IsOpen);
+        Assert.Equal(1, _actions.Changes);
+        Assert.Equal([Packaged.AppId, UrlApp.AppId, Shortcut.AppId],
+            _actions.State.Pinned.Select(e => Assert.IsType<PinnedApp>(e).AppId));
+        Assert.Null(_actions.State.FindEntry(key));
+    }
+
+    [Fact]
+    public void FolderMenu_BeforeTheStateIsLoaded_UngroupIsDisabled()
+    {
+        var key = Guid.NewGuid();
+        _actions.State = new StartState([new PinnedFolder(key, "Office", [Shortcut.AppId, UrlApp.AppId])], null, null, null, null, null);
+        _actions.CanEditState = false;
+
+        _vm.OpenForFolder(Folder(key, "Office", Shortcut, UrlApp));
+
+        var ungroup = Menu.MenuItems.Single(i => i.Label == "Ungroup");
+        Assert.False(ungroup.IsEnabled);
+        ungroup.Command.Execute(null);
+        Assert.Equal(0, _actions.Changes);
+        Assert.IsType<PinnedFolder>(_actions.State.FindEntry(key));
     }
 
     // ---- Rename ---------------------------------------------------------------------------------------------------

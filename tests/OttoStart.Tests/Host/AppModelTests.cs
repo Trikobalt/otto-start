@@ -270,4 +270,58 @@ public sealed class AppModelTests : IDisposable
         Assert.False(model.Drop(DragSource.FromGrid(key), key, DropPosition.Merge).Applied);
         Assert.Equal(0, changes);
     }
+
+    [Fact]
+    public void DropAtEnd_OutOfAFolder_MovesTheAppToTheEnd_Saves_AndRaisesChanged()
+    {
+        var store = new StateStore(_statePath);
+        var model = new AppModel(store, TimeProvider.System, _log);
+        model.AdoptLoad(store.Load());
+        model.ChangeState(s => s.Pin("a") & s.Pin("b") & s.Pin("c"));
+        var folderKey = model.Drop(DragSource.FromGrid(model.State.Pinned[1].Key), model.State.Pinned[0].Key,
+            DropPosition.Merge).CreatedFolderKey!.Value; // Folder[a,b] c
+        var changes = 0;
+        model.Changed += () => changes++;
+
+        var result = model.DropAtEnd(DragSource.FromFolder(folderKey, "a"));
+
+        Assert.True(result.Applied);
+        Assert.Equal(1, changes);
+        Assert.Equal(["b", "c", "a"], Saved().Pinned.Select(e => ((PinnedApp)e).AppId));
+        Assert.Contains("at the end; applied True", LogText);
+    }
+
+    [Fact]
+    public void DropAtEnd_TheLastEntryOrOnThePlaceholder_ChangesNothing()
+    {
+        var model = new AppModel(new StateStore(_statePath), TimeProvider.System, _log);
+        Assert.False(model.DropAtEnd(DragSource.FromGrid(Guid.NewGuid())).Applied);
+        Assert.False(File.Exists(_statePath));
+
+        var store = new StateStore(_statePath);
+        model.AdoptLoad(store.Load());
+        model.ChangeState(s => s.Pin("a") & s.Pin("b"));
+        var changes = 0;
+        model.Changed += () => changes++;
+        Assert.False(model.DropAtEnd(DragSource.FromGrid(model.State.Pinned[1].Key)).Applied);
+        Assert.Equal(0, changes);
+    }
+
+    [Fact]
+    public void Ungroup_ThroughChangeState_IsSaved()
+    {
+        var store = new StateStore(_statePath);
+        var model = new AppModel(store, TimeProvider.System, _log);
+        model.AdoptLoad(store.Load());
+        model.ChangeState(s => s.Pin("x") & s.Pin("a") & s.Pin("b"));
+        var folderKey = model.Drop(DragSource.FromGrid(model.State.Pinned[2].Key), model.State.Pinned[1].Key,
+            DropPosition.Merge).CreatedFolderKey!.Value; // x Folder[a,b]
+        model.ChangeState(s => s.RenameFolder(folderKey, "Work") == RenameResult.Changed);
+
+        Assert.True(model.ChangeState(s => s.UngroupFolder(folderKey)));
+
+        var saved = Saved();
+        Assert.Equal(["x", "a", "b"], saved.Pinned.Select(e => ((PinnedApp)e).AppId));
+        Assert.DoesNotContain("Work", File.ReadAllText(_statePath));
+    }
 }

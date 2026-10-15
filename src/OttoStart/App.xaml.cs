@@ -91,7 +91,7 @@ public partial class App : Application
         var launch = new LaunchGate(LaunchFromPanelAsync).LaunchAsync;
         var body = new PanelViewModel(
             // Drops go through the model (saved, every view refreshed before it returns).
-            new PinnedViewModel(icons, launch, host.Model.Drop),
+            new PinnedViewModel(icons, launch, host.Model.Drop, host.Model.DropAtEnd),
             new NewlyInstalledViewModel(icons, launch),
             new AllAppsViewModel(icons, launch),
             new SearchViewModel(icons, launch),

@@ -227,6 +227,25 @@ public sealed class StartState
         _pinned.RemoveAll(e => e is PinnedFolder && e.Key == folderKey) > 0;
 
     /// <summary>
+    /// Ungroups a pinned folder (DECISIONS 2026-10-14 "Ungroup a pinned folder"): the folder is replaced by its apps,
+    /// in the folder's order, at the folder's place in the top level; the folder and its name are gone. Each app gets a
+    /// new key. Apps that are hidden (missing from the latest scan) come out too, like every other pinned app. False if
+    /// there is no such folder.
+    /// </summary>
+    public bool UngroupFolder(Guid folderKey)
+    {
+        var index = _pinned.FindIndex(e => e.Key == folderKey);
+        if (index < 0 || _pinned[index] is not PinnedFolder folder)
+            return false;
+
+        var list = _pinned.ToList();
+        list.RemoveAt(index);
+        list.InsertRange(index, folder.Items.Select(id => (PinnedEntry)new PinnedApp(NewKey(), id)));
+        _pinned = CleanUp(list);
+        return true;
+    }
+
+    /// <summary>
     /// True if dropping <paramref name="source"/> onto the middle of <paramref name="targetKey"/>
     /// may merge. A folder never merges; an app dragged out of a folder can't merge back into its own
     /// folder; nothing merges onto itself. When false the UI offers only before/after (split at 50%).
@@ -323,6 +342,42 @@ public sealed class StartState
 
         _pinned = CleanUp(list);
         return new DropResult(true, created);
+    }
+
+    /// <summary>
+    /// Applies a drop that hit no tile, e.g. empty space after the last tile or a gap in the Pinned section (DECISIONS
+    /// 2026-10-14 "Drag feel in Pinned"): the item goes to the end of the top level. An app dragged out of a folder
+    /// becomes a new grid entry (new key) and the folder is cleaned up (1 app left → that app in the folder's place,
+    /// 0 → removed). A grid entry that is already last, or an unknown source, changes nothing.
+    /// </summary>
+    public DropResult DropAtEnd(DragSource source)
+    {
+        var list = _pinned.ToList();
+        if (source.IsFromFolder)
+        {
+            var folderIndex = list.FindIndex(e => e.Key == source.Key);
+            if (folderIndex < 0 || list[folderIndex] is not PinnedFolder folder)
+                return DropResult.NotApplied;
+            var appId = folder.Items.FirstOrDefault(id => Same(id, source.AppId!));
+            if (appId is null)
+                return DropResult.NotApplied;
+
+            list[folderIndex] = folder with { Items = folder.Items.Where(id => !Same(id, appId)).ToList() };
+            list.Add(new PinnedApp(NewKey(), appId));
+        }
+        else
+        {
+            var sourceIndex = list.FindIndex(e => e.Key == source.Key);
+            if (sourceIndex < 0 || sourceIndex == list.Count - 1)
+                return DropResult.NotApplied;
+
+            var moving = list[sourceIndex];
+            list.RemoveAt(sourceIndex);
+            list.Add(moving);
+        }
+
+        _pinned = CleanUp(list);
+        return new DropResult(true, null);
     }
 
     /// <summary>

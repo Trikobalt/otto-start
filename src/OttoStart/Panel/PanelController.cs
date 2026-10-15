@@ -135,11 +135,6 @@ public sealed class PanelController : IDisposable, IPanelCloser
                 _popups.TogglePower(_panel.PowerButton, fromKeyboard);
         };
         _panel.CloseRequested += () => Apply(_toggle.OnEscape(), "close request");
-        _panel.PanelRoot.SizeChanged += (_, e) =>
-        {
-            if (!_placing && e.HeightChanged)
-                Reanchor(e.NewSize.Height);
-        };
         _panel.DpiChanged += (_, e) =>
         {
             if (!PanelToggle.IsDpiChange(e.OldDpi.DpiScaleX, e.NewDpi.DpiScaleX))
@@ -323,38 +318,34 @@ public sealed class PanelController : IDisposable, IPanelCloser
         }
     }
 
-    /// <summary>Computes the geometry for <paramref name="monitor"/> and fits both windows to the panel's current content.</summary>
+    /// <summary>Computes the geometry for <paramref name="monitor"/> and moves both windows there (the panel's size is fixed).</summary>
     private void Place(MonitorSnapshot monitor)
     {
         var geometry = monitor.Place();
         _monitor = monitor;
         _geometry = geometry;
         ViewModel.PanelWidth = geometry.PanelWidth;
-        ViewModel.MaxPanelHeight = geometry.MaxPanelHeight;
+        ViewModel.PanelHeight = geometry.PanelHeight;
         ViewModel.IconScale = geometry.Scale;
-
-        // Measure without a height limit: the panel is as tall as its content, up to MaxPanelHeight.
-        _panel.PanelRoot.Measure(new System.Windows.Size(geometry.PanelWidth, double.PositiveInfinity));
-        Reanchor(_panel.PanelRoot.DesiredSize.Height);
+        Reanchor();
     }
 
-    /// <summary>Sizes and moves both windows for a panel height (DIPs), keeping the panel anchored to the taskbar.</summary>
-    private void Reanchor(double panelHeight)
+    /// <summary>Sizes and moves both windows to the panel's rectangle, anchored to the taskbar (plus the slide strip while sliding).</summary>
+    private void Reanchor()
     {
         if (_geometry is not { } g)
             return;
         _placing = true;
         try
         {
-            var height = g.ToPixels(panelHeight);
-            var panel = g.PanelRect(height);
+            var panel = g.PanelRect;
             // While the opening slide runs, the window also covers the strip the panel slides in from; the
             // strip is transparent, but is removed again as soon as the animation ends, so the panel window
             // is exactly the panel at rest.
-            SetBounds(_panel.Handle, _sliding ? g.PanelWindowRect(height) : panel);
+            SetBounds(_panel.Handle, _sliding ? g.PanelWindowRect : panel);
             Canvas.SetTop(_panel.PanelRoot, _sliding && g.AnchoredAtTop ? g.SlidePx / g.Scale : 0);
 
-            var shadow = g.ShadowWindowRect(height);
+            var shadow = g.ShadowWindowRect;
             if (!shadow.IsEmpty)
             {
                 SetBounds(_shadow.Handle, shadow);
@@ -414,7 +405,7 @@ public sealed class PanelController : IDisposable, IPanelCloser
         if (opening != _opening || !_sliding || !_toggle.IsOpen)
             return;
         _sliding = false;
-        Reanchor(_panel.PanelRoot.ActualHeight);
+        Reanchor();
     }
 
     private void StopOpening()
