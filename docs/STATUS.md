@@ -24,6 +24,7 @@ findings 1-4 fixed, committed (f3e9602).
 Step 15 (QA) done 2026-10-14: verdict **ship** (docs/QA.md: 45 PASS, 1 FAIL, 4 BLOCKED). The FAIL (Ink45/Ink42 contrast) is
 fixed per DECISIONS 2026-10-14; Run as administrator for packaged apps is recorded as a known limitation. The BLOCKED
 checks need Otto (QA.md "For Otto"). **v1 is complete pending Otto's hands-on checks.**
+Otto's hands-on round started 2026-10-14 (installed for real); fixes are listed under "Hands-on fixes".
 
 ## Plan progress
 | Step | State | Notes |
@@ -712,6 +713,15 @@ All five REVIEW.md findings:
   `EnvironmentRefresherTests` with a fake source and fake process environment, plus a read-only real
   registry read; `HostWindowTests` for the messages and the guard on a stand-in `HwndSource`). The
   fallback, logger and scanner-log tests were updated.
+
+## Hands-on fixes (Otto's checks, from 2026-10-14)
+1. **Open flashed the old menu (test 1).** Frame capture (scratch tool, BitBlt ~60 fps) showed the first frame of each open
+   was the menu as last closed at full opacity, then nothing, then the fade-in. Cause: both panel windows are layered
+   (AllowsTransparency), and Windows re-shows a layered window's last bitmap on ShowWindow before WPF draws again; Hide ran
+   at once, so that bitmap was the open menu. Fix: `PanelController.HideAfterClearFrame` sets the panel and shadow to opacity
+   0 and hides both windows after the third Rendering callback (250 ms timer fallback); `Show` cancels a pending hide.
+   Verified by capture: no bright first frame, the fade starts from the background. Tests 378 + 717 pass. Installed copy
+   upgraded with install.ps1.
 
 ## Step 14 — what was built
 - **`src/OttoStartLauncher`** (Native AOT WinExe, `net10.0-windows`, no WPF): `Launcher.Run(prefix, dir, start)`. If the

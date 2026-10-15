@@ -48,6 +48,7 @@ public sealed class PanelController : IDisposable, IPanelCloser
     private bool _placing;
     private bool _sliding;
     private int _opening;
+    private int _hiding;
     private readonly DragActivation _drag = new();
     private bool _disposed;
 
@@ -233,6 +234,8 @@ public sealed class PanelController : IDisposable, IPanelCloser
         var signal = _lastSignal();
         var started = Stopwatch.GetTimestamp();
         OpenCount++;
+        // A hide still waiting for its clear frame (HideAfterClearFrame) is cancelled; the windows may still be up.
+        _hiding++;
         // Date-dependent parts (Newly installed, New tags) catch up if the day changed while closed.
         ViewModel.PrepareToOpen();
         var monitor = ScreenQuery.AtCursor();
@@ -278,11 +281,46 @@ public sealed class PanelController : IDisposable, IPanelCloser
         _popups.CloseForPanelHide();
         _panel.ResetPointerState();
         StopOpening();
-        _panel.Hide();
-        _shadow.Hide();
         ViewModel.ResetTransientState();
         _panel.ScrollBodyToTop();
+        HideAfterClearFrame();
         _log.Info($"Panel closed ({reason})");
+    }
+
+    /// <summary>
+    /// Hides both windows once a fully transparent frame of each has been drawn. Both are layered windows, and Windows
+    /// shows a layered window's last frame again the moment it is next shown, before WPF draws a new one. Hiding at once
+    /// left the closing menu as that frame, so every open flashed the old menu for one frame, then the fade-in started
+    /// from nothing. Opacity 0 also makes the windows click-through for the two or three frames until they are hidden.
+    /// A <see cref="Show"/> in between cancels the hide. The timer is a fallback in case no frame is rendered.
+    /// </summary>
+    private void HideAfterClearFrame()
+    {
+        var hiding = ++_hiding;
+        _panel.PanelRoot.Opacity = 0;
+        _shadow.ShadowSource.Opacity = 0;
+        var frames = 0;
+        var fallback = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        fallback.Tick += (_, _) => Finish();
+        fallback.Start();
+        CompositionTarget.Rendering += OnRendering;
+
+        // Rendering fires before each frame: the first frame draws the clear look; by the third it has been presented.
+        void OnRendering(object? sender, EventArgs e)
+        {
+            if (++frames >= 3)
+                Finish();
+        }
+
+        void Finish()
+        {
+            CompositionTarget.Rendering -= OnRendering;
+            fallback.Stop();
+            if (hiding != _hiding || _disposed)
+                return;
+            _panel.Hide();
+            _shadow.Hide();
+        }
     }
 
     /// <summary>Computes the geometry for <paramref name="monitor"/> and fits both windows to the panel's current content.</summary>
