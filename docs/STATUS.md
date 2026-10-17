@@ -42,6 +42,7 @@ started: implementer → reviewer → commit → upgrade install.
 **Done 2026-10-17:** review approve (findings 1–3 fixed), committed c348c1a, installed copy upgraded (state.json kept,
 hash-checked). **Next:** Otto checks by hand: in-folder drag + insertion line on folder tiles; pin click with Otto Start
 not running opens the menu (if not, log line "another window took the foreground"); merged A→Z All list.
+**Verified by Otto 2026-10-17:** all three work. Hands-on round 2 complete; v1 accepted.
 
 **Round 2 fixes (2026-10-17) — reviewed (approve), review fixes 1–3 done, ready to commit.** Review fixes (REVIEW.md;
 4 left as is): (1) `StartState.ReorderInFolder` takes the inventory (`AppModel` passes it) and skips drops that leave the
