@@ -292,6 +292,36 @@ public sealed class AppModelTests : IDisposable
     }
 
     [Fact]
+    public void ReorderInFolder_MovesTheAppWithinTheFolder_Saves_AndRaisesChanged()
+    {
+        var model = new AppModel(new StateStore(_statePath), TimeProvider.System, _log);
+        Assert.False(model.ReorderInFolder(DragSource.FromFolder(Guid.NewGuid(), "a"), "b", DropPosition.Before).Applied);
+        Assert.False(File.Exists(_statePath));
+
+        var store = new StateStore(_statePath);
+        model.AdoptLoad(store.Load());
+        model.ChangeState(s => s.Pin("a") & s.Pin("b") & s.Pin("c"));
+        var folderKey = model.Drop(DragSource.FromGrid(model.State.Pinned[1].Key), model.State.Pinned[0].Key,
+            DropPosition.Merge).CreatedFolderKey!.Value; // Folder[a,b] c
+        var changes = 0;
+        model.Changed += () => changes++;
+
+        var result = model.ReorderInFolder(DragSource.FromFolder(folderKey, "b"), "a", DropPosition.Before);
+
+        Assert.True(result.Applied);
+        Assert.Null(result.CreatedFolderKey);
+        Assert.Equal(1, changes);
+        var saved = Assert.IsType<PinnedFolder>(Saved().Pinned[0]);
+        Assert.Equal(folderKey, saved.Key);
+        Assert.Equal(["b", "a"], saved.Items);
+        Assert.Contains("a sibling; applied True", LogText);
+
+        // Already in that place: nothing changes.
+        Assert.False(model.ReorderInFolder(DragSource.FromFolder(folderKey, "b"), "a", DropPosition.Before).Applied);
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
     public void DropAtEnd_TheLastEntryOrOnThePlaceholder_ChangesNothing()
     {
         var model = new AppModel(new StateStore(_statePath), TimeProvider.System, _log);

@@ -13,14 +13,64 @@ test. Installed copy = commit 43159aa (upgrade with `install\install.ps1 -NoExpl
 3. Normal use: search + launch, pin, make/rename folders, rename + Reset, drag out of a folder — round 1 fixes built
    (fixed half-height panel, drag follower / no no-drop cursor / drop-on-empty appends, Ungroup). **Otto re-tested and
    says "there are some dragging issues" — not described yet. Start the next session by asking Otto what they are.**
-   Rename + Reset of an app was not reported on yet.
-4. Restart: tray Exit, click the pin, pins/renames still there — not done.
-5. Sign out and in: tray icon there, first click fast — not done.
-6. Install/uninstall an app: All list updates within ~2 s — not done.
-7. Run as administrator on a desktop app (UAC, elevated window) — not done.
+   Round 2 (2026-10-17): Rename PASS, Reset PASS; in-folder reorder logged as round 2 issue 1.
+   The earlier "dragging issues" are covered by round 2 issue 1 (Otto confirmed 2026-10-17).
+4. Restart: tray Exit, click the pin, pins/renames still there — PASS 2026-10-17 (pins, folders, renames kept); the
+   first click only starts it, logged as round 2 issue 2.
+5. Sign out and in: tray icon there, first click fast — PASS 2026-10-17.
+6. Install/uninstall an app: All list updates within ~2 s — PASS 2026-10-17 (uninstall removed it; quick reinstall of a
+   pinned app restored its pin and skipped Newly installed, as designed by the 24 h grace period; a never-seen app
+   appeared in Newly installed).
+7. Run as administrator on a desktop app (UAC, elevated window) — PASS 2026-10-17 (UAC shown from the Otto Start
+   right-click menu; app launched).
 8–11 (optional): high contrast, 150 % scaling, animation effects off, Narrator — not done.
 
-**Working agreement with Otto for this phase:** one test at a time; Otto describes issues, the orchestrator asks only
+**Round 2 (started 2026-10-17): batch mode.** Otto tests a lot first; the orchestrator only logs issues here and in
+DECISIONS.md, and makes all code changes in one round when Otto says testing is done (exception: anything that blocks
+further testing gets fixed right away). Installed copy stays at 43159aa until then.
+
+**Round 2 issues logged (not yet fixed):**
+1. Apps inside an open pinned folder can't be reordered by dragging (the top level can). Wanted: drop on a sibling
+   in the same folder moves it to that position. See DECISIONS 2026-10-17.
+2. Pin click when Otto Start isn't running (e.g. after tray Exit) starts it in the tray but doesn't open the menu; a
+   second click is needed. Wanted: the starting click opens the menu once ready. See DECISIONS 2026-10-17.
+3. All list: folders and folderless apps in one A→Z list (not folders first). See DECISIONS 2026-10-17.
+4. All list: a folder with only one app shows that app at the top level instead. See DECISIONS 2026-10-17.
+
+**2026-10-17: Otto said testing is done** (required tests 1–7 PASS; optional 8–11 skipped). Fix round for issues 1–4
+started: implementer → reviewer → commit → upgrade install.
+
+**Round 2 fixes (2026-10-17) — reviewed (approve), review fixes 1–3 done, ready to commit.** Review fixes (REVIEW.md;
+4 left as is): (1) `StartState.ReorderInFolder` takes the inventory (`AppModel` passes it) and skips drops that leave the
+visible order unchanged; (2) start-up open skipped if the foreground window changed since start (`Program` records it);
+(3) both skip rules live in `StartupOpen.Decide` → `StartupOpenAction` (new file), OpenAtStart's guard is
+`PanelToggle.ShouldOpenAtStart`; tests in `StartupOpenTests`, `PanelToggleTests`, `DropTests`. Build 0 warnings; tests
+Core 402, app 793, all pass. Live re-check (same protocol, state.json restored identical): launcher start still opens the
+menu on the clicked monitor with foreground. A real taskbar click (foreground = taskbar at start) is for Otto to confirm;
+a skip logs both window handles.
+Original implementation note: Implementer calls: DECISIONS 2026-10-17
+"Round 2 fixes: implementer calls".
+1. In-folder reorder: `StartState.ReorderInFolder` (Core; before/after a sibling, never merges, unchanged order = not
+   applied) → `AppModel.ReorderInFolder` → `PinnedViewModel.FolderDragOver`/`FolderDrop` (50 % split; own tile = nothing).
+   `PinnedView.xaml(.cs)`: folder-panel tiles use `DropTargetFrameStyle` (insertion line); a drop on a sibling reorders
+   instead of doing nothing. Tests: `DropTests` (ReorderInFolder_*), `PinnedDragTests` (folder reorder), `AppModelTests`.
+2. Launcher start opens the menu: new linked `Host/OpenMenuSwitch.cs` (`--open-menu x,y`); `Launcher.Run` passes it with
+   the click's cursor position (`Launcher.CursorPosition`, per-monitor DPI aware) and `StartProcess` grants foreground to
+   the child. App: `Program` parses it, `App.OpenWhenReady` + `Panel/StartupOpen.cs` (warmed up + content ready, or 5 s),
+   `PanelController.OpenAtStart` (monitor at the point, `ScreenQuery.AtPoint`; skipped if a click already opened it).
+   Other starts are unchanged (no switch → tray). Tests: `LauncherTests` (arguments, round trip, parse), `StartupOpenTests`.
+3. + 4. All list: `AllAppsViewModel.Items` is one A→Z list (folders by name, apps by display name, folder first on a tie);
+   folders with fewer than 2 distinct apps are not folders, their app is a top-level row. `AllAppsView.xaml` binds one
+   ItemsControl with `Panel/AllRowTemplateSelector.cs`, so UIA order = visual order; `NavLayout.From` walks `Items`
+   (keyboard order). Search unchanged. Tests: `BodyViewModelsTests` (new All_* tests; older tests given 2-app folders),
+   `AccessibilityViewModelTests` (layout/nav order), `AutomationPeerTests` (mixed tree).
+- Results: `dotnet build` 0 warnings/0 errors; `dotnet test` all pass: Core 400, app 785.
+- Live check (dev build in a scratch folder, installed copy stopped with `Stop-OttoStart`, state.json backed up and
+  restored byte-identical, installed copy restarted): the launcher started the app, which opened the menu ~1.7 s later on
+  the clicked monitor with foreground; the UIA "All apps" tree read back as one A→Z list with no one-app folders. Issue 1
+  was not live-tested (needs mouse drags); reviewer/Otto should try it.
+
+**Working agreement with Otto for this phase (round 1):** one test at a time; Otto describes issues, the orchestrator asks only
 what's unclear, records Otto's answers in DECISIONS.md, then implementer → reviewer → fix → commit → upgrade the install.
 Agents testing live must stop the installed copy gracefully (`Stop-OttoStart` from install/common.ps1), back up and
 restore `%LOCALAPPDATA%\OttoStart\state.json` (Otto's real pins), and restart the installed copy at the end.

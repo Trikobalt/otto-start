@@ -439,6 +439,99 @@ public sealed class DropTests
         Assert.Equal("a Folder[x,y]", Layout(state));
     }
 
+    // ---- Reorder inside a folder (DECISIONS 2026-10-17) ----
+
+    [Theory]
+    [InlineData("z", DropPosition.Before, "x", "Folder[z,x,y] a")]
+    [InlineData("x", DropPosition.After, "z", "Folder[y,z,x] a")]
+    [InlineData("x", DropPosition.After, "y", "Folder[y,x,z] a")]
+    [InlineData("z", DropPosition.Before, "y", "Folder[x,z,y] a")]
+    public void ReorderInFolder_MovesTheAppNextToItsSibling_FolderKeepsKeyAndName(
+        string app, DropPosition position, string target, string expected)
+    {
+        var folder = F("x", "y", "z");
+        var state = WithPinned(folder, A("a"));
+
+        var result = state.ReorderInFolder(DragSource.FromFolder(folder.Key, app), target, position);
+
+        Assert.True(result.Applied);
+        Assert.Null(result.CreatedFolderKey);
+        Assert.Equal(expected, Layout(state));
+        Assert.Equal(folder.Key, state.Pinned[0].Key);
+    }
+
+    [Fact]
+    public void ReorderInFolder_TwoAppFolder_SwapsAndStaysAFolder()
+    {
+        var folder = NamedFolder("Office", "x", "y");
+        var state = WithPinned(folder);
+
+        Assert.True(state.ReorderInFolder(DragSource.FromFolder(folder.Key, "y"), "x", DropPosition.Before).Applied);
+
+        Assert.Equal("Office[y,x]", Layout(state));
+    }
+
+    [Fact]
+    public void ReorderInFolder_TargetMatchesIgnoringCase()
+    {
+        var folder = F("x", "y");
+        var state = WithPinned(folder);
+
+        Assert.True(state.ReorderInFolder(DragSource.FromFolder(folder.Key, "Y"), "X", DropPosition.Before).Applied);
+
+        Assert.Equal("Folder[y,x]", Layout(state));
+    }
+
+    [Fact]
+    public void ReorderInFolder_InvalidOrNoOp_ChangesNothing()
+    {
+        var a = A("a");
+        var folder = F("x", "y", "z");
+        var other = F("p", "q");
+        var state = WithPinned(folder, a, other);
+
+        // Its own tile, a merge (never nests), a target in another folder or the grid, unknown folder or app, a grid source.
+        Assert.False(state.ReorderInFolder(DragSource.FromFolder(folder.Key, "x"), "x", DropPosition.After).Applied);
+        Assert.False(state.ReorderInFolder(DragSource.FromFolder(folder.Key, "x"), "y", DropPosition.Merge).Applied);
+        Assert.False(state.ReorderInFolder(DragSource.FromFolder(folder.Key, "x"), "p", DropPosition.Before).Applied);
+        Assert.False(state.ReorderInFolder(DragSource.FromFolder(folder.Key, "x"), "a", DropPosition.Before).Applied);
+        Assert.False(state.ReorderInFolder(DragSource.FromFolder(Guid.NewGuid(), "x"), "y", DropPosition.Before).Applied);
+        Assert.False(state.ReorderInFolder(DragSource.FromFolder(folder.Key, "nope"), "y", DropPosition.Before).Applied);
+        Assert.False(state.ReorderInFolder(DragSource.FromFolder(a.Key, "a"), "y", DropPosition.Before).Applied);
+        Assert.False(state.ReorderInFolder(DragSource.FromGrid(folder.Key), "y", DropPosition.Before).Applied);
+        // Already there: before its next sibling, after its previous one.
+        Assert.False(state.ReorderInFolder(DragSource.FromFolder(folder.Key, "x"), "y", DropPosition.Before).Applied);
+        Assert.False(state.ReorderInFolder(DragSource.FromFolder(folder.Key, "y"), "x", DropPosition.After).Applied);
+
+        Assert.Equal("Folder[x,y,z] a Folder[p,q]", Layout(state));
+    }
+
+    [Fact]
+    public void ReorderInFolder_OnlyAcrossHiddenApps_IsNotApplied_WhenTheInventoryIsGiven()
+    {
+        // Stored [a, h, b] with h missing from the scan: the panel shows [a, b]. "a before b" changes nothing visible.
+        var folder = F("a", "h", "b");
+        var state = WithPinned(folder);
+        var scan = Scan("a", "b");
+
+        Assert.False(state.ReorderInFolder(DragSource.FromFolder(folder.Key, "a"), "b", DropPosition.Before, scan).Applied);
+        Assert.Equal("Folder[a,h,b]", Layout(state));
+
+        // A visible change is applied; the hidden app keeps its place among the others.
+        Assert.True(state.ReorderInFolder(DragSource.FromFolder(folder.Key, "a"), "b", DropPosition.After, scan).Applied);
+        Assert.Equal("Folder[h,b,a]", Layout(state));
+    }
+
+    [Fact]
+    public void ReorderInFolder_WithoutAnInventory_ComparesTheStoredOrder()
+    {
+        var folder = F("a", "h", "b");
+        var state = WithPinned(folder);
+
+        Assert.True(state.ReorderInFolder(DragSource.FromFolder(folder.Key, "a"), "b", DropPosition.Before).Applied);
+        Assert.Equal("Folder[h,a,b]", Layout(state));
+    }
+
     [Fact]
     public void AfterEveryDrop_TheInvariantsHold()
     {

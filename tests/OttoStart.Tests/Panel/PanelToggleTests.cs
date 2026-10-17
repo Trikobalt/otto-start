@@ -96,6 +96,14 @@ public class PanelToggleTests
         Assert.Equal(expected, PanelToggle.ShouldCloseAfterLaunch(launched, opensAtLaunch, opensNow));
 
     [Theory]
+    [InlineData(0, false, true)]  // never opened: the launcher start opens it
+    [InlineData(0, true, false)]  // open now (can't happen without an open, but never toggled closed)
+    [InlineData(1, false, false)] // a click opened (and closed) it already
+    [InlineData(1, true, false)]
+    public void ShouldOpenAtStart(int opensSoFar, bool isOpen, bool expected) =>
+        Assert.Equal(expected, PanelToggle.ShouldOpenAtStart(opensSoFar, isOpen));
+
+    [Theory]
     [InlineData(1.0, 1.0, false)]     // WPF's spurious event on a resize while open
     [InlineData(1.5, 1.5, false)]
     [InlineData(1.25, 1.2504, false)]

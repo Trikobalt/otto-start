@@ -12,6 +12,8 @@ namespace OttoStart;
 /// (DECISIONS 2026-10-13) and exit (code 0, or 1 on failure).</item>
 /// <item><c>--icon-dump &lt;dir&gt; ...</c>: the step 6 debugging aid (see <see cref="App"/>).</item>
 /// <item>No switch: the resident app, or signal the running one.</item>
+/// <item><c>--open-menu [x,y]</c> (<see cref="OpenMenuSwitch"/>, only the taskbar launcher passes it): as no switch, and the
+/// resident app opens the menu once ready. If Otto Start is already running, the signal toggles it as usual.</item>
 /// </list>
 /// </summary>
 public static class Program
@@ -38,12 +40,18 @@ public static class Program
             return 0;
         }
 
-        return RunApp(instance, log);
+        // Read first: what had the foreground when the pin was clicked (StartupOpen skips the open if that changes).
+        var foreground = Interop.NativeMethods.GetForegroundWindow();
+        var openMenu = OpenMenuSwitch.TryParse(args, out var openAt);
+        if (openMenu)
+            log.Info($"Started by the launcher: the menu opens once ready{(openAt is { } p ? $" (click at {p.X},{p.Y})" : "")}");
+        return RunApp(instance, log, openMenu, openAt, foreground);
     }
 
-    private static int RunApp(SingleInstance? instance, Logger log)
+    private static int RunApp(SingleInstance? instance, Logger log, bool openMenu = false, (int X, int Y)? openAt = null,
+        IntPtr foreground = default)
     {
-        var app = new App { Instance = instance, Log = log };
+        var app = new App { Instance = instance, Log = log, OpenMenuOnStart = openMenu, OpenMenuAt = openAt, ForegroundAtStart = foreground };
         // Loads App.xaml's resources (the theme), as WPF's generated Main would.
         app.InitializeComponent();
         return app.Run();

@@ -16,7 +16,8 @@ namespace OttoStart.Panel;
 /// hidden: <see cref="PanelWindow"/> (exactly the panel) and <see cref="ShadowWindow"/> (its click-through
 /// shadow, which owns the panel window so the panel always stays above it). UI thread.
 /// <list type="bullet">
-/// <item>Open: on the monitor under the cursor (overrides #6), placed by <see cref="PanelPlacement"/> in that
+/// <item>Open: on the monitor under the cursor (overrides #6), or at the launcher's click after a start by the launcher
+/// (<see cref="OpenAtStart"/>), placed by <see cref="PanelPlacement"/> in that
 /// monitor's physical pixels, activated, search field focused, 200 ms opening animation (skipped when
 /// <see cref="SystemParameters.ClientAreaAnimation"/> is off).</item>
 /// <item>Close: on a toggle, Deactivated, Esc, Alt+F4, or <see cref="CloseAfterLaunch"/>. The rules are in
@@ -44,6 +45,7 @@ public sealed class PanelController : IDisposable, IPanelCloser
     private readonly ShadowWindow _shadow;
     private readonly PopupController _popups;
     private MonitorSnapshot? _monitor;
+    private (int X, int Y)? _openAt;
     private PanelGeometry? _geometry;
     private bool _placing;
     private bool _sliding;
@@ -157,6 +159,12 @@ public sealed class PanelController : IDisposable, IPanelCloser
     /// </summary>
     public int OpenCount { get; private set; }
 
+    /// <summary>The warm-up render is done (<see cref="WarmUp"/>).</summary>
+    public bool IsWarmedUp { get; private set; }
+
+    /// <summary>Raised once, when the warm-up render is done.</summary>
+    public event Action? WarmedUp;
+
     /// <summary>
     /// Renders the panel once, invisibly (opacity 0, not activated, then hidden again), so the first real
     /// open doesn't pay for creating the render target, loading fonts and building the visual tree.
@@ -185,11 +193,27 @@ public sealed class PanelController : IDisposable, IPanelCloser
             }
 
             _log.Info($"Panel created and warmed up in {watch.ElapsedMilliseconds} ms");
+            IsWarmedUp = true;
+            WarmedUp?.Invoke();
         }
     }
 
     /// <summary>The taskbar pin was clicked (host's ToggleRequested, already past the toggle-race guard).</summary>
     public void Toggle() => Apply(_toggle.OnToggle(), "toggle");
+
+    /// <summary>
+    /// The taskbar launcher started Otto Start to open the menu (DECISIONS 2026-10-17): open it on the monitor at
+    /// <paramref name="point"/> (the click, physical pixels; null: under the cursor), unless it is open or was opened
+    /// meanwhile. Returns whether it opened.
+    /// </summary>
+    public bool OpenAtStart((int X, int Y)? point)
+    {
+        if (_disposed || !PanelToggle.ShouldOpenAtStart(OpenCount, _toggle.IsOpen))
+            return false;
+        _openAt = point;
+        Apply(_toggle.OnToggle(), "launcher start");
+        return true;
+    }
 
     /// <summary>An app was launched from the panel: close it (steps 9–10 call this after a successful launch).</summary>
     public void CloseAfterLaunch() => Apply(_toggle.OnLaunched(), "launch");
@@ -233,7 +257,8 @@ public sealed class PanelController : IDisposable, IPanelCloser
         _hiding++;
         // Date-dependent parts (Newly installed, New tags) catch up if the day changed while closed.
         ViewModel.PrepareToOpen();
-        var monitor = ScreenQuery.AtCursor();
+        var monitor = _openAt is { } at ? ScreenQuery.AtPoint(at.X, at.Y) : ScreenQuery.AtCursor();
+        _openAt = null;
         var animate = SystemParameters.ClientAreaAnimation;
         _sliding = animate;
         Place(monitor);

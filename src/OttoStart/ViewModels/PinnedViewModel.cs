@@ -25,6 +25,9 @@ namespace OttoStart.ViewModels;
 /// that creates a folder opens it and shows the "Folder created" hint on it (<see cref="HintFolder"/>). A drop in the
 /// section that hits no tile appends the item to the end of the top level (DECISIONS 2026-10-14 "Drag feel in Pinned");
 /// outside the section the view never calls <see cref="Drop"/>, so the drag just ends.</item>
+/// <item>Reorder inside the open folder (DECISIONS 2026-10-17): an app dragged from the open folder onto a sibling tile of
+/// that folder moves next to it (<see cref="FolderDragOver"/>, <see cref="FolderDrop"/>: before/after split at 50%, never a
+/// merge). Its own tile shows nothing and a drop there changes nothing.</item>
 /// </list>
 /// UI thread.
 /// </summary>
@@ -42,10 +45,12 @@ public sealed class PinnedViewModel : ObservableObject
     private readonly Func<AppEntry, Task> _launch;
     private readonly Func<DragSource, Guid, DropPosition, DropResult> _drop;
     private readonly Func<DragSource, DropResult> _dropAtEnd;
+    private readonly Func<DragSource, string, DropPosition, DropResult> _reorderInFolder;
     private StartState? _state;
     private DragSource? _drag;
     private bool _dragIsFolder;
     private IPinnedTileViewModel? _target;
+    private FolderAppViewModel? _folderTarget;
     private PinnedFolderViewModel? _hintFolder;
     private Dictionary<Guid, IPinnedTileViewModel> _byKey = [];
     private IReadOnlyList<IPinnedTileViewModel> _entries = [];
@@ -60,13 +65,17 @@ public sealed class PinnedViewModel : ObservableObject
     /// <param name="drop">Applies a drop to the state, saves and refreshes (<c>AppModel.Drop</c>, which raises the update
     /// that calls <see cref="Update"/> before it returns). Null: drops are not applied.</param>
     /// <param name="dropAtEnd">Applies a drop on no tile (<c>AppModel.DropAtEnd</c>, same contract). Null: not applied.</param>
+    /// <param name="reorderInFolder">Applies a drop on a sibling in the open folder (<c>AppModel.ReorderInFolder</c>, same
+    /// contract). Null: not applied.</param>
     public PinnedViewModel(IconProvider icons, Func<AppEntry, Task> launch,
-        Func<DragSource, Guid, DropPosition, DropResult>? drop = null, Func<DragSource, DropResult>? dropAtEnd = null)
+        Func<DragSource, Guid, DropPosition, DropResult>? drop = null, Func<DragSource, DropResult>? dropAtEnd = null,
+        Func<DragSource, string, DropPosition, DropResult>? reorderInFolder = null)
     {
         _icons = icons;
         _launch = launch;
         _drop = drop ?? ((_, _, _) => DropResult.NotApplied);
         _dropAtEnd = dropAtEnd ?? (_ => DropResult.NotApplied);
+        _reorderInFolder = reorderInFolder ?? ((_, _, _) => DropResult.NotApplied);
         ToggleShowAllCommand = new RelayCommand(() => ShowAll = !ShowAll);
         CloseFolderCommand = new RelayCommand(CloseFolder);
     }
@@ -132,7 +141,8 @@ public sealed class PinnedViewModel : ObservableObject
 
     /// <summary>
     /// Whether <paramref name="item"/> (the open-folder panel's item under the cursor) is in the folder the dragged app came
-    /// from: its own tile or a sibling. Letting go there changes nothing (DECISIONS 2026-10-14 "Drag feel in Pinned").
+    /// from: its own tile or a sibling. Over these the view calls <see cref="FolderDragOver"/> and <see cref="FolderDrop"/>
+    /// (a sibling reorders, its own tile changes nothing; DECISIONS 2026-10-17), never <see cref="Drop"/>.
     /// </summary>
     public bool IsInDraggedAppsFolder(object? item) =>
         _drag is { IsFromFolder: true } source && item is FolderAppViewModel app && app.FolderKey == source.Key;
@@ -280,6 +290,33 @@ public sealed class PinnedViewModel : ObservableObject
         return indicator;
     }
 
+    /// <summary>
+    /// The cursor is over <paramref name="target"/>, an app tile in the folder the dragged app came from (see
+    /// <see cref="IsInDraggedAppsFolder"/>), at <paramref name="relativeX"/> across it. Shows and returns the insertion line
+    /// before (left half) or after (right half) it; nothing over the dragged app's own tile.
+    /// </summary>
+    public DropIndicator FolderDragOver(FolderAppViewModel target, double relativeX)
+    {
+        var indicator = FolderIndicatorFor(target, relativeX);
+        SetFolderTarget(indicator == DropIndicator.None ? null : target, indicator);
+        return indicator;
+    }
+
+    /// <summary>
+    /// Drops on <paramref name="target"/>, an app tile of the dragged app's folder (see <see cref="FolderDragOver"/>), and
+    /// ends the drag: on a sibling the app moves before or after it within the folder (applied, saved and the section
+    /// updated); on its own tile nothing changes.
+    /// </summary>
+    public DropResult FolderDrop(FolderAppViewModel target, double relativeX)
+    {
+        var source = _drag;
+        var position = PinnedDrag.PositionOf(FolderIndicatorFor(target, relativeX));
+        EndDrag();
+        if (source is null || position is not { } at)
+            return DropResult.NotApplied;
+        return _reorderInFolder(source, target.AppId, at);
+    }
+
     /// <summary>The cursor left the grid: no tile shows an indicator.</summary>
     public void ClearDropTarget() => SetTarget(null, DropIndicator.None);
 
@@ -353,6 +390,15 @@ public sealed class PinnedViewModel : ObservableObject
         return PinnedDrag.IndicatorFor(relativeX, state.CanMerge(source, target.Key));
     }
 
+    private DropIndicator FolderIndicatorFor(FolderAppViewModel target, double relativeX)
+    {
+        if (_drag is not { IsFromFolder: true } source || _state is null || target.FolderKey != source.Key ||
+            AppIds.Comparer.Equals(target.AppId, source.AppId) || !IsShown(source) ||
+            _byKey[source.Key] is not PinnedFolderViewModel folder || !folder.Items.Contains(target))
+            return DropIndicator.None;
+        return PinnedDrag.IndicatorFor(relativeX, canMerge: false);
+    }
+
     /// <summary>The dragged item is still on screen: its grid tile, or its app in a shown folder.</summary>
     private bool IsShown(DragSource source)
     {
@@ -364,9 +410,23 @@ public sealed class PinnedViewModel : ObservableObject
 
     private void SetTarget(IPinnedTileViewModel? target, DropIndicator indicator)
     {
+        if (_folderTarget is not null)
+        {
+            _folderTarget.Drag.Indicator = DropIndicator.None;
+            _folderTarget = null;
+        }
+
         if (_target is not null && _target != target)
             _target.Drag.Indicator = DropIndicator.None;
         _target = target;
+        if (target is not null)
+            target.Drag.Indicator = indicator;
+    }
+
+    private void SetFolderTarget(FolderAppViewModel? target, DropIndicator indicator)
+    {
+        SetTarget(null, DropIndicator.None);
+        _folderTarget = target;
         if (target is not null)
             target.Drag.Indicator = indicator;
     }
@@ -392,6 +452,9 @@ public sealed class PinnedViewModel : ObservableObject
         }
 
         if (_target is not null && (source is null || !Tiles.Contains(_target) || !IsShown(source)))
+            SetTarget(null, DropIndicator.None);
+        if (_folderTarget is not null && (source is null || !IsShown(source) || _byKey[source.Key] is not PinnedFolderViewModel open ||
+                                          !open.Items.Contains(_folderTarget)))
             SetTarget(null, DropIndicator.None);
     }
 

@@ -8,9 +8,13 @@ namespace OttoStart.ViewModels;
 /// <summary>
 /// The All list (handoff "All list", overrides #2 and #3; step 10).
 /// <list type="bullet">
-/// <item><see cref="Folders"/>: the real top-level Start Menu folders (merged, never empty), A→Z by name, then
-/// <see cref="Apps"/>: the apps outside any folder (packaged apps included), A→Z by display name. Children are A→Z by
-/// display name too. Ties are broken by appId, so the order is stable.</item>
+/// <item><see cref="Items"/>: one A→Z list of the folders and the top-level apps (DECISIONS 2026-10-17). A folder sorts by its
+/// name, an app by its display name (current culture, ignoring case); on the same name the folder comes first, and appId
+/// breaks ties between apps, so the order is stable. <see cref="Folders"/> and <see cref="Apps"/> are the same rows split
+/// by kind (each A→Z).</item>
+/// <item>Folders are the real top-level Start Menu folders (merged) with at least two distinct apps. The app of a folder
+/// with exactly one is shown as a top-level app instead, like the apps outside any folder (packaged apps included).
+/// Children are A→Z by display name.</item>
 /// <item>Every folder starts collapsed. The expand state is kept by folder name (case-insensitive, like the
 /// inventory's folder merge) for the whole session: across updates, searches and menu opens; never saved.</item>
 /// <item>The header button reads "Collapse all" while any folder is open, otherwise "Expand all"
@@ -46,10 +50,13 @@ public sealed class AllAppsViewModel : ObservableObject
         ToggleAllCommand = new RelayCommand(ToggleAll);
     }
 
+    /// <summary>The rows in visual order: folders (<see cref="AllFolderViewModel"/>) and top-level apps (<see cref="ListAppViewModel"/>), A→Z together.</summary>
+    public ObservableCollection<object> Items { get; } = [];
+
     /// <summary>The folder rows, A→Z.</summary>
     public ObservableCollection<AllFolderViewModel> Folders { get; } = [];
 
-    /// <summary>The apps without a folder, A→Z by display name.</summary>
+    /// <summary>The top-level apps (no folder, or the only app of its folder), A→Z by display name.</summary>
     public ObservableCollection<ListAppViewModel> Apps { get; } = [];
 
     /// <summary>At least one folder is open.</summary>
@@ -91,15 +98,24 @@ public sealed class AllAppsViewModel : ObservableObject
     public void Update(StartState state, AppInventory inventory, bool isReady, TimeProvider clock)
     {
         var folders = isReady ? inventory.Folders : [];
+        var topLevel = new List<AppEntry>(isReady ? inventory.FolderlessApps : []);
         var nextFolders = new Dictionary<string, AllFolderViewModel>(StringComparer.OrdinalIgnoreCase);
         var folderItems = new List<AllFolderViewModel>(folders.Count);
         foreach (var folder in folders.OrderBy(f => f.Name, NameComparer))
         {
             if (nextFolders.ContainsKey(folder.Name))
                 continue;
+            var apps = folder.Apps.DistinctBy(a => a.AppId, AppIds.Comparer).ToList();
+            if (apps.Count < 2)
+            {
+                // A folder with one app shows that app at the top level (DECISIONS 2026-10-17).
+                topLevel.AddRange(apps);
+                continue;
+            }
+
             if (!_folders.TryGetValue(folder.Name, out var item))
                 item = new AllFolderViewModel(folder.Name, _icons, ToggleFolder, Launch);
-            item.Update(folder.Name, Sorted(folder.Apps, state, clock), _iconScale);
+            item.Update(folder.Name, Sorted(apps, state, clock), _iconScale);
             item.IsExpanded = _expanded.Contains(folder.Name);
             nextFolders[folder.Name] = item;
             folderItems.Add(item);
@@ -107,7 +123,7 @@ public sealed class AllAppsViewModel : ObservableObject
 
         var nextApps = new Dictionary<string, ListAppViewModel>(AppIds.Comparer);
         var appItems = new List<ListAppViewModel>();
-        foreach (var (app, name, isNew) in Sorted(isReady ? inventory.FolderlessApps : [], state, clock))
+        foreach (var (app, name, isNew) in Sorted(topLevel, state, clock))
         {
             if (nextApps.ContainsKey(app.AppId))
                 continue;
@@ -129,6 +145,7 @@ public sealed class AllAppsViewModel : ObservableObject
         _apps = nextApps;
         CollectionSync.Sync(Folders, folderItems);
         CollectionSync.Sync(Apps, appItems);
+        CollectionSync.Sync(Items, Merge(folderItems, appItems));
         UpdateAnyExpanded();
     }
 
@@ -164,6 +181,25 @@ public sealed class AllAppsViewModel : ObservableObject
     private void UpdateAnyExpanded() => AnyExpanded = Folders.Any(f => f.IsExpanded);
 
     private void Launch(AppItemViewModel item) => _ = _launch(item.App);
+
+    /// <summary>
+    /// Merges the folders and the apps (each already A→Z) into one A→Z list: by name, and on the same name the folder
+    /// first. The apps keep their order among themselves (appId already broke their ties).
+    /// </summary>
+    internal static List<object> Merge(IReadOnlyList<AllFolderViewModel> folders, IReadOnlyList<ListAppViewModel> apps)
+    {
+        var merged = new List<object>(folders.Count + apps.Count);
+        int f = 0, a = 0;
+        while (f < folders.Count || a < apps.Count)
+        {
+            if (a >= apps.Count || (f < folders.Count && NameComparer.Compare(folders[f].Name, apps[a].Name) <= 0))
+                merged.Add(folders[f++]);
+            else
+                merged.Add(apps[a++]);
+        }
+
+        return merged;
+    }
 
     /// <summary>A→Z by display name (current culture, ignoring case), then by appId; with the New flag.</summary>
     private static List<(AppEntry App, string Name, bool IsNew)> Sorted(IEnumerable<AppEntry> apps, StartState state, TimeProvider clock)

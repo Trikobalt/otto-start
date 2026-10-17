@@ -76,11 +76,12 @@ public class AccessibilityViewModelTests
         panel.Update(state, new AppInventory(
         [
             App("word", "Word", "Office"), App("excel", "Excel", "Office"), App("ppt", "PowerPoint"), App("git", "Git Bash", "Git"),
+            App("gitgui", "Git GUI", "Git"),
         ], isComplete: true), true);
 
         var folder = Assert.IsType<PinnedFolderViewModel>(panel.Pinned.Tiles[0]);
         Assert.Equal("Office, folder, 3 apps", folder.AutomationName);
-        Assert.Equal(["Git, 1 app", "Office, 2 apps"], panel.All.Folders.Select(f => f.AutomationName));
+        Assert.Equal(["Git, 2 apps", "Office, 2 apps"], panel.All.Folders.Select(f => f.AutomationName));
     }
 
     [Fact]
@@ -130,10 +131,13 @@ public class AccessibilityViewModelTests
         Assert.Equal(12, layout.Find(NavZone.Pinned)!.Count); // collapsed: what the grid shows
         Assert.Equal(6, layout.Find(NavZone.Pinned)!.Columns);
         Assert.Equal(3, layout.Find(NavZone.NewlyInstalled)!.Columns);
-        // The tree: the Office folder (collapsed), then the apps without a folder.
+        // The tree: folders and apps A→Z together (DECISIONS 2026-10-17): "new", the Office folder (collapsed), "p1", ...
         var tree = layout.Find(NavZone.All)!;
-        Assert.Same(panel.All.Folders[0], tree.Items[0]);
-        Assert.Equal(new TreeRow(true, false), tree.Tree![0]);
+        Assert.Equal("new", Assert.IsType<ListAppViewModel>(tree.Items[0]).AppId);
+        Assert.Equal(new TreeRow(false, false), tree.Tree![0]);
+        Assert.Same(panel.All.Folders[0], tree.Items[1]);
+        Assert.Equal(new TreeRow(true, false), tree.Tree[1]);
+        Assert.Equal("z", Assert.IsType<ListAppViewModel>(tree.Items[^1]).AppId);
 
         // Open the folder and expand Office: Close + the folder's grid; the children follow their folder row.
         var folder = panel.Pinned.Tiles.OfType<PinnedFolderViewModel>().Single();
@@ -144,15 +148,19 @@ public class AccessibilityViewModelTests
             layout.Sections.Select(s => s.Zone));
         Assert.Equal(2, layout.Find(NavZone.Folder)!.Count);
         tree = layout.Find(NavZone.All)!;
-        Assert.Equal(new TreeRow(true, true), tree.Tree![0]);
-        Assert.Equal(new TreeRow(false, false, 0), tree.Tree[1]);
-        Assert.Equal(new TreeRow(false, false, 0), tree.Tree[2]);
-        Assert.Same(panel.All.Folders[0].Children[0], tree.Items[1]);
-        Assert.Equal(new NavPosition(NavZone.All, 2), layout.PositionOf(panel.All.Folders[0].Children[1]));
+        Assert.Equal(new TreeRow(true, true), tree.Tree![1]);
+        Assert.Equal(new TreeRow(false, false, 1), tree.Tree[2]);
+        Assert.Equal(new TreeRow(false, false, 1), tree.Tree[3]);
+        Assert.Equal(new TreeRow(false, false), tree.Tree[4]); // the list continues after the children
+        Assert.Same(panel.All.Folders[0].Children[0], tree.Items[2]);
+        Assert.Equal(new NavPosition(NavZone.All, 3), layout.PositionOf(panel.All.Folders[0].Children[1]));
         Assert.Same(folder, layout.ItemAt(new NavPosition(NavZone.Pinned, 1)));
 
         // Left on a child goes to its folder; Left there collapses it.
-        Assert.Equal(NavOutcome.FocusOn(new NavPosition(NavZone.All, 0)), PanelNavigator.Move(layout, new NavPosition(NavZone.All, 1), NavKey.Left));
+        Assert.Equal(NavOutcome.FocusOn(new NavPosition(NavZone.All, 1)), PanelNavigator.Move(layout, new NavPosition(NavZone.All, 2), NavKey.Left));
+        // Down moves in visual order: from "new" to the folder, from the last child to the next row.
+        Assert.Equal(NavOutcome.FocusOn(new NavPosition(NavZone.All, 1)), PanelNavigator.Move(layout, new NavPosition(NavZone.All, 0), NavKey.Down));
+        Assert.Equal(NavOutcome.FocusOn(new NavPosition(NavZone.All, 4)), PanelNavigator.Move(layout, new NavPosition(NavZone.All, 3), NavKey.Down));
     }
 
     [Fact]

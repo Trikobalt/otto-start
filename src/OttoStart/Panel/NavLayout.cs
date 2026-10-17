@@ -40,7 +40,7 @@ public sealed class NavLayout
     /// <summary>
     /// The layout of the panel as the view shows it: while searching only the results; otherwise Show all (when shown),
     /// the pinned grid, the open folder's Close button and grid, Newly installed, Expand all (when there are folders),
-    /// and the All tree with the children of expanded folders.
+    /// and the All tree (folders and apps A→Z together) with the children of expanded folders.
     /// </summary>
     public static NavLayout From(PanelViewModel panel)
     {
@@ -66,8 +66,16 @@ public sealed class NavLayout
             sections.Add(new NavSection(NavZone.ExpandAll, [all]));
         var rows = new List<object>();
         var tree = new List<TreeRow>();
-        foreach (var f in all.Folders)
+        // Folders and top-level apps in one A→Z list (DECISIONS 2026-10-17); an expanded folder's children follow it.
+        foreach (var item in all.Items)
         {
+            if (item is not AllFolderViewModel f)
+            {
+                rows.Add(item);
+                tree.Add(new TreeRow(false, false));
+                continue;
+            }
+
             var folderRow = rows.Count;
             rows.Add(f);
             tree.Add(new TreeRow(true, f.IsExpanded));
@@ -78,12 +86,6 @@ public sealed class NavLayout
                 rows.Add(child);
                 tree.Add(new TreeRow(false, false, folderRow));
             }
-        }
-
-        foreach (var app in all.Apps)
-        {
-            rows.Add(app);
-            tree.Add(new TreeRow(false, false));
         }
 
         sections.Add(new NavSection(NavZone.All, rows, 1, tree));

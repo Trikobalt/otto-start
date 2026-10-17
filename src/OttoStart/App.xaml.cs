@@ -19,6 +19,15 @@ public partial class App : Application
 
     internal Logger Log { get; init; } = new(Logger.DefaultPath);
 
+    /// <summary>Set by <see cref="Program"/>: started by the taskbar launcher, so the menu opens once ready (DECISIONS 2026-10-17).</summary>
+    internal bool OpenMenuOnStart { get; init; }
+
+    /// <summary>Where the launcher was clicked (physical pixels), or null: the menu opens on that monitor.</summary>
+    internal (int X, int Y)? OpenMenuAt { get; init; }
+
+    /// <summary>The foreground window when the process started (for <see cref="StartupOpen"/>).</summary>
+    internal IntPtr ForegroundAtStart { get; init; }
+
     /// <summary>The resident host (null for --icon-dump).</summary>
     internal ResidentHost? Host { get; private set; }
 
@@ -91,7 +100,7 @@ public partial class App : Application
         var launch = new LaunchGate(LaunchFromPanelAsync).LaunchAsync;
         var body = new PanelViewModel(
             // Drops go through the model (saved, every view refreshed before it returns).
-            new PinnedViewModel(icons, launch, host.Model.Drop, host.Model.DropAtEnd),
+            new PinnedViewModel(icons, launch, host.Model.Drop, host.Model.DropAtEnd, host.Model.ReorderInFolder),
             new NewlyInstalledViewModel(icons, launch),
             new AllAppsViewModel(icons, launch),
             new SearchViewModel(icons, launch),
@@ -111,6 +120,50 @@ public partial class App : Application
         model.Changed += RefreshBody;
         RefreshBody();
         Panel.WarmUp();
+        if (OpenMenuOnStart)
+            OpenWhenReady(model, Panel);
+    }
+
+    /// <summary>
+    /// Started by the launcher: opens the menu once the panel is warmed up and the content is ready, or after
+    /// <see cref="StartupOpen.Timeout"/>; skipped if a click opened it meanwhile or another window took the foreground
+    /// (the rules are in <see cref="StartupOpen"/>).
+    /// </summary>
+    private void OpenWhenReady(AppModel model, PanelController panel)
+    {
+        var gate = new StartupOpen(ForegroundAtStart);
+        var timer = new DispatcherTimer { Interval = StartupOpen.Timeout };
+        timer.Tick += (_, _) => Check(timedOut: true);
+        model.Changed += OnChange;
+        panel.WarmedUp += OnChange;
+        timer.Start();
+        Check(timedOut: false);
+
+        void OnChange() => Check(timedOut: false);
+
+        void Check(bool timedOut)
+        {
+            var ready = model.StateReady && model.Inventory != AppInventory.NotScanned;
+            switch (gate.Decide(panel.IsWarmedUp, ready, timedOut, panel.OpenCount, Interop.NativeMethods.GetForegroundWindow()))
+            {
+                case StartupOpenAction.Open:
+                    Log.Info($"Opening the menu for the launcher start (content ready {ready}, warmed up {panel.IsWarmedUp})");
+                    panel.OpenAtStart(OpenMenuAt);
+                    break;
+                case StartupOpenAction.SkipOpenedByClick:
+                    Log.Info("Launcher start: the menu was already opened by a click; not opening it again");
+                    break;
+                case StartupOpenAction.SkipForegroundChanged:
+                    Log.Info($"Launcher start: another window took the foreground while starting (0x{ForegroundAtStart:X} at start, now 0x{Interop.NativeMethods.GetForegroundWindow():X}); not opening the menu");
+                    break;
+            }
+
+            if (gate.IsPending)
+                return;
+            timer.Stop();
+            model.Changed -= OnChange;
+            panel.WarmedUp -= OnChange;
+        }
     }
 
     /// <summary>

@@ -47,6 +47,12 @@ public sealed class PanelToggle(ToggleGuard guard)
         launched && opensAtLaunch == opensNow;
 
     /// <summary>
+    /// Whether the launcher's start-up open may open the menu (<c>PanelController.OpenAtStart</c>): only if it has never
+    /// been opened (<paramref name="opensSoFar"/>) and is not open now.
+    /// </summary>
+    public static bool ShouldOpenAtStart(int opensSoFar, bool isOpen) => opensSoFar == 0 && !isOpen;
+
+    /// <summary>
     /// Whether a WPF DpiChanged event is a real DPI change. WPF also raises it with an unchanged DPI when the open
     /// panel is resized (several per Show all / folder click); re-placing then only repeats the move and can show a
     /// stale frame.

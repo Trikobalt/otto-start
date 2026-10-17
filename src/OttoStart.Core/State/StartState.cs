@@ -345,6 +345,40 @@ public sealed class StartState
     }
 
     /// <summary>
+    /// Applies a drop of an app from an open folder onto a sibling in the same folder (DECISIONS 2026-10-17 "Reorder apps
+    /// inside a pinned folder"): the app moves before or after <paramref name="targetAppId"/> within the folder. The folder
+    /// keeps its key and name, and a drop never nests or makes a folder, so <see cref="DropPosition.Merge"/> is refused.
+    /// Hidden apps (missing from the latest scan) keep their place among the others. Not applied (no change) for a source
+    /// that is not an app in a folder, an unknown folder or app, a target that is the app itself or not in that folder, or
+    /// a drop that leaves the order as it was. With <paramref name="inventory"/>, "as it was" means the order of the apps
+    /// it contains (what the panel shows): a drop that only moves the app across hidden apps changes nothing and isn't saved.
+    /// </summary>
+    public DropResult ReorderInFolder(DragSource source, string targetAppId, DropPosition position, AppInventory? inventory = null)
+    {
+        if (!source.IsFromFolder || position is not (DropPosition.Before or DropPosition.After) || Same(source.AppId!, targetAppId))
+            return DropResult.NotApplied;
+        var folderIndex = _pinned.FindIndex(e => e.Key == source.Key);
+        if (folderIndex < 0 || _pinned[folderIndex] is not PinnedFolder folder)
+            return DropResult.NotApplied;
+        var appId = folder.Items.FirstOrDefault(id => Same(id, source.AppId!));
+        if (appId is null || !folder.Items.Contains(targetAppId, AppIds.Comparer))
+            return DropResult.NotApplied;
+
+        var items = folder.Items.Where(id => !Same(id, appId)).ToList();
+        var targetIndex = items.FindIndex(id => Same(id, targetAppId));
+        items.Insert(position == DropPosition.Before ? targetIndex : targetIndex + 1, appId);
+        if (items.SequenceEqual(folder.Items))
+            return DropResult.NotApplied;
+        if (inventory is not null && items.Where(inventory.Contains).SequenceEqual(folder.Items.Where(inventory.Contains)))
+            return DropResult.NotApplied;
+
+        var list = _pinned.ToList();
+        list[folderIndex] = folder with { Items = items };
+        _pinned = list;
+        return new DropResult(true, null);
+    }
+
+    /// <summary>
     /// Applies a drop that hit no tile, e.g. empty space after the last tile or a gap in the Pinned section (DECISIONS
     /// 2026-10-14 "Drag feel in Pinned"): the item goes to the end of the top level. An app dragged out of a folder
     /// becomes a new grid entry (new key) and the folder is cleaned up (1 app left → that app in the folder's place,

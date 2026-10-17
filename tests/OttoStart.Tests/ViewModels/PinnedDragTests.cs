@@ -13,6 +13,7 @@ public class PinnedDragTests
 
     private readonly List<(DragSource Source, Guid Target, DropPosition Position)> _drops = [];
     private readonly List<DragSource> _dropsAtEnd = [];
+    private readonly List<(DragSource Source, string Target, DropPosition Position)> _reorders = [];
     private StartState _state = new();
     private AppInventory _inventory = new([], isComplete: true);
     private PinnedViewModel? _vm;
@@ -501,6 +502,105 @@ public class PinnedDragTests
         Assert.False(vm.IsInDraggedAppsFolder(other.Items[0]));
     }
 
+    // ---- Reorder inside the open folder (DECISIONS 2026-10-17) ----------------------------------------
+
+    [Fact]
+    public void DraggingOverASibling_ShowsBeforeOrAfter_NeverMerge_AndNothingOnItsOwnTile()
+    {
+        var vm = Setup(WithFolder(Pinned("a"), "F", "x", "y", "z"));
+        var folder = OpenFolderAt(vm, 1);
+        vm.BeginDrag(folder.Items[0]); // x
+
+        Assert.Equal(DropIndicator.Before, vm.FolderDragOver(folder.Items[2], 0.2));
+        Assert.Equal(DropIndicator.Before, folder.Items[2].Drag.Indicator);
+        Assert.Equal(DropIndicator.Before, vm.FolderDragOver(folder.Items[2], 0.49));
+        Assert.Equal(DropIndicator.After, vm.FolderDragOver(folder.Items[2], 0.5)); // the middle is no merge zone
+        Assert.Equal(DropIndicator.After, folder.Items[2].Drag.Indicator);
+
+        Assert.Equal(DropIndicator.After, vm.FolderDragOver(folder.Items[1], 0.9));
+        Assert.Equal(DropIndicator.None, folder.Items[2].Drag.Indicator); // moved to the new target
+        Assert.Equal(DropIndicator.None, vm.FolderDragOver(folder.Items[0], 0.9)); // its own tile
+        Assert.All(folder.Items, i => Assert.Equal(DropIndicator.None, i.Drag.Indicator));
+
+        // Over a grid tile the folder indicator goes, and back.
+        vm.FolderDragOver(folder.Items[1], 0.1);
+        vm.DragOver(vm.Tiles[0], 0.5);
+        Assert.Equal(DropIndicator.None, folder.Items[1].Drag.Indicator);
+        vm.FolderDragOver(folder.Items[1], 0.1);
+        Assert.Equal(DropIndicator.None, vm.Tiles[0].Drag.Indicator);
+
+        vm.EndDrag();
+        Assert.All(folder.Items, i => Assert.Equal(DropIndicator.None, i.Drag.Indicator));
+    }
+
+    [Theory]
+    [InlineData(0, 2, 0.9, new[] { "Y", "Z", "X" })] // x after z
+    [InlineData(2, 0, 0.1, new[] { "Z", "X", "Y" })] // z before x
+    [InlineData(0, 1, 0.9, new[] { "Y", "X", "Z" })] // x after y
+    public void DroppingOnASibling_ReordersInsideTheFolder_FolderStaysOpen(int from, int onto, double relativeX, string[] expected)
+    {
+        var vm = Setup(WithFolder(Pinned("a"), "F", "x", "y", "z"));
+        var folder = OpenFolderAt(vm, 1);
+        vm.BeginDrag(folder.Items[from]);
+
+        var result = vm.FolderDrop(folder.Items[onto], relativeX);
+
+        Assert.True(result.Applied);
+        Assert.Null(result.CreatedFolderKey);
+        Assert.False(vm.IsDragging);
+        Assert.Same(folder, vm.OpenFolder);
+        Assert.Equal(expected, folder.Items.Select(i => i.Name));
+        Assert.Equal(["A", "F"], Names(vm)); // the top level is unchanged
+        Assert.Empty(_drops);
+        Assert.Empty(_dropsAtEnd);
+        Assert.All(folder.Items, i => Assert.Equal(DropIndicator.None, i.Drag.Indicator));
+        Assert.All(folder.Items, i => Assert.False(i.Drag.IsSource));
+    }
+
+    [Fact]
+    public void DroppingOnASibling_InATwoAppFolder_SwapsThem_AndNeverBreaksTheFolder()
+    {
+        var vm = Setup(WithFolder(Pinned("a"), "F", "x", "y"));
+        var folder = OpenFolderAt(vm, 1);
+        vm.BeginDrag(folder.Items[1]); // y
+
+        Assert.True(vm.FolderDrop(folder.Items[0], 0.3).Applied);
+
+        Assert.Equal(["Y", "X"], folder.Items.Select(i => i.Name));
+        Assert.IsType<PinnedFolderViewModel>(vm.Tiles[1]);
+        Assert.Same(folder, vm.OpenFolder);
+    }
+
+    [Fact]
+    public void DroppingOnItsOwnTile_ChangesNothing_AndEndsTheDrag()
+    {
+        var vm = Setup(WithFolder(Pinned("a"), "F", "x", "y"));
+        var folder = OpenFolderAt(vm, 1);
+        vm.BeginDrag(folder.Items[0]);
+
+        Assert.False(vm.FolderDrop(folder.Items[0], 0.9).Applied);
+
+        Assert.False(vm.IsDragging);
+        Assert.Empty(_reorders);
+        Assert.Equal(["X", "Y"], folder.Items.Select(i => i.Name));
+    }
+
+    [Fact]
+    public void FolderDragOver_NotForAGridSource_OrAnotherFoldersApp()
+    {
+        var vm = Setup(WithFolder(WithFolder(Pinned("a"), "F", "x", "y"), "G", "p", "q"));
+        var folder = OpenFolderAt(vm, 1);
+        vm.BeginDrag(vm.Tiles[0]); // a grid app
+        Assert.Equal(DropIndicator.None, vm.FolderDragOver(folder.Items[0], 0.1));
+        Assert.False(vm.FolderDrop(folder.Items[0], 0.1).Applied);
+
+        vm.BeginDrag(folder.Items[0]);
+        var other = (PinnedFolderViewModel)vm.Tiles[2];
+        Assert.Equal(DropIndicator.None, vm.FolderDragOver(other.Items[0], 0.1));
+        vm.EndDrag();
+        Assert.Empty(_reorders);
+    }
+
     [Fact]
     public void DroppingOnNoTile_WhileCollapsed_ExpandsSoTheItemStaysInSight()
     {
@@ -629,7 +729,7 @@ public class PinnedDragTests
         _state = state;
         _inventory = inventory ?? new AppInventory(AllIds(state).Select(App), isComplete: true);
         _vm = new PinnedViewModel((app, dip, scale) => new AppIcon(app.AppId, IconCache.PixelSize(dip, scale)),
-            _ => Task.CompletedTask, Drop, DropAtEnd);
+            _ => Task.CompletedTask, Drop, DropAtEnd, ReorderInFolder);
         _vm.Update(_state, _inventory, isReady: true);
         return _vm;
     }
@@ -639,6 +739,16 @@ public class PinnedDragTests
     {
         _drops.Add((source, target, position));
         var result = _state.Drop(source, target, position);
+        if (result.Applied)
+            _vm!.Update(_state, _inventory, isReady: true);
+        return result;
+    }
+
+    /// <summary>What AppModel.ReorderInFolder does.</summary>
+    private DropResult ReorderInFolder(DragSource source, string target, DropPosition position)
+    {
+        _reorders.Add((source, target, position));
+        var result = _state.ReorderInFolder(source, target, position);
         if (result.Applied)
             _vm!.Update(_state, _inventory, isReady: true);
         return result;

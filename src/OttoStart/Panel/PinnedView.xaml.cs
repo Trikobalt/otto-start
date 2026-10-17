@@ -222,9 +222,17 @@ public partial class PinnedView : UserControl
         e.Effects = DragDropEffects.None;
         if (!IsOurDrag(e, out var vm))
             return;
-        if (!InVisiblePart(this, e.GetPosition(this)) || vm.IsInDraggedAppsFolder(FolderItemUnder(e)))
+        if (!InVisiblePart(this, e.GetPosition(this)))
         {
             vm.ClearDropTarget();
+            return;
+        }
+
+        // Over an app of the dragged app's own folder: a sibling reorders, its own tile does nothing (DECISIONS 2026-10-17).
+        if (FolderItemUnder(e) is { } folderItem && vm.IsInDraggedAppsFolder(folderItem.App))
+        {
+            if (vm.FolderDragOver(folderItem.App, folderItem.RelativeX) != DropIndicator.None)
+                e.Effects = DragDropEffects.Move;
             return;
         }
 
@@ -249,9 +257,10 @@ public partial class PinnedView : UserControl
         e.Effects = DragDropEffects.None;
         if (!IsOurDrag(e, out var vm) || !InVisiblePart(this, e.GetPosition(this)))
             return;
-        if (vm.IsInDraggedAppsFolder(FolderItemUnder(e)))
+        if (FolderItemUnder(e) is { } folderItem && vm.IsInDraggedAppsFolder(folderItem.App))
         {
-            vm.EndDrag();
+            if (vm.FolderDrop(folderItem.App, folderItem.RelativeX).Applied)
+                e.Effects = DragDropEffects.Move;
             return;
         }
 
@@ -260,18 +269,31 @@ public partial class PinnedView : UserControl
             e.Effects = DragDropEffects.Move;
     }
 
-    /// <summary>The view model of the open-folder panel's app tile under the cursor, or null.</summary>
-    private static FolderAppViewModel? FolderItemUnder(DragEventArgs e)
+    /// <summary>
+    /// The open-folder panel's app tile under the cursor (the tile itself; the panel's gaps are empty space) and the relative
+    /// X across that tile (0 = its left edge, 1 = its right edge), or null.
+    /// </summary>
+    private static (FolderAppViewModel App, double RelativeX)? FolderItemUnder(DragEventArgs e)
     {
+        FrameworkElement? found = null;
         for (var element = e.OriginalSource as DependencyObject; element is not null; element = VisualTreeHelper.GetParent(element))
         {
-            if (element is FrameworkElement { DataContext: FolderAppViewModel app })
-                return app;
+            if (element is Button { Name: TileName, DataContext: FolderAppViewModel } tile)
+            {
+                found = tile;
+                break;
+            }
+
+            if (element is FrameworkElement { DataContext: FolderAppViewModel })
+                found ??= (FrameworkElement)element;
             if (element is PinnedView)
                 break;
         }
 
-        return null;
+        if (found is not { DataContext: FolderAppViewModel app })
+            return null;
+        var width = found.ActualWidth;
+        return (app, width > 0 ? Math.Clamp(e.GetPosition(found).X / width, 0, 1) : 0.5);
     }
 
     private bool IsOurDrag(DragEventArgs e, out PinnedViewModel vm)

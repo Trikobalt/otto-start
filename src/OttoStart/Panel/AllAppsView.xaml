@@ -1,7 +1,8 @@
 <!--
   The All list (handoff "Section header", "All list"; overrides #2, #3): top line, header with Expand all / Collapse
-  all, the folder rows (caret, folder tile, name, count) each with its indented children, then the apps without a
-  folder (an empty caret column so the icons line up, and the "New" tag). DataContext: ViewModels.AllAppsViewModel.
+  all, then one A→Z list (DECISIONS 2026-10-17) of folder rows (caret, folder tile, name, count) each with its indented
+  children, and top-level app rows (an empty caret column so the icons line up, and the "New" tag). DataContext:
+  ViewModels.AllAppsViewModel.
   Rows are NavButtons (tree items; folder rows expand/collapse, their child rows nested under them for UI Automation); the
   whole folder row toggles it, an app row launches. Step 11 attaches the right-click menu to the
   app row templates (ListAppViewModel).
@@ -117,11 +118,15 @@
             </DockPanel>
         </Border>
 
-        <!-- Folders, then the apps without a folder; 1 px between rows. -->
+        <!-- Folders and top-level apps in one A→Z list (DECISIONS 2026-10-17); 1 px between rows. -->
         <panel:ItemsGroup x:Name="Tree" Role="Tree" AutomationProperties.Name="All apps">
             <StackPanel Margin="{StaticResource RowListMargin}">
-                <ItemsControl ItemsSource="{Binding Folders}" ItemTemplate="{StaticResource FolderTemplate}" Focusable="False" />
-                <ItemsControl ItemsSource="{Binding Apps}" ItemTemplate="{StaticResource AppRowTemplate}" Focusable="False" />
+                <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                    <ItemsControl.ItemTemplateSelector>
+                        <panel:AllRowTemplateSelector FolderTemplate="{StaticResource FolderTemplate}"
+                                                      AppTemplate="{StaticResource AppRowTemplate}" />
+                    </ItemsControl.ItemTemplateSelector>
+                </ItemsControl>
             </StackPanel>
         </panel:ItemsGroup>
     </StackPanel>

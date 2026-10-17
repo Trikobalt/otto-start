@@ -17,6 +17,7 @@
   <ItemGroup>
     <!-- Linked, so the launcher and the app build the object names with the same code. -->
     <Compile Include="..\OttoStart\Host\InstanceNames.cs" Link="Host\InstanceNames.cs" />
+    <Compile Include="..\OttoStart\Host\OpenMenuSwitch.cs" Link="Host\OpenMenuSwitch.cs" />
   </ItemGroup>
 
   <ItemGroup>

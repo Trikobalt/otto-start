@@ -12,9 +12,10 @@ namespace OttoStartLauncher;
 /// <item>If the instance mutex exists, Otto Start is running: read the owner's process id from the shared memory block,
 /// pass our foreground rights to exactly that process with <c>AllowSetForegroundWindow(pid)</c> (never ASFW_ANY; if the id
 /// can't be read nothing is granted), then set the toggle event (create-or-open, as the app does).</item>
-/// <item>Otherwise start <c>OttoStart.exe</c> from the launcher's folder and exit. A process we start inherits our
-/// right to take the foreground. It starts in the tray without opening the menu, as a direct start always has; the next
-/// click toggles it.</item>
+/// <item>Otherwise start <c>OttoStart.exe</c> from the launcher's folder with <see cref="OpenMenuSwitch"/> and the click's
+/// cursor position, and exit: Otto Start opens the menu as soon as it is ready, on the click's monitor (DECISIONS 2026-10-17
+/// "A pin click that starts Otto Start also opens the menu"). A process we start inherits our right to take the
+/// foreground, and <see cref="StartProcess"/> also grants it to exactly that process.</item>
 /// </list>
 /// Never throws; the result is the exit code.
 /// </summary>
@@ -40,8 +41,10 @@ internal static class Launcher
 
     /// <param name="prefix">Object name prefix, <see cref="InstanceNames.DefaultPrefix"/> (tests use their own).</param>
     /// <param name="directory">The folder holding <see cref="AppFileName"/> (the launcher's own folder).</param>
-    /// <param name="start">Starts the app at the given path; false if that failed.</param>
-    public static int Run(string prefix, string directory, Func<string, bool> start)
+    /// <param name="start">Starts the app at the given path with the given arguments; false if that failed.</param>
+    /// <param name="cursor">The cursor position at the click (physical pixels), or null if unknown. Read only when the
+    /// app is started.</param>
+    public static int Run(string prefix, string directory, Func<string, string, bool> start, Func<(int X, int Y)?>? cursor = null)
     {
         try
         {
@@ -58,7 +61,7 @@ internal static class Launcher
             var path = Path.Combine(directory, AppFileName);
             if (!File.Exists(path))
                 return AppMissing;
-            return start(path) ? Started : StartFailed;
+            return start(path, OpenMenuSwitch.Arguments(cursor?.Invoke())) ? Started : StartFailed;
         }
         catch (Exception)
         {
@@ -66,21 +69,44 @@ internal static class Launcher
         }
     }
 
-    /// <summary>Starts <paramref name="path"/> directly (no shell), in its own folder. False if that failed.</summary>
-    public static bool StartProcess(string path)
+    /// <summary>
+    /// Starts <paramref name="path"/> directly (no shell) with <paramref name="arguments"/>, in its own folder, and passes
+    /// our foreground rights to exactly that process (so the menu it opens can take the foreground). False if that failed.
+    /// </summary>
+    public static bool StartProcess(string path, string arguments)
     {
         try
         {
-            using var process = Process.Start(new ProcessStartInfo(path)
+            using var process = Process.Start(new ProcessStartInfo(path, arguments)
             {
                 UseShellExecute = false,
                 WorkingDirectory = Path.GetDirectoryName(path) ?? "",
             });
-            return process is not null;
+            if (process is null)
+                return false;
+            NativeMethods.AllowSetForegroundWindow((uint)process.Id);
+            return true;
         }
         catch (Exception)
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// The cursor position in physical screen pixels (the launcher has no DPI-aware manifest, so the thread is made
+    /// per-monitor aware first, matching the app's coordinates), or null if it can't be read.
+    /// </summary>
+    public static (int X, int Y)? CursorPosition()
+    {
+        try
+        {
+            NativeMethods.SetThreadDpiAwarenessContext(NativeMethods.DpiAwarenessContextPerMonitorAwareV2);
+            return NativeMethods.GetCursorPos(out var point) != 0 ? (point.X, point.Y) : null;
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 

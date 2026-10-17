@@ -138,6 +138,20 @@ public sealed class AppModel
     }
 
     /// <summary>
+    /// An app from an open folder dropped on a sibling in the same folder (DECISIONS 2026-10-17): it moves within the folder
+    /// (<see cref="StartState.ReorderInFolder"/>), through <see cref="ChangeState"/> like <see cref="Drop"/>.
+    /// </summary>
+    public DropResult ReorderInFolder(DragSource source, string targetAppId, DropPosition position)
+    {
+        var result = DropResult.NotApplied;
+        // Compared with what the panel shows: a drop that only moves the app across hidden apps is not saved.
+        var shown = Inventory == AppInventory.NotScanned ? null : Inventory;
+        ChangeState(state => (result = state.ReorderInFolder(source, targetAppId, position, shown)).Applied);
+        _log.Info($"Drop: app in folder {source.Key} {position} a sibling; applied {result.Applied}");
+        return result;
+    }
+
+    /// <summary>
     /// A drop in Pinned that hit no tile (DECISIONS 2026-10-14 "Drag feel in Pinned"): the item goes to the end of the top
     /// level (<see cref="StartState.DropAtEnd"/>), through <see cref="ChangeState"/> like <see cref="Drop"/>.
     /// </summary>

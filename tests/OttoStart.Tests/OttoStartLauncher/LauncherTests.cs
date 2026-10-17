@@ -7,6 +7,7 @@ using OttoStart.Host;
 using OttoStart.Tests.Host;
 using Launcher = launcher::OttoStartLauncher.Launcher;
 using LauncherNames = launcher::OttoStart.Host.InstanceNames;
+using LauncherSwitch = launcher::OttoStart.Host.OpenMenuSwitch;
 
 namespace OttoStart.Tests.OttoStartLauncher;
 
@@ -51,9 +52,9 @@ public class LauncherTests
             Assert.Equal(Environment.ProcessId, Launcher.ReadOwnerProcessId(name));
 
             var started = 0;
-            Assert.Equal(Launcher.Signalled, Launcher.Run(name, Path.GetTempPath(), _ => ++started > 0));
+            Assert.Equal(Launcher.Signalled, Launcher.Run(name, Path.GetTempPath(), (_, _) => ++started > 0));
             Assert.True(UiThread.PumpUntil(() => signals == 1, TimeSpan.FromSeconds(2)));
-            Assert.Equal(Launcher.Signalled, Launcher.Run(name, Path.GetTempPath(), _ => ++started > 0));
+            Assert.Equal(Launcher.Signalled, Launcher.Run(name, Path.GetTempPath(), (_, _) => ++started > 0));
             Assert.True(UiThread.PumpUntil(() => signals == 2, TimeSpan.FromSeconds(2)));
             Assert.Equal(0, started);
         });
@@ -67,7 +68,7 @@ public class LauncherTests
         {
             using var owner = SingleInstance.TryAcquire(name);
             Assert.NotNull(owner);
-            Assert.Equal(Launcher.Signalled, Launcher.Run(name, Path.GetTempPath(), _ => true));
+            Assert.Equal(Launcher.Signalled, Launcher.Run(name, Path.GetTempPath(), (_, _) => true));
             var signals = 0;
             owner.Signaled += () => signals++;
             owner.StartListening(Dispatcher.CurrentDispatcher);
@@ -81,10 +82,56 @@ public class LauncherTests
         using var dir = new TempDir();
         var app = Path.Combine(dir.Path, Launcher.AppFileName);
         File.WriteAllText(app, "");
-        var started = new List<string>();
+        var started = new List<(string Path, string Arguments)>();
 
-        Assert.Equal(Launcher.Started, Launcher.Run(UniqueName(), dir.Path, path => { started.Add(path); return true; }));
-        Assert.Equal([app], started);
+        Assert.Equal(Launcher.Started, Launcher.Run(UniqueName(), dir.Path, (path, args) => { started.Add((path, args)); return true; },
+            () => (-1200, 1050)));
+        // The launcher-only switch with the click's position (DECISIONS 2026-10-17): the started app opens the menu there.
+        Assert.Equal([(app, "--open-menu -1200,1050")], started);
+
+        started.Clear();
+        Assert.Equal(Launcher.Started, Launcher.Run(UniqueName(), dir.Path, (path, args) => { started.Add((path, args)); return true; },
+            () => null));
+        Assert.Equal([(app, "--open-menu")], started); // position unknown: the app uses the cursor when it opens
+    }
+
+    [Fact]
+    public void Running_DoesNotReadTheCursor()
+    {
+        var name = UniqueName();
+        UiThread.Run(() =>
+        {
+            using var owner = SingleInstance.TryAcquire(name);
+            Assert.NotNull(owner);
+            Assert.Equal(Launcher.Signalled, Launcher.Run(name, Path.GetTempPath(), (_, _) => true,
+                () => throw new InvalidOperationException("not called")));
+        });
+    }
+
+    [Theory]
+    [InlineData(new[] { "--open-menu", "10,20" }, true, 10, 20)]
+    [InlineData(new[] { "--open-menu", "-1920,-5" }, true, -1920, -5)]
+    [InlineData(new[] { "--open-menu" }, true, null, null)]
+    [InlineData(new[] { "--open-menu", "10" }, true, null, null)]
+    [InlineData(new[] { "--open-menu", "a,b" }, true, null, null)]
+    [InlineData(new[] { "--open-menu", "1,2,3" }, true, null, null)]
+    [InlineData(new string[0], false, null, null)]
+    [InlineData(new[] { "--register-startup" }, false, null, null)]
+    public void OpenMenuSwitch_TheAppParsesWhatTheLauncherWrites(string[] args, bool expected, int? x, int? y)
+    {
+        Assert.Equal(expected, OpenMenuSwitch.TryParse(args, out var point));
+        Assert.Equal(x is null ? null : (x.Value, y!.Value), point);
+    }
+
+    [Fact]
+    public void OpenMenuSwitch_RoundTrips_BetweenTheLauncherAndTheApp()
+    {
+        Assert.Equal(OpenMenuSwitch.Name, LauncherSwitch.Name);
+        foreach (var point in new (int X, int Y)?[] { (0, 0), (-3840, 2160), (123, -45), null })
+        {
+            Assert.True(OpenMenuSwitch.TryParse(LauncherSwitch.Arguments(point).Split(' '), out var parsed));
+            Assert.Equal(point, parsed);
+        }
     }
 
     [Fact]
@@ -100,18 +147,18 @@ public class LauncherTests
         using var dir = new TempDir();
         File.WriteAllText(Path.Combine(dir.Path, Launcher.AppFileName), "");
 
-        Assert.Equal(Launcher.Started, Launcher.Run(name, dir.Path, _ => true));
+        Assert.Equal(Launcher.Started, Launcher.Run(name, dir.Path, (_, _) => true));
     }
 
     [Fact]
     public void NotRunning_ReportsAMissingApp_AFailedStart_AndAThrowingStart()
     {
         using var dir = new TempDir();
-        Assert.Equal(Launcher.AppMissing, Launcher.Run(UniqueName(), dir.Path, _ => throw new InvalidOperationException("not called")));
+        Assert.Equal(Launcher.AppMissing, Launcher.Run(UniqueName(), dir.Path, (_, _) => throw new InvalidOperationException("not called")));
 
         File.WriteAllText(Path.Combine(dir.Path, Launcher.AppFileName), "");
-        Assert.Equal(Launcher.StartFailed, Launcher.Run(UniqueName(), dir.Path, _ => false));
-        Assert.Equal(Launcher.Failed, Launcher.Run(UniqueName(), dir.Path, _ => throw new InvalidOperationException("boom")));
+        Assert.Equal(Launcher.StartFailed, Launcher.Run(UniqueName(), dir.Path, (_, _) => false));
+        Assert.Equal(Launcher.Failed, Launcher.Run(UniqueName(), dir.Path, (_, _) => throw new InvalidOperationException("boom")));
     }
 
     [Fact]
@@ -120,8 +167,8 @@ public class LauncherTests
         using var dir = new TempDir();
         var path = Path.Combine(dir.Path, Launcher.AppFileName);
         File.WriteAllText(path, "not a program");
-        Assert.False(Launcher.StartProcess(path));
-        Assert.False(Launcher.StartProcess(Path.Combine(dir.Path, "missing.exe")));
+        Assert.False(Launcher.StartProcess(path, ""));
+        Assert.False(Launcher.StartProcess(Path.Combine(dir.Path, "missing.exe"), ""));
     }
 
     [Fact]

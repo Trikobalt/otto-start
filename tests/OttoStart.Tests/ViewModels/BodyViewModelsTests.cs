@@ -63,21 +63,104 @@ public class BodyViewModelsTests
 
     // ---- All list ---------------------------------------------------------------------------------
 
+    private static string[] RowNames(AllAppsViewModel all) =>
+        all.Items.Select(i => i switch
+        {
+            AllFolderViewModel f => f.Name + "/",
+            AppItemViewModel a => a.Name,
+            _ => "?",
+        }).ToArray();
+
     [Fact]
-    public void All_FoldersAToZ_ThenFolderlessAppsAToZByDisplayName()
+    public void All_FoldersAndAppsInOneAToZList_AppsByDisplayName()
     {
-        var state = new StartState(null, renames: [new("b", "Zulu")]);
+        var state = new StartState(null, renames: [new("b", "Zulu"), new("m", "My Paint")]);
         var inventory = Inventory(
-            App("b", "Bravo"), App("a", "alpha"), App("c", "Charlie"),
-            App("x1", "Word", "office"), App("x2", "Excel", "Office"), App("t1", "Tool", "Windows Tools"), App("g1", "Git Bash", "Git"));
+            App("b", "Bravo"), App("a", "alpha"), App("c", "Charlie"), App("m", "Paint"),
+            App("x1", "Word", "office"), App("x2", "Excel", "Office"), App("t1", "Tool", "Windows Tools"), App("t2", "Tool 2", "Windows Tools"),
+            App("g1", "Git Bash", "Git"), App("g2", "Git GUI", "Git"));
         var all = new AllAppsViewModel(Icon, Launch);
 
         all.Update(state, inventory, isReady: true, _clock);
 
+        // One list (DECISIONS 2026-10-17): a renamed app sorts under its custom name ("Bravo" as "Zulu", "Paint" as "My Paint").
+        Assert.Equal(["alpha", "Charlie", "Git/", "My Paint", "office/", "Windows Tools/", "Zulu"], RowNames(all));
         Assert.Equal(["Git", "office", "Windows Tools"], all.Folders.Select(f => f.Name));
-        Assert.Equal([1, 2, 1], all.Folders.Select(f => f.Count));
-        Assert.Equal(["alpha", "Charlie", "Zulu"], Names(all.Apps)); // renamed "Bravo" sorts as "Zulu"
+        Assert.Equal([2, 2, 2], all.Folders.Select(f => f.Count));
+        Assert.Equal(["alpha", "Charlie", "My Paint", "Zulu"], Names(all.Apps));
         Assert.All(all.Apps, app => Assert.Equal(AllAppsViewModel.AppIconSize, app.IconSize));
+    }
+
+    [Fact]
+    public void All_SameName_FolderBeforeApp_IgnoringCase_DigitsBeforeLetters()
+    {
+        var inventory = Inventory(
+            App("p", "paint"), App("p1", "Paint 3D", "Paint"), App("p2", "Paint Tools", "Paint"), App("z", "7-Zip"),
+            App("s1", "Setup", "1Password"), App("s2", "Help", "1Password"), App("q", "PAINT"), App("e", "Excel"));
+        var all = new AllAppsViewModel(Icon, Launch);
+
+        all.Update(new StartState(), inventory, isReady: true, _clock);
+
+        // "paint" and "PAINT" tie on the name: the folder first, then the apps by appId.
+        Assert.Equal(["1Password/", "7-Zip", "Excel", "Paint/", "paint", "PAINT"], RowNames(all));
+    }
+
+    [Fact]
+    public void All_ExpandedFolderChildren_FollowTheirFolder_AndTheListContinues()
+    {
+        var all = new AllAppsViewModel(Icon, Launch);
+        all.Update(new StartState(), Inventory(App("a", "Alpha"), App("w", "Word", "Office"), App("e", "Excel", "Office"), App("z", "Zip")),
+            true, _clock);
+        var office = all.Folders.Single();
+        office.ToggleCommand.Execute(null);
+
+        Assert.Equal(["Alpha", "Office/", "Zip"], RowNames(all));
+        Assert.Equal(["Excel", "Word"], Names(office.Children));
+    }
+
+    [Fact]
+    public void All_AFolderWithOneApp_ShowsTheAppAtTheTopLevel_UntilASecondAppAppears()
+    {
+        var state = new StartState();
+        var all = new AllAppsViewModel(Icon, Launch);
+        all.Update(state, Inventory(App("g1", "Git Bash", "Git"), App("a", "Alpha"), App("z", "Zip")), true, _clock);
+
+        // DECISIONS 2026-10-17: no folder with one child; its app is a top-level row, sorted with the rest.
+        Assert.Empty(all.Folders);
+        Assert.Equal(["Alpha", "Git Bash", "Zip"], RowNames(all));
+        var gitBash = all.Apps.Single(a => a.AppId == "g1");
+        Assert.Equal(AllAppsViewModel.AppIconSize, gitBash.IconSize);
+        Assert.Equal("Expand all", all.ToggleLabel);
+
+        all.Update(state, Inventory(App("g1", "Git Bash", "Git"), App("g2", "Git GUI", "Git"), App("a", "Alpha"), App("z", "Zip")), true, _clock);
+        Assert.Equal(["Alpha", "Git/", "Zip"], RowNames(all));
+        Assert.Equal(2, all.Folders.Single().Count);
+        Assert.DoesNotContain(all.Apps, a => a.AppId == "g1");
+
+        all.Update(state, Inventory(App("g2", "Git GUI", "Git"), App("a", "Alpha"), App("z", "Zip")), true, _clock);
+        Assert.Equal(["Alpha", "Git GUI", "Zip"], RowNames(all));
+    }
+
+    [Fact]
+    public void All_AFolderWithOneDistinctApp_CountsDuplicatesOnce()
+    {
+        var all = new AllAppsViewModel(Icon, Launch);
+        all.Update(new StartState(), Inventory(App("g1", "Git Bash", "Git"), App("G1", "Git Bash (copy)", "Git")), true, _clock);
+
+        Assert.Empty(all.Folders);
+        Assert.Single(all.Apps);
+    }
+
+    [Fact]
+    public void All_AOneAppFolder_StillShowsItsFolderNameInSearch()
+    {
+        var panel = NewPanel();
+        panel.Update(new StartState(), Inventory(App("g1", "Git Bash", "Git"), App("a", "Alpha")), true);
+        Assert.Empty(panel.All.Folders);
+
+        panel.SearchText = "git";
+
+        Assert.Equal("Git", Assert.Single(panel.Search.Results).FolderName);
     }
 
     [Fact]
@@ -107,7 +190,8 @@ public class BodyViewModelsTests
     public void All_StartsCollapsed_AndTheToggleLabelFollowsTheExpandState()
     {
         var all = new AllAppsViewModel(Icon, Launch);
-        all.Update(new StartState(), Inventory(App("a", "A", "F1"), App("b", "B", "F2"), App("c", "C")), true, _clock);
+        all.Update(new StartState(), Inventory(App("a", "A", "F1"), App("a2", "A2", "F1"), App("b", "B", "F2"), App("b2", "B2", "F2"),
+            App("c", "C")), true, _clock);
 
         Assert.All(all.Folders, f => Assert.False(f.IsExpanded));
         Assert.False(all.AnyExpanded);
@@ -134,7 +218,7 @@ public class BodyViewModelsTests
     public void All_ToggleLabelRaisesPropertyChanged()
     {
         var all = new AllAppsViewModel(Icon, Launch);
-        all.Update(new StartState(), Inventory(App("a", "A", "F1")), true, _clock);
+        all.Update(new StartState(), Inventory(App("a", "A", "F1"), App("b", "B", "F1")), true, _clock);
         var changed = new List<string?>();
         all.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
@@ -148,10 +232,11 @@ public class BodyViewModelsTests
     {
         var state = new StartState();
         var all = new AllAppsViewModel(Icon, Launch);
-        all.Update(state, Inventory(App("a", "A", "Tools"), App("b", "B", "Games"), App("z", "Z")), true, _clock);
+        all.Update(state, Inventory(App("a", "A", "Tools"), App("a1", "A1", "Tools"), App("b", "B", "Games"), App("b1", "B1", "Games"),
+            App("z", "Z")), true, _clock);
         var tools = all.Folders.Single(f => f.Name == "Tools");
         tools.ToggleCommand.Execute(null);
-        var child = tools.Children.Single();
+        var child = tools.Children[0];
         var loose = all.Apps.Single();
         var events = new List<NotifyCollectionChangedAction>();
         all.Folders.CollectionChanged += (_, e) => events.Add(e.Action);
@@ -159,22 +244,23 @@ public class BodyViewModelsTests
         tools.Children.CollectionChanged += (_, e) => events.Add(e.Action);
 
         // A re-scan: a new app in Tools, a new folder, the folder's name now spelled differently.
-        all.Update(state, Inventory(App("a", "A", "TOOLS"), App("a2", "A2", "TOOLS"), App("b", "B", "Games"),
-            App("c", "C", "Apps"), App("z", "Z")), true, _clock);
+        all.Update(state, Inventory(App("a", "A", "TOOLS"), App("a1", "A1", "TOOLS"), App("a2", "A2", "TOOLS"), App("b", "B", "Games"),
+            App("b1", "B1", "Games"), App("c", "C", "Apps"), App("c1", "C1", "Apps"), App("z", "Z")), true, _clock);
 
         var again = all.Folders.Single(f => f.Name == "TOOLS");
         Assert.Same(tools, again);
         Assert.True(again.IsExpanded);
         Assert.Same(child, again.Children[0]);
         Assert.Same(loose, all.Apps.Single());
-        Assert.Equal(["A", "A2"], Names(again.Children));
+        Assert.Equal(["A", "A1", "A2"], Names(again.Children));
         Assert.All(events, e => Assert.Equal(NotifyCollectionChangedAction.Add, e));
 
         // A folder that disappears and comes back keeps its state for the session.
-        all.Update(state, Inventory(App("b", "B", "Games"), App("z", "Z")), true, _clock);
+        all.Update(state, Inventory(App("b", "B", "Games"), App("b1", "B1", "Games"), App("z", "Z")), true, _clock);
         Assert.DoesNotContain(all.Folders, f => f.Name.Equals("tools", StringComparison.OrdinalIgnoreCase));
         Assert.Equal("Expand all", all.ToggleLabel);
-        all.Update(state, Inventory(App("a", "A", "Tools"), App("b", "B", "Games"), App("z", "Z")), true, _clock);
+        all.Update(state, Inventory(App("a", "A", "Tools"), App("a1", "A1", "Tools"), App("b", "B", "Games"), App("b1", "B1", "Games"),
+            App("z", "Z")), true, _clock);
         Assert.True(all.Folders.Single(f => f.Name == "Tools").IsExpanded);
         Assert.Equal("Collapse all", all.ToggleLabel);
     }
@@ -184,20 +270,20 @@ public class BodyViewModelsTests
     {
         var state = new StartState();
         var all = new AllAppsViewModel(Icon, Launch);
-        all.Update(state, Inventory(App("a", "A", "Tools")), true, _clock);
+        all.Update(state, Inventory(App("a", "A", "Tools"), App("c", "C", "Tools")), true, _clock);
         var tools = all.Folders[0];
         tools.ToggleCommand.Execute(null);
         tools.ToggleCommand.Execute(null);
         Assert.False(tools.IsExpanded);
 
-        all.Update(state, Inventory(App("a", "A", "Tools"), App("b", "B", "Tools")), true, _clock);
-        Assert.Equal(2, tools.Count);
-        Assert.Equal(["A", "B"], Names(tools.Children));
-        all.Update(state, Inventory(App("b", "B", "Tools")), true, _clock);
-        Assert.Equal(["B"], Names(tools.Children));
+        all.Update(state, Inventory(App("a", "A", "Tools"), App("b", "B", "Tools"), App("c", "C", "Tools")), true, _clock);
+        Assert.Equal(3, tools.Count);
+        Assert.Equal(["A", "B", "C"], Names(tools.Children));
+        all.Update(state, Inventory(App("b", "B", "Tools"), App("c", "C", "Tools")), true, _clock);
+        Assert.Equal(["B", "C"], Names(tools.Children));
 
         tools.ToggleCommand.Execute(null);
-        Assert.Equal(["B"], Names(tools.Children));
+        Assert.Equal(["B", "C"], Names(tools.Children));
     }
 
     [Fact]
@@ -379,7 +465,8 @@ public class BodyViewModelsTests
     [Fact]
     public void Search_SwapsIn_WithLabel_AndClearingRestoresTheExpandState()
     {
-        var inventory = Inventory(App("s1", "Settings"), App("s2", "Steam", "Steam"), App("n", "Notepad"), App("t", "Tool", "Tools"));
+        var inventory = Inventory(App("s1", "Settings"), App("s2", "Steam", "Steam"), App("n", "Notepad"), App("t", "Tool", "Tools"),
+            App("t2", "Wrench", "Tools"));
         var panel = NewPanel();
         panel.Update(new StartState(), inventory, isReady: true);
         panel.All.Folders.Single(f => f.Name == "Tools").ToggleCommand.Execute(null);
@@ -457,7 +544,7 @@ public class BodyViewModelsTests
     public void Rows_LaunchFromEverySurface()
     {
         var panel = NewPanel();
-        panel.Update(new StartState(), Inventory(App("loose"), App("child", folder: "F"), App("new", installed: DaysAgo(0))), true);
+        panel.Update(new StartState(), Inventory(App("loose"), App("child", folder: "F"), App("other", folder: "F"), App("new", installed: DaysAgo(0))), true);
         panel.All.ToggleAll();
 
         panel.All.Apps.Single(a => a.AppId == "loose").ActivateCommand.Execute(null);
@@ -473,7 +560,7 @@ public class BodyViewModelsTests
     public void ResetTransientState_ClearsTheSearch_ButKeepsTheAllExpandState()
     {
         var panel = NewPanel();
-        panel.Update(new StartState(), Inventory(App("a", "A", "F")), true);
+        panel.Update(new StartState(), Inventory(App("a", "A", "F"), App("b", "B", "F")), true);
         panel.All.ToggleAll();
         panel.SearchText = "a";
 
@@ -488,7 +575,7 @@ public class BodyViewModelsTests
     public void IconScale_IsPassedToEverySection()
     {
         var panel = NewPanel();
-        panel.Update(new StartState(), Inventory(App("a", "A", "F"), App("n", "N", installed: DaysAgo(0))), true);
+        panel.Update(new StartState(), Inventory(App("a", "A", "F"), App("b", "B", "F"), App("n", "N", installed: DaysAgo(0))), true);
         panel.All.ToggleAll();
         panel.SearchText = "a";
 

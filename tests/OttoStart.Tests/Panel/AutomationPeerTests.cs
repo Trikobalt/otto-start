@@ -71,7 +71,8 @@ public class AutomationPeerTests
     [Fact]
     public void Tree_FolderRowsNestTheirChildren() => UiThread.Run(() =>
     {
-        // As AllAppsView: per folder a StackPanel of the row and its children host (a nested host), then the loose apps.
+        // As AllAppsView: one A→Z list (DECISIONS 2026-10-17) where each folder is a StackPanel of the row and its children
+        // host (a nested host) and each app a row.
         UIElement Folder(string name, bool expanded, params string[] children)
         {
             var host = new Border
@@ -93,18 +94,22 @@ public class AutomationPeerTests
             Role = GroupRole.Tree,
             Child = new StackPanel
             {
-                Children = { Folder("Git, 2 apps", true, "Git Bash", "Git GUI"), Folder("Office, 1 app", false, "Word"), Item("Paint", ItemRole.TreeItem) },
+                Children =
+                {
+                    Folder("Git, 2 apps", true, "Git Bash", "Git GUI"), Item("Notepad", ItemRole.TreeItem),
+                    Folder("Office, 2 apps", false, "Excel", "Word"), Item("Paint", ItemRole.TreeItem),
+                },
             },
         };
 
         var peer = PeerOf(tree);
         Assert.Equal(AutomationControlType.Tree, peer.GetAutomationControlType());
-        Assert.Equal(["Git, 2 apps", "Office, 1 app", "Paint"], ChildNames(peer)); // children are not repeated at the top
+        Assert.Equal(["Git, 2 apps", "Notepad", "Office, 2 apps", "Paint"], ChildNames(peer)); // children are not repeated at the top
         var git = peer.GetChildren()![0];
         Assert.Equal(AutomationControlType.TreeItem, git.GetAutomationControlType());
         Assert.Equal(["Git Bash", "Git GUI"], ChildNames(git));
         Assert.Equal(ExpandCollapseState.Expanded, ((IExpandCollapseProvider)git.GetPattern(PatternInterface.ExpandCollapse)).ExpandCollapseState);
-        var office = peer.GetChildren()![1];
+        var office = peer.GetChildren()![2];
         Assert.Empty(ChildNames(office)); // collapsed: its rows are hidden
         Assert.Equal(ExpandCollapseState.Collapsed, ((IExpandCollapseProvider)office.GetPattern(PatternInterface.ExpandCollapse)).ExpandCollapseState);
     });

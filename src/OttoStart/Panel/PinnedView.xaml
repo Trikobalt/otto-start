@@ -119,23 +119,22 @@
             </ContentControl>
         </DataTemplate>
 
-        <!-- App tile inside the open-folder panel: 32 px icon, HoverInPanel. Draggable (not a drop target): 35% while dragged. -->
+        <!-- App tile inside the open-folder panel: 32 px icon, HoverInPanel. Draggable; a drop target for its siblings only
+             (reorder inside the folder, DECISIONS 2026-10-17: the insertion line, never the merge highlight); 35% while
+             dragged. -->
         <DataTemplate DataType="{x:Type vm:FolderAppViewModel}">
-            <panel:NavButton x:Name="Tile" Role="ListItem" Style="{StaticResource FolderPanelTileStyle}" Command="{Binding ActivateCommand}"
-                             AutomationProperties.Name="{Binding AutomationName}"
-                             AutomationProperties.HelpText="{Binding AutomationHelpText}">
-                <StackPanel>
-                    <panel:AppIconView Icon="{Binding Icon}" Width="{StaticResource FolderPanelIconSize}"
-                                       Height="{StaticResource FolderPanelIconSize}" CornerRadius="{StaticResource LargeIconRadius}"
-                                       HorizontalAlignment="Center" />
-                    <TextBlock Text="{Binding Name}" Style="{StaticResource TileLabelStyle}" />
-                </StackPanel>
-            </panel:NavButton>
-            <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding Drag.IsSource}" Value="True">
-                    <Setter TargetName="Tile" Property="Opacity" Value="{StaticResource DragSourceOpacity}" />
-                </DataTrigger>
-            </DataTemplate.Triggers>
+            <ContentControl Style="{StaticResource DropTargetFrameStyle}">
+                <panel:NavButton x:Name="Tile" Role="ListItem" Style="{StaticResource FolderPanelTileStyle}" Command="{Binding ActivateCommand}"
+                                 AutomationProperties.Name="{Binding AutomationName}"
+                                 AutomationProperties.HelpText="{Binding AutomationHelpText}">
+                    <StackPanel>
+                        <panel:AppIconView Icon="{Binding Icon}" Width="{StaticResource FolderPanelIconSize}"
+                                           Height="{StaticResource FolderPanelIconSize}" CornerRadius="{StaticResource LargeIconRadius}"
+                                           HorizontalAlignment="Center" />
+                        <TextBlock Text="{Binding Name}" Style="{StaticResource TileLabelStyle}" />
+                    </StackPanel>
+                </panel:NavButton>
+            </ContentControl>
         </DataTemplate>
 
         <!-- Open-folder panel: margin 0,-12,0,20 (over the grid's bottom padding), padding 16,14,16,16, Fill5 with a

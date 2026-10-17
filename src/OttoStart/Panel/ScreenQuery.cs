@@ -18,6 +18,10 @@ internal static class ScreenQuery
         return Describe(MonitorFromPoint(cursor, MonitorDefaultToNearest));
     }
 
+    /// <summary>The monitor at (or nearest to) a point in physical screen pixels, e.g. where the launcher was clicked.</summary>
+    public static MonitorSnapshot AtPoint(int x, int y) =>
+        Describe(MonitorFromPoint(new Point { X = x, Y = y }, MonitorDefaultToNearest));
+
     public static MonitorSnapshot Describe(IntPtr monitor)
     {
         var info = new MonitorInfo { CbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<MonitorInfo>() };

@@ -384,3 +384,66 @@ a sibling), nothing changes; the follower dims there like outside Pinned. Only e
 the grid, the header) or a grid tile moves it out. Clarifies "Drag feel in Pinned".
 **Why:** Review of the hands-on fixes: letting go on the tile you started from is an accidental drag, and a drop on a
 sibling (an attempt to reorder inside the folder, which isn't supported) would otherwise break a 2-app folder apart.
+
+## 2026-10-17 — Reorder apps inside a pinned folder (Otto)
+**Decision:** Inside an open pinned folder, dragging an app onto a sibling tile of the same folder reorders it within
+the folder, the way top-level Pinned reorders. This supersedes the "inside a folder isn't supported" part of 2026-10-14
+"Letting go inside the app's own open folder changes nothing": letting go on the app's **own** tile still changes
+nothing, and dropping on empty space or a grid tile still moves it out. No nested folders, so a drop on a sibling never
+makes a folder.
+**Why:** Otto, hands-on test 3: "in a folder you can't drag to organize the apps. but you can do in the root of the
+pinned area."
+
+## 2026-10-17 — A pin click that starts Otto Start also opens the menu (Otto)
+**Decision:** When the taskbar launcher finds Otto Start not running, it starts it so that the menu opens as soon as
+it is ready (e.g. a launcher-only command-line switch), on the monitor of the click as a toggle would. Every other
+start (sign-in via the Run value, a direct `OttoStart.exe` / `dotnet run`) still starts quietly in the tray. Replaces
+"It starts in the tray without opening the menu ... the next click toggles it" in `Launcher.cs` (step 14).
+**Why:** Otto, hands-on test 4: after tray Exit, "clicking the taskbar restarts it ... but the menu doesn't come up."
+
+## 2026-10-17 — All list: folders and apps in one A→Z list (Otto)
+**Decision:** The All list is a single A→Z list mixing folders and folderless apps, instead of all folders first and
+then the folderless apps. Supersedes the ordering part of 2026-10-13 "All list and search details (step 10)".
+- A folder sorts by its own name; an app by its displayed name (a renamed app sorts under its custom name, e.g.
+  "My Paint" under M).
+- An expanded folder's apps stay indented under it, A→Z, and the list continues after them.
+- If a folder and an app have the same name, the folder comes first. Comparison ignores case; digits and symbols come
+  before letters (current comparer otherwise unchanged; appId still breaks ties between apps).
+- Folders keep their chevron and count. Search results, Expand/Collapse all, and keyboard navigation (follows the new
+  visual order) are otherwise unchanged. No letter headings.
+**Why:** Otto: "in the all section I want both folders and apps in alphabetical together. not two different sections
+like explorer does." Points 1–5 confirmed by Otto; letter headings not wanted.
+
+## 2026-10-17 — All list: a folder with one app shows the app at the top level (Otto)
+**Decision:** A Start Menu folder that contains exactly one visible app (after duplicates, hidden uninstallers and
+missing apps are removed) is not shown as a folder in the All list; its app appears as a top-level row, sorted A→Z
+with everything else. If a second app appears in that folder it becomes a folder again. This affects only the All
+list; search results still show the app's Start Menu folder name as before.
+**Why:** Otto: "if the folder only has 1 item in it, then don't show it as a folder with one child. show the child in
+the upper level."
+
+## 2026-10-17 — Round 2 fixes: implementer calls
+**Decision:** Details the four 2026-10-17 entries left open:
+- **Launcher start opens the menu:** the launcher starts `OttoStart.exe --open-menu x,y` (`OpenMenuSwitch`, a source file
+  linked into both programs), where `x,y` is the cursor at the click in physical pixels (read per-monitor DPI aware), and
+  grants foreground rights to exactly that process. The app opens the menu on the monitor at that point once the panel is
+  warmed up **and** the state is loaded and the first scan adopted (so the first frame isn't empty), or after 5 s at the
+  latest. If a click opened the menu meanwhile, the start-up open is dropped. A malformed or missing point falls back to
+  the cursor at open time. If Otto Start is already running when the switch arrives, it is a normal toggle signal.
+- **Reorder inside a folder:** a sibling tile splits at 50 % into before/after (no merge zone, as a folder can't nest) and
+  shows the grid's insertion line. The hit area is the sibling's tile itself, so the 2 px gaps between folder tiles and the
+  panel's padding/header still count as empty space (move out), as in 2026-10-14. A drop that leaves the order unchanged
+  is not saved.
+- **All list:** apps with the same name as each other keep the existing appId tie-break; the folder's count now counts
+  distinct apps (duplicate appIds were already shown once as children).
+**Why:** Not specified by Otto; these are the readings closest to the decisions and the existing code.
+
+## 2026-10-17 — Round 2 review fixes: orchestrator calls
+**Decision:** (Orchestrator call, from REVIEW.md findings 1–2.)
+- **Start-up open vs. another app:** the launcher's start-up open is skipped if the foreground window when the menu would
+  open is not the one that had it when Otto Start started (Otto clicked into another app while it was starting). Otherwise
+  it opens as before. The rule lives in `StartupOpen`, with the "a click already opened it" rule.
+- **Reorder inside a folder, "unchanged":** a drop counts as unchanged, and is not saved, when the order of the folder's
+  *visible* apps (those in the latest scan) is unchanged, even if it would move the app across hidden apps.
+**Why:** A click into another app uses up the launcher's foreground grant, so the menu would open inactive over that app
+and Esc / click-away couldn't close it. A visually no-op drop shouldn't rewrite state.json or shift a hidden app's place.
