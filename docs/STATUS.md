@@ -27,7 +27,7 @@ test. Installed copy = commit 43159aa (upgrade with `install\install.ps1 -NoExpl
 
 **Round 2 (started 2026-10-17): batch mode.** Otto tests a lot first; the orchestrator only logs issues here and in
 DECISIONS.md, and makes all code changes in one round when Otto says testing is done (exception: anything that blocks
-further testing gets fixed right away). Installed copy stays at 43159aa until then.
+further testing gets fixed right away). Installed copy: c348c1a (2026-10-17).
 
 **Round 2 issues logged (not yet fixed):**
 1. Apps inside an open pinned folder can't be reordered by dragging (the top level can). Wanted: drop on a sibling
@@ -39,6 +39,9 @@ further testing gets fixed right away). Installed copy stays at 43159aa until th
 
 **2026-10-17: Otto said testing is done** (required tests 1–7 PASS; optional 8–11 skipped). Fix round for issues 1–4
 started: implementer → reviewer → commit → upgrade install.
+**Done 2026-10-17:** review approve (findings 1–3 fixed), committed c348c1a, installed copy upgraded (state.json kept,
+hash-checked). **Next:** Otto checks by hand: in-folder drag + insertion line on folder tiles; pin click with Otto Start
+not running opens the menu (if not, log line "another window took the foreground"); merged A→Z All list.
 
 **Round 2 fixes (2026-10-17) — reviewed (approve), review fixes 1–3 done, ready to commit.** Review fixes (REVIEW.md;
 4 left as is): (1) `StartState.ReorderInFolder` takes the inventory (`AppModel` passes it) and skips drops that leave the
