@@ -2,7 +2,12 @@
 
 _Last updated: 2026-10-14 by implementer (hands-on fixes 2-4)_
 
-## Resume here (paused 2026-10-14)
+## Resume here (paused 2026-10-17)
+**Next session:** Otto wants to do the optional hands-on tests 8–11 later (high contrast, 150 % scaling, animation
+effects off, Narrator; steps listed below). Same batch mode: log issues, fix all when Otto says done. Installed copy =
+c348c1a; round 2 is complete and verified, nothing else pending.
+
+_Earlier notes:_
 **Where we are:** v1 (steps 1–15) is done and committed. Otto installed it for real (`%LOCALAPPDATA%\Programs\OttoStart`,
 pinned launcher, start at login on) and is walking through the hands-on checklist one test at a time, reporting issues per
 test. Installed copy = commit 43159aa (upgrade with `install\install.ps1 -NoExplorer` after each fix round; it keeps state).
