@@ -3,9 +3,10 @@
 _Last updated: 2026-10-14 by implementer (hands-on fixes 2-4)_
 
 ## Resume here (2026-10-18)
-**All hands-on testing is done.** Required tests 1–7 and optional 8–10 PASS; 11 (Narrator) doesn't announce the search
-result count, but Otto doesn't use Narrator and chose not to fix it (DECISIONS 2026-10-18). Installed copy = c348c1a.
-Nothing pending.
+**Layout round 3 installed** (commit ced2405; DECISIONS 2026-10-18): 8 columns at 96 DIP pitch (max width 804),
+opens on the left, 75 % height, Show all after 32 pins (4 rows, growing row by row). Waiting for Otto to try it live
+(check: label truncation in tiles and inside open folders). All earlier hands-on testing is done (1–10 PASS; 11
+Narrator not fixed by choice).
 
 _Earlier notes:_
 **Where we are:** v1 (steps 1–15) is done and committed. Otto installed it for real (`%LOCALAPPDATA%\Programs\OttoStart`,
