@@ -22,7 +22,7 @@ public sealed class PanelViewModel : ObservableObject
 {
     private readonly TimeProvider _clock;
     private string _searchText = "";
-    private double _panelWidth = 680;
+    private double _panelWidth = 804;
     private double _panelHeight = 600;
     private double _iconScale = 1;
     private StartState _state = new();
@@ -77,7 +77,7 @@ public sealed class PanelViewModel : ObservableObject
     /// <summary>Enter in the search field: launches the first search result (if searching and there is one).</summary>
     public ICommand LaunchFirstResultCommand { get; }
 
-    /// <summary>Panel width in DIPs: min(680, 94% of the clear area) on the panel's monitor.</summary>
+    /// <summary>Panel width in DIPs: min(804, 94% of the clear area) on the panel's monitor.</summary>
     public double PanelWidth
     {
         get => _panelWidth;
@@ -85,7 +85,7 @@ public sealed class PanelViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Panel height in DIPs: fixed at half the monitor's height (capped at the clear area − 16), whatever the content;
+    /// Panel height in DIPs: fixed at 75 % of the monitor's height (capped at the clear area − 16), whatever the content;
     /// the body scrolls.
     /// </summary>
     public double PanelHeight

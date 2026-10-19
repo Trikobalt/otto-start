@@ -1,6 +1,6 @@
 <!--
   The Pinned section (handoff "Section header", "Pinned grid", "Open-folder panel", "Recommended defaults"): header
-  with the Show all / Show less button, the 6-column grid of app and folder tiles (or the empty-state line), and the
+  with the Show all / Show less button, the 8-column grid of app and folder tiles (or the empty-state line), and the
   open-folder panel under it. DataContext: ViewModels.PinnedViewModel.
   Tiles are Buttons (click = launch / open the folder); steps 11-13 attach the right-click menu, dragging and
   keyboard/automation details to the same templates (step 13: NavButtons in ItemsGroups, see PanelNavigator). Dragging (step 12): the code-behind starts the drag from any tile
@@ -22,10 +22,6 @@
 
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="VisibleIfTrue" />
-
-        <ItemsPanelTemplate x:Key="SixColumns">
-            <UniformGrid Columns="6" />
-        </ItemsPanelTemplate>
 
         <!-- A grid tile's drag visuals (handoff "Dragging in Pinned"), driven by its TileDragState (Drag): the 2 px accent
              insertion line in the gap left or right of the tile (10 below its top to 30 above its bottom), or the merge
@@ -138,7 +134,7 @@
         </DataTemplate>
 
         <!-- Open-folder panel: margin 0,-12,0,20 (over the grid's bottom padding), padding 16,14,16,16, Fill5 with a
-             Fill10 edge, radius 12. Header: name (13 SemiBold) and Close, 10 below; then a 6-column grid. After a drop
+             Fill10 edge, radius 12. Header: name (13 SemiBold) and Close, 10 below; then an 8-column grid (DECISIONS 2026-10-18). After a drop
              created the folder, the header also shows "Folder created — right-click it to rename" after the name (11.5 px
              Ink60, like the rename popup's "Original name" line), so the panel's height doesn't change when it goes. -->
         <DataTemplate x:Key="FolderPanelTemplate" DataType="{x:Type vm:PinnedFolderViewModel}">
@@ -161,7 +157,7 @@
                                    Visibility="{Binding ShowsCreatedHint, Converter={StaticResource VisibleIfTrue}}" />
                     </DockPanel>
                     <panel:ItemsGroup Role="List" AutomationProperties.Name="{Binding Name}">
-                        <ItemsControl ItemsSource="{Binding Items}" ItemsPanel="{StaticResource SixColumns}" Focusable="False" />
+                        <ItemsControl ItemsSource="{Binding Items}" ItemsPanel="{StaticResource PinnedGridPanel}" Focusable="False" />
                     </panel:ItemsGroup>
                 </StackPanel>
             </Border>
@@ -206,10 +202,10 @@
                    Margin="{StaticResource EmptyLineMargin}"
                    Visibility="{Binding IsEmpty, Converter={StaticResource VisibleIfTrue}}" />
 
-        <!-- The grid: 6 columns, 2 px gaps (tile margin 1), bottom padding 20. Collapsed when there are no tiles. Its tiles
+        <!-- The grid: 8 columns (96 DIP pitch, DECISIONS 2026-10-18), 2 px gaps (tile margin 1), bottom padding 20. Collapsed when there are no tiles. Its tiles
              are the drop zones while dragging; its transparent background keeps the gaps between them hit-testable. -->
         <panel:ItemsGroup Role="List" AutomationProperties.Name="Pinned">
-        <ItemsControl x:Name="Grid" ItemsSource="{Binding Tiles}" ItemsPanel="{StaticResource SixColumns}"
+        <ItemsControl x:Name="Grid" ItemsSource="{Binding Tiles}" ItemsPanel="{StaticResource PinnedGridPanel}"
                       Margin="{StaticResource PinnedGridMargin}" Focusable="False" Background="Transparent">
             <ItemsControl.Style>
                 <Style TargetType="ItemsControl">

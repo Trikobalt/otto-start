@@ -89,6 +89,40 @@ public class PanelNavigatorTests
     public void Grid_UpFromThreeColumnsToSix(int from, NavZone zone, int expected) =>
         Assert.Equal(Focus(zone, expected), Move(Browse(), NavZone.NewlyInstalled, from, NavKey.Up));
 
+    /// <summary>The real layout's grids (NavLayout.From): Pinned and the open folder 8 columns, Newly installed 3.</summary>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(2, 0)]
+    [InlineData(3, 1)]
+    [InlineData(4, 1)]
+    [InlineData(5, 2)]
+    [InlineData(7, 2)]
+    public void Grid_EightColumnsToThree_KeepsTheColumnScaled(int pinnedColumn, int expected)
+    {
+        var layout = new NavLayout([Grid(NavZone.Pinned, 8, 8), Grid(NavZone.NewlyInstalled, 3, 3), Tree()]);
+        Assert.Equal(Focus(NavZone.NewlyInstalled, expected), Move(layout, NavZone.Pinned, pinnedColumn, NavKey.Down));
+    }
+
+    [Theory]
+    [InlineData(0, 1)]   // column 0 of 3 is columns 0–2.67 of 8: the centre maps to 1
+    [InlineData(1, 4)]
+    [InlineData(2, 6)]
+    public void Grid_UpFromThreeColumnsToEight(int from, int expected)
+    {
+        var layout = new NavLayout([Grid(NavZone.Pinned, 16, 8), Grid(NavZone.NewlyInstalled, 3, 3), Tree()]);
+        Assert.Equal(Focus(NavZone.Pinned, 8 + expected), Move(layout, NavZone.NewlyInstalled, from, NavKey.Up));
+    }
+
+    [Theory]
+    [InlineData(7, NavKey.Right, 8)]    // end of an 8-wide row: on to the next row's first tile
+    [InlineData(3, NavKey.Down, 11)]
+    [InlineData(11, NavKey.Up, 3)]
+    public void Grid_EightColumns_MovesByItemAndRow(int from, NavKey key, int expected)
+    {
+        var layout = new NavLayout([Grid(NavZone.Pinned, 16, 8), Tree()]);
+        Assert.Equal(Focus(NavZone.Pinned, expected), Move(layout, NavZone.Pinned, from, key));
+    }
+
     [Fact]
     public void Grid_UpIntoAGridEntersItsLastRow()
     {

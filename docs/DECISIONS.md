@@ -466,5 +466,7 @@ reader support becomes a goal. "Folder created" and tree expand/collapse announc
    of the clear area, instead of centred. Left/right taskbars unchanged (already against the taskbar).
 4. **Height = 75 % of the monitor's height** (was 50 %), still capped at clear height − 16. Overrides 2026-10-14
    "Fixed panel height" (the fixed-height rule itself stays: it doesn't change with the content).
+5. Show all threshold 12 → 16 (two rows of 8).
+6. Show all threshold → 32 (four rows of 8; Otto 2026-10-18). The grid grows row by row with the pins; no empty rows are reserved.
 **Why:** Otto prefers his Windows 11 Start setup: 8 columns, icons a bit closer together; centred opening is
 unwanted; he wants a taller menu.

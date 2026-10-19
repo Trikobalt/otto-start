@@ -118,18 +118,18 @@ public class AccessibilityViewModelTests
     public void Layout_Browse_ZonesInVisualOrder()
     {
         var panel = NewPanel();
-        var pins = Enumerable.Range(1, 14).Select(i => (PinnedEntry)new PinnedApp(Guid.NewGuid(), $"p{i}")).ToList();
+        var pins = Enumerable.Range(1, 34).Select(i => (PinnedEntry)new PinnedApp(Guid.NewGuid(), $"p{i}")).ToList();
         var folderKey = Guid.NewGuid();
         pins.Insert(1, new PinnedFolder(folderKey, "Tools", ["t1", "t2"]));
-        var apps = Enumerable.Range(1, 14).Select(i => App($"p{i}")).Concat(
+        var apps = Enumerable.Range(1, 34).Select(i => App($"p{i}")).Concat(
             [App("t1"), App("t2"), App("new", installed: Now), App("w", "Word", "Office"), App("x", "Excel", "Office"), App("z", "Zip")]);
         panel.Update(new StartState(pins, dismissedNew: pins.OfType<PinnedApp>().Select(p => p.AppId).Concat(["t1", "t2"])),
             new AppInventory(apps, isComplete: true), true);
 
         var layout = NavLayout.From(panel);
         Assert.Equal([NavZone.ShowAll, NavZone.Pinned, NavZone.NewlyInstalled, NavZone.ExpandAll, NavZone.All], layout.Sections.Select(s => s.Zone));
-        Assert.Equal(12, layout.Find(NavZone.Pinned)!.Count); // collapsed: what the grid shows
-        Assert.Equal(6, layout.Find(NavZone.Pinned)!.Columns);
+        Assert.Equal(32, layout.Find(NavZone.Pinned)!.Count); // collapsed: what the grid shows
+        Assert.Equal(8, layout.Find(NavZone.Pinned)!.Columns);
         Assert.Equal(3, layout.Find(NavZone.NewlyInstalled)!.Columns);
         // The tree: folders and apps A→Z together (DECISIONS 2026-10-17): "new", the Office folder (collapsed), "p1", ...
         var tree = layout.Find(NavZone.All)!;
@@ -189,8 +189,8 @@ public class AccessibilityViewModelTests
     public void Layout_ShowAllHiddenWhileDragging()
     {
         var panel = NewPanel();
-        var pins = Enumerable.Range(1, 13).Select(i => (PinnedEntry)new PinnedApp(Guid.NewGuid(), $"p{i}")).ToList();
-        panel.Update(new StartState(pins), new AppInventory(Enumerable.Range(1, 13).Select(i => App($"p{i}")), isComplete: true), true);
+        var pins = Enumerable.Range(1, 33).Select(i => (PinnedEntry)new PinnedApp(Guid.NewGuid(), $"p{i}")).ToList();
+        panel.Update(new StartState(pins), new AppInventory(Enumerable.Range(1, 33).Select(i => App($"p{i}")), isComplete: true), true);
         Assert.Equal(NavZone.ShowAll, NavLayout.From(panel).Sections[0].Zone);
 
         Assert.True(panel.Pinned.BeginDrag(panel.Pinned.Tiles[0]));

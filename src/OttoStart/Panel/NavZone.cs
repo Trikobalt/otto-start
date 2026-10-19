@@ -15,13 +15,13 @@ public enum NavZone
     /// <summary>Pinned's "Show all" / "Show less" button (Tab only).</summary>
     ShowAll,
 
-    /// <summary>The pinned grid (6 columns).</summary>
+    /// <summary>The pinned grid (8 columns).</summary>
     Pinned,
 
     /// <summary>The open folder's "Close" button (Tab only).</summary>
     FolderClose,
 
-    /// <summary>The open folder's grid (6 columns).</summary>
+    /// <summary>The open folder's grid (8 columns).</summary>
     Folder,
 
     /// <summary>The Newly installed grid (3 columns).</summary>

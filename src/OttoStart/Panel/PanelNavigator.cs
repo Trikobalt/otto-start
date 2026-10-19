@@ -113,7 +113,7 @@ public static class PanelNavigator
 
     /// <summary>
     /// The position to enter in the next (down) or previous (up) item zone, or null if there is none. Grids keep the
-    /// column, scaled to the target's column count (Pinned's 6 → Newly installed's 3); from a list, the first column.
+    /// column, scaled to the target's column count (Pinned's 8 → Newly installed's 3); from a list, the first column.
     /// Down enters the first row, Up the last row.
     /// </summary>
     private static NavPosition? Neighbour(NavLayout layout, NavSection from, int index, bool down)

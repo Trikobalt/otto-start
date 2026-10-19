@@ -125,7 +125,15 @@
         </Style.Triggers>
     </Style>
 
-    <!-- The panel body: vertical scrolling only, the 8 px bar at the panel's right edge, no corner box. -->
+    <!-- The pinned grid and the open folder's grid (PinnedView): 8 columns (DECISIONS 2026-10-18). Rows is left unset, so
+         the grid takes only the rows its tiles fill (ceil(count / 8)) and grows row by row; no empty rows are reserved. -->
+    <ItemsPanelTemplate x:Key="PinnedGridPanel">
+        <UniformGrid Columns="8" />
+    </ItemsPanelTemplate>
+
+    <!-- The panel body: vertical scrolling only, the 8 px bar at the panel's right edge, no corner box. The content spans
+         the bar's column too: the bar overlays the body's 18 px right padding instead of taking layout width, so the
+         grids keep their 96 DIP column pitch (804 − 36) / 8 whether or not the body scrolls (DECISIONS 2026-10-18). -->
     <Style x:Key="BodyScrollViewerStyle" TargetType="ScrollViewer">
         <Setter Property="OverridesDefaultStyle" Value="True" />
         <Setter Property="Focusable" Value="False" />
@@ -139,7 +147,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ScrollContentPresenter x:Name="PART_ScrollContentPresenter"
+                        <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Grid.ColumnSpan="2"
                                                 CanContentScroll="{TemplateBinding CanContentScroll}"
                                                 Margin="{TemplateBinding Padding}" />
                         <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Orientation="Vertical"

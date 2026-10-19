@@ -10,7 +10,7 @@
         Title="Otto Start shadow"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize" ShowActivated="False" Focusable="False"
-        IsHitTestVisible="False" SizeToContent="Manual" Width="680" Height="200" UseLayoutRounding="True">
+        IsHitTestVisible="False" SizeToContent="Manual" Width="804" Height="200" UseLayoutRounding="True">
     <Canvas>
         <Border x:Name="ShadowSource" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource PanelRadius}"
                 Effect="{DynamicResource PanelShadowEffect}" RenderTransformOrigin="0.5,0.5">

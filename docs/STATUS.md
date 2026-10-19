@@ -89,6 +89,42 @@ what's unclear, records Otto's answers in DECISIONS.md, then implementer → rev
 Agents testing live must stop the installed copy gracefully (`Stop-OttoStart` from install/common.ps1), back up and
 restore `%LOCALAPPDATA%\OttoStart\state.json` (Otto's real pins), and restart the installed copy at the end.
 
+## Layout round 3 (2026-10-18)
+Implemented DECISIONS 2026-10-18 "Layout round 3: 8 columns, left-aligned, 75 % height"; not committed, not installed.
+- **Placement** (`Panel/PanelPlacement.cs`): `MaxWidth` 680 → 804 (8 × 96 + 36; still min with 94 % of the clear area);
+  height = `monitor.Height * 3 / 4` (whole px, rounded down), still capped at clear height − 2 × gap; left = clear.Left +
+  gap for bottom/top/no taskbar (right taskbar unchanged, left taskbar was already clear.Left + gap). Doc comment updated.
+- **Grids:** `Panel/PinnedView.xaml` `UniformGrid Columns="8"` (resource renamed SixColumns → EightColumns), used by both
+  the pinned grid and the open folder's grid; `Panel/NavLayout.cs` Pinned and Folder sections 8 columns; comments in
+  `NavZone.cs`, `PanelNavigator.cs`. Newly installed stays 3.
+- **Default widths** 680 → 804: `PanelWindow.xaml`, `ShadowWindow.xaml`, `ViewModels/PanelViewModel.cs` (+ doc comments).
+- **Scrollbar finding:** the body ScrollViewer's 8 px bar sat in an Auto column, so it took layout width: tiles would be
+  (804 − 36 − 8) / 8 = 95 whenever the body scrolls (nearly always: All is in the same scroller). `Theme/Controls.xaml`
+  `BodyScrollViewerStyle`: the ScrollContentPresenter now spans both columns, so the bar overlays the body's 18 px right
+  padding (nothing is under it) and the pitch is exactly 96 with or without the bar. Side effect: the body content is
+  now symmetric (18/18) instead of 18 left / 26 right while scrolling; also applies to the search results scroller.
+- **Animation / popups:** the slide is vertical and the scale origin is the panel centre, so the left position needs
+  nothing; the shadow window is already cut at the clear area (left edge now cut at 0, as with a left taskbar). Popups
+  are kept inside the monitor by `PopupPlacement` (existing `Menu_NearTheLeftAndTopEdges_StaysInside`).
+- **Tests:** `PanelPlacementTests` updated (804, left = gap, 75 %) plus `LeftAligned_ToTheClearArea_NotTheMonitor` and
+  new height rows (rounding, 75 % capped where half would have fitted); `PanelNavigatorTests` 8-column cases (8 → 3 and
+  3 → 8 scaling, row moves); `AccessibilityViewModelTests` expects 8 Pinned columns; `ThemeDictionaryTests`
+  `BodyScroller_EightColumnGrid_96DipPitch_*` (verified it fails without the overlay: 95); `ScalingTests` real widths
+  (tile label 86, Newly installed line 190). (Final counts below.)
+- **Show all threshold 12 → 16 → 32** (DECISIONS 2026-10-18 points 5 and 6): `PinnedViewModel.CollapsedCount` = 32, up to
+  four rows of 8. Threshold tests shifted to counts just over/under 32: `PinnedViewModelTests` (`Collapsed_ShowsTheFirst32_*`,
+  `AtMost32_*`, `*NoLongerExceed32`), `PinnedDragTests` (`*CollapsedShowsTheFirst32`, hidden-tile and drop-on-no-tile
+  cases), `AccessibilityViewModelTests` (layout with 34 pins shows 32).
+- **No reserved rows:** the grid's `UniformGrid` has only `Columns="8"` (Rows unset), so it is ceil(count / 8) rows tall.
+  To test the real template, the items panel moved from `PinnedView.xaml`'s resources to `Theme/Controls.xaml` as
+  `PinnedGridPanel` (used by both the pinned grid and the open folder's grid). `ThemeDictionaryTests`
+  `PinnedGridPanel_TakesOnlyTheRowsItsTilesFill` (1 → 1 row, 8 → 1, 9 → 2, 10 → 2, 32 → 4).
+- **Review finding 1:** `BodyScroller_EightColumnGrid_96DipPitch_*` also asserts the grid's right edge + 4 (focus ring)
+  ≤ the scrollbar's left edge (786 + 4 ≤ 796 while scrolling). Now uses the real `PinnedGridPanel` too.
+- Results after these changes: build 0 warnings; `dotnet test` all pass, Core 402, app 816.
+- **For the reviewer / Otto:** (1) Look at it live: tile labels are 86 DIPs wide now (were 98), so more names end in
+  "…". (2) The scrollbar overlay change above.
+
 ## Current state
 Step 1 (Scaffold) done and committed. Round-2 design received and adopted; PLAN.md rewritten for
 full v1 (14 steps). The orchestrator runs the cycle autonomously (DECISIONS 2026-10-12).

@@ -118,10 +118,10 @@ public class PinnedDragTests
     [Fact]
     public void BeginDrag_RefusesATileThatIsNoLongerShown()
     {
-        var ids = Ids(13);
+        var ids = Ids(33);
         var vm = Setup(Pinned(ids));
         vm.ShowAll = true;
-        var last = vm.Tiles[12];
+        var last = vm.Tiles[32];
         vm.ShowAll = false;
         Assert.False(vm.BeginDrag(last));
     }
@@ -202,17 +202,17 @@ public class PinnedDragTests
     }
 
     [Fact]
-    public void OnlyShownTilesAreTargets_CollapsedShowsTheFirst12()
+    public void OnlyShownTilesAreTargets_CollapsedShowsTheFirst32()
     {
-        var ids = Ids(14);
+        var ids = Ids(34);
         var vm = Setup(Pinned(ids));
         vm.ShowAll = true;
-        var hidden = vm.Tiles[13];
+        var hidden = vm.Tiles[33];
         vm.ShowAll = false;
         vm.BeginDrag(vm.Tiles[0]);
 
         Assert.Equal(DropIndicator.None, vm.DragOver(hidden, 0.5));
-        Assert.Equal(DropIndicator.After, vm.DragOver(vm.Tiles[11], 0.9));
+        Assert.Equal(DropIndicator.After, vm.DragOver(vm.Tiles[31], 0.9));
     }
 
     // ---- Drops ----------------------------------------------------------------------------------
@@ -604,7 +604,7 @@ public class PinnedDragTests
     [Fact]
     public void DroppingOnNoTile_WhileCollapsed_ExpandsSoTheItemStaysInSight()
     {
-        var vm = Setup(Pinned(Ids(14)));
+        var vm = Setup(Pinned(Ids(34)));
         Assert.False(vm.ShowAll);
         vm.BeginDrag(vm.Tiles[0]);
 
@@ -612,7 +612,7 @@ public class PinnedDragTests
 
         Assert.True(vm.ShowAll);
         Assert.Equal("APP01", vm.Tiles[^1].Name);
-        Assert.Equal(14, vm.Tiles.Count);
+        Assert.Equal(34, vm.Tiles.Count);
     }
 
     [Fact]

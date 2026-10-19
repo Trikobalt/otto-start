@@ -4,11 +4,13 @@ namespace OttoStart.Panel;
 /// The panel's size and position on a monitor (handoff "Shell and window", overrides #6). Pure math on
 /// physical pixels, so it is unit-tested; <see cref="ScreenQuery"/> supplies the real monitor data.
 /// <list type="bullet">
-/// <item>Width = min(680, 94% of the clear area's width).</item>
-/// <item>Height (fixed, DECISIONS 2026-10-14, overrides #13) = half the monitor's height (the whole monitor, not the work
-/// area), capped at clear height − 16 (8 above and below). It doesn't change with the content.</item>
-/// <item>Bottom taskbar (and no taskbar): centred, bottom edge 8 above the taskbar. Top taskbar: centred, top
-/// edge 8 below it. Left/right taskbar: 8 from the taskbar, bottom edge 8 above the bottom of the screen.</item>
+/// <item>Width = min(804, 94% of the clear area's width): 8 columns of 96 + 36 body padding (DECISIONS 2026-10-18).</item>
+/// <item>Height (fixed, DECISIONS 2026-10-14, 2026-10-18) = 75 % of the monitor's height (the whole monitor, not the
+/// work area; whole pixels, rounded down), capped at clear height − 16 (8 above and below). It doesn't change with the
+/// content.</item>
+/// <item>Bottom taskbar (and no taskbar): left edge 8 from the clear area's left (DECISIONS 2026-10-18; was centred),
+/// bottom edge 8 above the taskbar. Top taskbar: left edge 8 from the left, top edge 8 below it. Left/right taskbar:
+/// 8 from the taskbar, bottom edge 8 above the bottom of the screen.</item>
 /// <item>The clear area is the work area, also kept clear of the taskbar itself: with an auto-hide taskbar
 /// the work area is the whole monitor, so the taskbar's thickness is taken off its edge.</item>
 /// </list>
@@ -16,7 +18,7 @@ namespace OttoStart.Panel;
 public static class PanelPlacement
 {
     /// <summary>Maximum panel width in DIPs.</summary>
-    public const double MaxWidth = 680;
+    public const double MaxWidth = 804;
 
     /// <summary>The panel never takes more than this share of the clear area's width.</summary>
     public const double WidthFraction = 0.94;
@@ -41,14 +43,9 @@ public static class PanelPlacement
         var clear = ClearArea(monitor, workArea, taskbar);
         var gap = Px(Gap, scale);
         var width = Math.Max(0, Math.Min(Px(MaxWidth, scale), (int)Math.Round(clear.Width * WidthFraction)));
-        var height = Math.Max(0, Math.Min(monitor.Height / 2, clear.Height - 2 * gap));
+        var height = Math.Max(0, Math.Min(monitor.Height * 3 / 4, clear.Height - 2 * gap));
 
-        var left = edge switch
-        {
-            TaskbarEdge.Left => clear.Left + gap,
-            TaskbarEdge.Right => clear.Right - gap - width,
-            _ => clear.Left + (clear.Width - width) / 2,
-        };
+        var left = edge == TaskbarEdge.Right ? clear.Right - gap - width : clear.Left + gap;
         var anchor = edge == TaskbarEdge.Top ? clear.Top + gap : clear.Bottom - gap;
 
         var shadow = new PixelRect(Px(ShadowSide, scale), Px(ShadowAbove, scale), Px(ShadowSide, scale), Px(ShadowBelow, scale));

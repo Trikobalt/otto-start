@@ -26,15 +26,15 @@ public class ScalingTests
     }
 
     /// <summary>
-    /// A text line as the views use it, in its real width: the tile label (tile 106 − padding 8), a list row name
-    /// (panel 680 − body padding 36 − row padding 20 − icon 28 − gaps 32 ≈ 564 is wide; use a narrow 120 to force the cut),
-    /// a Newly installed name and date line (cell ~208 − padding 24 − icon 32 − gap 10).
+    /// A text line as the views use it, in its real width: the tile label (cell 96 − margin 2 − padding 8), a list row name
+    /// (panel 804 − body padding 36 − row padding 20 − icon 28 − gaps 32 ≈ 688 is wide; use a narrow 120 to force the cut),
+    /// a Newly installed name and date line (cell 256 − padding 24 − icon 32 − gap 10).
     /// </summary>
     public static TheoryData<string, double, double> Lines() => new()
     {
-        { "TileLabelStyle", 98, 1.0 }, { "TileLabelStyle", 98, 1.5 }, { "TileLabelStyle", 98, 2.0 },
+        { "TileLabelStyle", 86, 1.0 }, { "TileLabelStyle", 86, 1.5 }, { "TileLabelStyle", 86, 2.0 },
         { "RowName", 120, 1.0 }, { "RowName", 120, 1.5 }, { "RowName", 120, 2.0 },
-        { "Caption", 142, 1.0 }, { "Caption", 142, 2.0 },
+        { "Caption", 190, 1.0 }, { "Caption", 190, 2.0 },
     };
 
     private static TextBlock Line(ResourceDictionary theme, string kind) => kind switch

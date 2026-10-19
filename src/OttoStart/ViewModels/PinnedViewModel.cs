@@ -33,8 +33,8 @@ namespace OttoStart.ViewModels;
 /// </summary>
 public sealed class PinnedViewModel : ObservableObject
 {
-    /// <summary>Entries shown while collapsed.</summary>
-    public const int CollapsedCount = 12;
+    /// <summary>Entries shown while collapsed: up to four rows of the 8-column grid (DECISIONS 2026-10-18); the grid only takes the rows its tiles fill.</summary>
+    public const int CollapsedCount = 32;
 
     /// <summary>Icon sizes in DIPs: grid tiles, open-folder panel tiles, folder-tile preview cells (IconCache.DipSizes).</summary>
     public const double TileIconSize = 34;

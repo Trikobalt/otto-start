@@ -75,17 +75,17 @@ public class PinnedViewModelTests
     // ---- Show all / Show less -------------------------------------------------------------------
 
     [Fact]
-    public void Collapsed_ShowsTheFirst12_ShowAllShowsEverything()
+    public void Collapsed_ShowsTheFirst32_ShowAllShowsEverything()
     {
-        var ids = Ids(19);
+        var ids = Ids(35);
         var vm = NewViewModel();
         vm.Update(Pinned(ids), Inventory(ids), isReady: true);
 
-        Assert.Equal(19, vm.Entries.Count);
+        Assert.Equal(35, vm.Entries.Count);
         Assert.True(vm.HasMore);
         Assert.False(vm.ShowAll);
         Assert.Equal("Show all", vm.ToggleLabel);
-        Assert.Equal(ids.Take(12).Select(id => id.ToUpperInvariant()), Names(vm.Tiles));
+        Assert.Equal(ids.Take(32).Select(id => id.ToUpperInvariant()), Names(vm.Tiles));
 
         vm.ToggleShowAllCommand.Execute(null);
         Assert.True(vm.ShowAll);
@@ -94,14 +94,14 @@ public class PinnedViewModelTests
 
         vm.ToggleShowAllCommand.Execute(null);
         Assert.False(vm.ShowAll);
-        Assert.Equal(12, vm.Tiles.Count);
+        Assert.Equal(32, vm.Tiles.Count);
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    [InlineData(12)]
-    public void AtMost12_NoButton_AndShowAllCannotBeTurnedOn(int count)
+    [InlineData(32)]
+    public void AtMost32_NoButton_AndShowAllCannotBeTurnedOn(int count)
     {
         var ids = Ids(count);
         var vm = NewViewModel();
@@ -114,9 +114,9 @@ public class PinnedViewModelTests
     }
 
     [Fact]
-    public void ShowAll_SwitchesOff_WhenTheEntriesNoLongerExceed12()
+    public void ShowAll_SwitchesOff_WhenTheEntriesNoLongerExceed32()
     {
-        var ids = Ids(13);
+        var ids = Ids(33);
         var state = Pinned(ids);
         var vm = NewViewModel();
         vm.Update(state, Inventory(ids), isReady: true);
@@ -128,17 +128,17 @@ public class PinnedViewModelTests
         Assert.False(vm.HasMore);
         Assert.False(vm.ShowAll);
         Assert.Equal("Show all", vm.ToggleLabel);
-        Assert.Equal(12, vm.Tiles.Count);
+        Assert.Equal(32, vm.Tiles.Count);
     }
 
     [Fact]
     public void HiddenEntriesDoNotCountTowardsShowAll()
     {
-        var ids = Ids(14);
+        var ids = Ids(34);
         var vm = NewViewModel();
-        vm.Update(Pinned(ids), Inventory(ids.Take(12).ToArray()), isReady: true); // two are missing from the scan
+        vm.Update(Pinned(ids), Inventory(ids.Take(32).ToArray()), isReady: true); // two are missing from the scan
 
-        Assert.Equal(12, vm.Entries.Count);
+        Assert.Equal(32, vm.Entries.Count);
         Assert.False(vm.HasMore);
     }
 
@@ -205,7 +205,7 @@ public class PinnedViewModelTests
     [Fact]
     public void ShowLess_ClosesAnOpenFolderWhoseTileIsNoLongerShown_ButKeepsOneThatIs()
     {
-        var ids = Ids(13);
+        var ids = Ids(33);
         var state = WithFolder(Pinned(ids), "Late", "x", "y");
         state = Rebuild(state, [new PinnedFolder(Guid.NewGuid(), "Early", ["p", "q"]), .. state.Pinned]);
         var vm = NewViewModel();
@@ -425,7 +425,7 @@ public class PinnedViewModelTests
     [Fact]
     public void PanelViewModel_PassesItsIconScaleOn_AndResetsTheTemporaryState()
     {
-        var ids = Ids(13);
+        var ids = Ids(33);
         var state = WithFolder(Pinned(ids), "F", "x", "y");
         var pinned = NewViewModel();
         var panel = new PanelViewModel(pinned, new NewlyInstalledViewModel(_icons.Get, _launch), new AllAppsViewModel(_icons.Get, _launch),
@@ -445,7 +445,7 @@ public class PinnedViewModelTests
         Assert.False(pinned.ShowAll);
         Assert.Null(pinned.OpenFolder);
         Assert.False(folder.IsOpen);
-        Assert.Equal(12, pinned.Tiles.Count);
+        Assert.Equal(32, pinned.Tiles.Count);
     }
 
     // ---- Launching ----------------------------------------------------------------------------------
@@ -498,7 +498,7 @@ public class PinnedViewModelTests
     [Fact]
     public void PropertyChanges_AreRaisedForTheBoundProperties()
     {
-        var ids = Ids(13);
+        var ids = Ids(33);
         var vm = NewViewModel();
         var changed = new List<string?>();
         ((INotifyPropertyChanged)vm).PropertyChanged += (_, e) => changed.Add(e.PropertyName);

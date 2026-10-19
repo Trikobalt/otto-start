@@ -269,6 +269,58 @@ public class ThemeDictionaryTests
         Assert.Equal("", all["SearchGlyph"]);
     });
 
+    [Theory]
+    [InlineData(100)]   // fits: no scrollbar
+    [InlineData(2000)]  // scrolls: the bar overlays the right padding instead of narrowing the grid
+    public void BodyScroller_EightColumnGrid_96DipPitch_WithOrWithoutTheScrollbar(double tileHeight) => UiThread.Run(() =>
+    {
+        // The panel body as PanelWindow builds it: 804 wide (PanelPlacement.MaxWidth), body padding, the pinned grid.
+        var all = LoadAll();
+        var (scroller, grid) = Body(all, Enumerable.Range(0, 8).Select(_ => new Border { Height = tileHeight }), 500);
+
+        Assert.Equal(tileHeight > 500 ? Visibility.Visible : Visibility.Collapsed, scroller.ComputedVerticalScrollBarVisibility);
+        Assert.Equal(96, ((Border)grid.Items[0]).ActualWidth, 3); // the cell (a tile's container fills it)
+        Assert.Equal(768, grid.ActualWidth, 3);
+
+        // The grid plus 4 for a tile's focus ring (drawn outside the tile) stays left of the scrollbar, which overlays
+        // the body's right padding (REVIEW finding 1).
+        var bar = (ScrollBar)scroller.Template.FindName("PART_VerticalScrollBar", scroller);
+        var barLeft = bar.IsVisible ? bar.TransformToAncestor(scroller).Transform(new Point(0, 0)).X : scroller.ActualWidth;
+        var gridRight = grid.TransformToAncestor(scroller).Transform(new Point(grid.ActualWidth, 0)).X;
+        Assert.True(gridRight + 4 <= barLeft, $"grid right {gridRight} + 4 > scrollbar left {barLeft}");
+    });
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(8, 1)]
+    [InlineData(9, 2)]
+    [InlineData(10, 2)]
+    [InlineData(32, 4)]
+    public void PinnedGridPanel_TakesOnlyTheRowsItsTilesFill(int tiles, int rows) => UiThread.Run(() =>
+    {
+        // DECISIONS 2026-10-18 point 6: Show all at 32 (four rows), but no empty rows are reserved.
+        var all = LoadAll();
+        var (_, grid) = Body(all, Enumerable.Range(0, tiles).Select(_ => new Border { Height = 84 }), 2000);
+
+        Assert.Equal(rows * 84, grid.ActualHeight, 3);
+    });
+
+    /// <summary>A body scroller (BodyScrollViewerStyle, BodyPadding) at the panel's max width, holding an ItemsControl
+    /// with the pinned grid's items panel.</summary>
+    private static (ScrollViewer Scroller, ItemsControl Grid) Body(ResourceDictionary all, IEnumerable<Border> tiles, double height)
+    {
+        var grid = new ItemsControl { ItemsPanel = (ItemsPanelTemplate)all["PinnedGridPanel"] };
+        foreach (var tile in tiles)
+            grid.Items.Add(tile);
+        var body = new StackPanel { Margin = (Thickness)all["BodyPadding"], Children = { grid } };
+        var scroller = new ScrollViewer { Resources = all, Style = (Style)all["BodyScrollViewerStyle"], Content = body };
+        var host = new Border { Width = OttoStart.Panel.PanelPlacement.MaxWidth, Height = height, Child = scroller };
+        host.Measure(new Size(host.Width, host.Height));
+        host.Arrange(new Rect(0, 0, host.Width, host.Height));
+        host.UpdateLayout();
+        return (scroller, grid);
+    }
+
     [Fact]
     public void PopupStyles_AndMetrics() => UiThread.Run(() =>
     {
