@@ -453,3 +453,18 @@ Hands-on test 11: with Narrator on, typing in the search field reads "Search app
 "N apps" result count is not announced (the step 13 live-region announcement doesn't reach Narrator on the installed
 build). Otto doesn't use Narrator and decided not to pursue it. Left as a known v1 limitation; revisit only if screen
 reader support becomes a goal. "Folder created" and tree expand/collapse announcements were not tested.
+
+## 2026-10-18 — Layout round 3: 8 columns, left-aligned, 75 % height (Otto)
+**Decision:**
+1. **8 columns** in the pinned grid and in the open folder's grid (both were 6). Keyboard navigation (NavSection
+   column counts) follows. Newly installed stays 3 columns.
+2. **Tighter tiles:** the column pitch is 96 DIPs (was ≈107: (680 − 36) / 6), matching the Windows 11 Start menu
+   Otto showed (8 columns, ~96 px apart). So the panel's max width becomes 8 × 96 + 36 body padding = **804 DIPs**
+   (was 680); still capped at 94 % of the clear area on small monitors. Tile height/vertical spacing unchanged
+   (already ≈ Windows' 84 px row pitch). Labels still end with "…" when too long.
+3. **Opens on the left:** with a bottom (or top, or no) taskbar the panel's left edge is 8 DIPs from the left edge
+   of the clear area, instead of centred. Left/right taskbars unchanged (already against the taskbar).
+4. **Height = 75 % of the monitor's height** (was 50 %), still capped at clear height − 16. Overrides 2026-10-14
+   "Fixed panel height" (the fixed-height rule itself stays: it doesn't change with the content).
+**Why:** Otto prefers his Windows 11 Start setup: 8 columns, icons a bit closer together; centred opening is
+unwanted; he wants a taller menu.
