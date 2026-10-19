@@ -3,10 +3,9 @@
 _Last updated: 2026-10-14 by implementer (hands-on fixes 2-4)_
 
 ## Resume here (2026-10-18)
-**Layout round 3 installed** (DECISIONS 2026-10-18): 8 columns at 106 DIP pitch (max width 884, widened 10 % after Otto's first look),
-opens on the left, 75 % height, Show all after 32 pins (4 rows, growing row by row). Waiting for Otto to try it live
-(check: label truncation in tiles and inside open folders). All earlier hands-on testing is done (1–10 PASS; 11
-Narrator not fixed by choice).
+**Otto approved layout round 3** ("that's perfect"; installed copy = 7a32a05): 8 columns at 106 DIP pitch (max width
+884), opens on the left, 75 % height, Show all after 32 pins (4 rows, growing row by row). All hands-on testing is done
+(1–10 PASS; 11 Narrator not fixed by choice). Nothing pending.
 
 _Earlier notes:_
 **Where we are:** v1 (steps 1–15) is done and committed. Otto installed it for real (`%LOCALAPPDATA%\Programs\OttoStart`,
