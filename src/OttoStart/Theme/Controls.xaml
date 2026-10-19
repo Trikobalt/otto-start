@@ -133,7 +133,7 @@
 
     <!-- The panel body: vertical scrolling only, the 8 px bar at the panel's right edge, no corner box. The content spans
          the bar's column too: the bar overlays the body's 18 px right padding instead of taking layout width, so the
-         grids keep their 96 DIP column pitch (804 − 36) / 8 whether or not the body scrolls (DECISIONS 2026-10-18). -->
+         grids keep their 106 DIP column pitch (884 − 36) / 8 whether or not the body scrolls (DECISIONS 2026-10-18). -->
     <Style x:Key="BodyScrollViewerStyle" TargetType="ScrollViewer">
         <Setter Property="OverridesDefaultStyle" Value="True" />
         <Setter Property="Focusable" Value="False" />

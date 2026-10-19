@@ -468,5 +468,13 @@ reader support becomes a goal. "Folder created" and tree expand/collapse announc
    "Fixed panel height" (the fixed-height rule itself stays: it doesn't change with the content).
 5. Show all threshold 12 → 16 (two rows of 8).
 6. Show all threshold → 32 (four rows of 8; Otto 2026-10-18). The grid grows row by row with the pins; no empty rows are reserved.
+7. Max width 804 → 884 (8 × 106 + 36; Otto: ~10 % wider).
+**Test note (descenders, 2026-10-18):** widening the Newly installed caption to 216 made ScalingTests fail with "ink in the
+bottom row: clipped". Not a real clip: rendered with room around the line box, descenders of tile labels, row names and
+captions end within a pixel of the box bottom (Segoe UI's descent fills the box) and no ink lies outside the box at
+100/150/200 %; the old check rendered a bitmap exactly the box's height and failed on the antialiased row the box edge
+runs through. Its test string also had the descenders at the end, where they were always trimmed off, so they were never
+checked. Styles unchanged; the test now renders with room above/below, fails only on ink in rows wholly outside the box,
+and starts its string with "ÉÅgjpqy" (asserting the visible ink reaches as low as "gjpqy" and as high as "ÉÅ").
 **Why:** Otto prefers his Windows 11 Start setup: 8 columns, icons a bit closer together; centred opening is
 unwanted; he wants a taller menu.

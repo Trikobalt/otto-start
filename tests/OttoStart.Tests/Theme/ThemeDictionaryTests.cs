@@ -272,15 +272,15 @@ public class ThemeDictionaryTests
     [Theory]
     [InlineData(100)]   // fits: no scrollbar
     [InlineData(2000)]  // scrolls: the bar overlays the right padding instead of narrowing the grid
-    public void BodyScroller_EightColumnGrid_96DipPitch_WithOrWithoutTheScrollbar(double tileHeight) => UiThread.Run(() =>
+    public void BodyScroller_EightColumnGrid_106DipPitch_WithOrWithoutTheScrollbar(double tileHeight) => UiThread.Run(() =>
     {
-        // The panel body as PanelWindow builds it: 804 wide (PanelPlacement.MaxWidth), body padding, the pinned grid.
+        // The panel body as PanelWindow builds it: 884 wide (PanelPlacement.MaxWidth), body padding, the pinned grid.
         var all = LoadAll();
         var (scroller, grid) = Body(all, Enumerable.Range(0, 8).Select(_ => new Border { Height = tileHeight }), 500);
 
         Assert.Equal(tileHeight > 500 ? Visibility.Visible : Visibility.Collapsed, scroller.ComputedVerticalScrollBarVisibility);
-        Assert.Equal(96, ((Border)grid.Items[0]).ActualWidth, 3); // the cell (a tile's container fills it)
-        Assert.Equal(768, grid.ActualWidth, 3);
+        Assert.Equal(106, ((Border)grid.Items[0]).ActualWidth, 3); // the cell (a tile's container fills it)
+        Assert.Equal(848, grid.ActualWidth, 3);
 
         // The grid plus 4 for a tile's focus ring (drawn outside the tile) stays left of the scrollbar, which overlays
         // the body's right padding (REVIEW finding 1).

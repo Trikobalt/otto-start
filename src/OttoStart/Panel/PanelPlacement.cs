@@ -4,7 +4,7 @@ namespace OttoStart.Panel;
 /// The panel's size and position on a monitor (handoff "Shell and window", overrides #6). Pure math on
 /// physical pixels, so it is unit-tested; <see cref="ScreenQuery"/> supplies the real monitor data.
 /// <list type="bullet">
-/// <item>Width = min(804, 94% of the clear area's width): 8 columns of 96 + 36 body padding (DECISIONS 2026-10-18).</item>
+/// <item>Width = min(884, 94% of the clear area's width): 8 columns of 106 + 36 body padding (DECISIONS 2026-10-18, widened 10 %).</item>
 /// <item>Height (fixed, DECISIONS 2026-10-14, 2026-10-18) = 75 % of the monitor's height (the whole monitor, not the
 /// work area; whole pixels, rounded down), capped at clear height − 16 (8 above and below). It doesn't change with the
 /// content.</item>
@@ -18,7 +18,7 @@ namespace OttoStart.Panel;
 public static class PanelPlacement
 {
     /// <summary>Maximum panel width in DIPs.</summary>
-    public const double MaxWidth = 804;
+    public const double MaxWidth = 884;
 
     /// <summary>The panel never takes more than this share of the clear area's width.</summary>
     public const double WidthFraction = 0.94;

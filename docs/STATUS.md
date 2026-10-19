@@ -3,7 +3,7 @@
 _Last updated: 2026-10-14 by implementer (hands-on fixes 2-4)_
 
 ## Resume here (2026-10-18)
-**Layout round 3 installed** (commit ced2405; DECISIONS 2026-10-18): 8 columns at 96 DIP pitch (max width 804),
+**Layout round 3 installed** (DECISIONS 2026-10-18): 8 columns at 106 DIP pitch (max width 884, widened 10 % after Otto's first look),
 opens on the left, 75 % height, Show all after 32 pins (4 rows, growing row by row). Waiting for Otto to try it live
 (check: label truncation in tiles and inside open folders). All earlier hands-on testing is done (1–10 PASS; 11
 Narrator not fixed by choice).
@@ -122,6 +122,18 @@ Implemented DECISIONS 2026-10-18 "Layout round 3: 8 columns, left-aligned, 75 % 
   `PinnedGridPanel_TakesOnlyTheRowsItsTilesFill` (1 → 1 row, 8 → 1, 9 → 2, 10 → 2, 32 → 4).
 - **Review finding 1:** `BodyScroller_EightColumnGrid_96DipPitch_*` also asserts the grid's right edge + 4 (focus ring)
   ≤ the scrollbar's left edge (786 + 4 ≤ 796 while scrolling). Now uses the real `PinnedGridPanel` too.
+- **~10 % wider (DECISIONS 2026-10-18 point 7, change made by the orchestrator):** max width 884 (8 × 106 + 36); default
+  widths, comments and test expectations updated (`PanelPlacementTests`, `ThemeDictionaryTests` pitch 106 / grid 848,
+  `ScalingTests` label 96, caption 216).
+- **Descender finding (implementer):** the caption at 216 failed `ScalingTests` ("ink in the bottom row: clipped"). Probed
+  by rendering each case with 8 DIPs of room above/below the line box: at 100/150/200 % no ink of tile labels, row names
+  or captions lies outside the box; descenders end within a pixel of the box bottom (e.g. row name at 100 %: box bottom
+  27.96 px, last ink row 27). So no real clipping and no style change; the old check rendered exactly the box height and
+  tripped on the antialiased row the box edge runs through, and its string had "gjpqy" at the end, always trimmed off.
+  `ScalingTests.LongText_IsCutWithAnEllipsis_AndNotClipped` now renders with room around the box (helper `Render`),
+  fails only on ink in a pixel row wholly outside the box, and `LongName` starts with "ÉÅgjpqy"; it asserts the visible ink
+  reaches as low as "gjpqy" and as high as "ÉÅ" rendered alone. Checked it catches real overflow: with a row name squeezed
+  to LineHeight 12 (BlockLineHeight) it fails "ink ... above the line box: clipped" at all three scales.
 - Results after these changes: build 0 warnings; `dotnet test` all pass, Core 402, app 816.
 - **For the reviewer / Otto:** (1) Look at it live: tile labels are 86 DIPs wide now (were 98), so more names end in
   "…". (2) The scrollbar overlay change above.

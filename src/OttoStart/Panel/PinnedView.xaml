@@ -202,7 +202,7 @@
                    Margin="{StaticResource EmptyLineMargin}"
                    Visibility="{Binding IsEmpty, Converter={StaticResource VisibleIfTrue}}" />
 
-        <!-- The grid: 8 columns (96 DIP pitch, DECISIONS 2026-10-18), 2 px gaps (tile margin 1), bottom padding 20. Collapsed when there are no tiles. Its tiles
+        <!-- The grid: 8 columns (106 DIP pitch, DECISIONS 2026-10-18), 2 px gaps (tile margin 1), bottom padding 20. Collapsed when there are no tiles. Its tiles
              are the drop zones while dragging; its transparent background keeps the gaps between them hit-testable. -->
         <panel:ItemsGroup Role="List" AutomationProperties.Name="Pinned">
         <ItemsControl x:Name="Grid" ItemsSource="{Binding Tiles}" ItemsPanel="{StaticResource PinnedGridPanel}"

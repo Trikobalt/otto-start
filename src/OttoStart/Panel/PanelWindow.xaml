@@ -16,7 +16,7 @@
         Title="Otto Start"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize"
-        SizeToContent="Manual" Width="804" Height="200"
+        SizeToContent="Manual" Width="884" Height="200"
         FontFamily="{StaticResource UiFont}" Foreground="{DynamicResource InkBrush}"
         UseLayoutRounding="True">
 
