@@ -447,3 +447,9 @@ the upper level."
   *visible* apps (those in the latest scan) is unchanged, even if it would move the app across hidden apps.
 **Why:** A click into another app uses up the launcher's foreground grant, so the menu would open inactive over that app
 and Esc / click-away couldn't close it. A visually no-op drop shouldn't rewrite state.json or shift a hidden app's place.
+
+## 2026-10-18 — Narrator search-count announcement: not fixing
+Hands-on test 11: with Narrator on, typing in the search field reads "Search apps" and the typed letters, but the
+"N apps" result count is not announced (the step 13 live-region announcement doesn't reach Narrator on the installed
+build). Otto doesn't use Narrator and decided not to pursue it. Left as a known v1 limitation; revisit only if screen
+reader support becomes a goal. "Folder created" and tree expand/collapse announcements were not tested.

@@ -2,10 +2,10 @@
 
 _Last updated: 2026-10-14 by implementer (hands-on fixes 2-4)_
 
-## Resume here (paused 2026-10-17)
-**Next session:** Otto wants to do the optional hands-on tests 8–11 later (high contrast, 150 % scaling, animation
-effects off, Narrator; steps listed below). Same batch mode: log issues, fix all when Otto says done. Installed copy =
-c348c1a; round 2 is complete and verified, nothing else pending.
+## Resume here (2026-10-18)
+**All hands-on testing is done.** Required tests 1–7 and optional 8–10 PASS; 11 (Narrator) doesn't announce the search
+result count, but Otto doesn't use Narrator and chose not to fix it (DECISIONS 2026-10-18). Installed copy = c348c1a.
+Nothing pending.
 
 _Earlier notes:_
 **Where we are:** v1 (steps 1–15) is done and committed. Otto installed it for real (`%LOCALAPPDATA%\Programs\OttoStart`,
@@ -28,7 +28,12 @@ test. Installed copy = commit 43159aa (upgrade with `install\install.ps1 -NoExpl
    appeared in Newly installed).
 7. Run as administrator on a desktop app (UAC, elevated window) — PASS 2026-10-17 (UAC shown from the Otto Start
    right-click menu; app launched).
-8–11 (optional): high contrast, 150 % scaling, animation effects off, Narrator — not done.
+8. High contrast — PASS 2026-10-18.
+9. 150 % scaling — PASS 2026-10-18.
+10. Animation effects off — PASS 2026-10-18 (hard to see by eye; the log shows "animation False" on the opens with the
+    setting off and "animation True" with it on, so the slide/fade is skipped as designed).
+11. Narrator — FAIL, not fixing (2026-10-18): Narrator reads "Search apps" and the typed letters, but not the "N apps"
+    result count. Otto doesn't use Narrator and chose not to pursue it; see DECISIONS 2026-10-18.
 
 **Round 2 (started 2026-10-17): batch mode.** Otto tests a lot first; the orchestrator only logs issues here and in
 DECISIONS.md, and makes all code changes in one round when Otto says testing is done (exception: anything that blocks
