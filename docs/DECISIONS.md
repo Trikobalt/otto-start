@@ -519,3 +519,28 @@ install overnight without check-ins.
   always (no animations-off check). Ink45/Ink42 removed; disabled menu items now use Ink50 (so no GrayText in high
   contrast; they look like enabled items there).
 **Why:** Smallest change that fits the existing code and keeps R2/R3 seams clean.
+
+## 2026-11-21 — R2 judgment calls: menu strip, row reduction, search view
+**Decision:**
+- One `MenuStripView` beside the All list (inside the body scroller) and one beside the search results, so the strip shows
+  in both views; `PanelWindow.PowerButton` is the visible strip's Power button (the power menu's anchor). The rule above
+  All moved from `AllAppsView` to the All block's grid (it must span the strip too). The search view's strip block has
+  `MinHeight` = viewport (after the body padding), so the buttons sit bottom-left.
+- Sticky stack = `StickyStack.Offset` (pure), applied on every layout pass (`LayoutUpdated`). Power menu opens to the
+  right of the button, 8 away, bottoms aligned (`PopupPlacement` `besideRight`); if it doesn't fit on the right it goes
+  to the left of the button. Pressed look uses a new `StripPressed` colour (Highlight in high contrast).
+- Row reduction runs in `PanelWindow.FitPinnedRows` on the real layout (lay out at the setting, step down; layouts for row
+  counts beyond what the pins fill are identical and measured once): after Show (before the first frame), after a DPI
+  re-place, and (coalesced, Loaded priority) when the pins or Newly installed change while open or the search is cleared.
+  **Not run** while dragging (re-run when the drag ends), while Show all is expanded, with a pinned folder open (its panel
+  would shrink the grid under the user), or in the search view. `Pinned.RowsMax` is the setting; `VisibleRows` the result.
+- Pin to Start (override 6): `PopupViewModel` calls `IPopupActions.RevealPinned(appId)` after a pin that changed the state;
+  `PinnedViewModel.RevealApp` expands Pinned only if that pin is hidden. (Interface default method, so fakes need no change.)
+- Strip Settings and "Windows Start menu" close the menu through the normal launch-close path, then (Settings) open the
+  settings window, or (Start menu) inject Ctrl+Esc one dispatcher turn later via `IWindowsStartMenu` / `InjectedInput`.
+  `InjectedInput.Tag` (0x5453544F, "OTST") is in every injected event's `dwExtraInfo`; R3's hooks must skip it (`IsOurs`).
+- Keyboard: strip zones `StripSettings`, `StripStart`, `Power` are not layout sections; they are always last in the Tab
+  order (Shift+Tab from search lands on Power); Up/Down move within the strip without wrapping. Power's `NavButton` exposes
+  ExpandCollapse (state follows the menu; Expand/Collapse from UI Automation click it).
+**Why:** Smallest changes that follow the handoff, keep existing behaviours (toggle-race guard, Esc order, popups, drag),
+and leave R3 a tagged injection and a tested decision core.

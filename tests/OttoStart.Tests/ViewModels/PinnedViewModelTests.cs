@@ -142,6 +142,65 @@ public class PinnedViewModelTests
     }
 
     [Fact]
+    public void RowReduction_LowersTheVisibleRows_AndNeverBelowOneOrAboveTheSetting()
+    {
+        var ids = Ids(30);
+        var vm = NewViewModel();
+        vm.Update(Pinned(ids), Inventory(ids), isReady: true);
+        vm.SetLayout(8, 5);
+        Assert.Equal((5, 5, 30), (vm.RowsMax, vm.VisibleRows, vm.Tiles.Count));
+        Assert.False(vm.HasMore);
+
+        vm.SetVisibleRows(2);
+        Assert.Equal((5, 2, 16, 16), (vm.RowsMax, vm.VisibleRows, vm.CollapsedCount, vm.Tiles.Count));
+        Assert.True(vm.HasMore);
+
+        vm.SetVisibleRows(0);
+        Assert.Equal(1, vm.VisibleRows);
+        vm.SetVisibleRows(9);
+        Assert.Equal(5, vm.VisibleRows);
+
+        // The setting applies on the next open: it resets a reduction.
+        vm.SetVisibleRows(2);
+        vm.SetLayout(8, 5);
+        Assert.Equal(5, vm.VisibleRows);
+    }
+
+    [Fact]
+    public void RowReduction_WhileExpanded_ShowAllStaysOn_AsLongAsPinsAreHidden()
+    {
+        var ids = Ids(30);
+        var vm = NewViewModel();
+        vm.Update(Pinned(ids), Inventory(ids), isReady: true);
+        vm.SetLayout(8, 3); // 24 shown, 6 hidden
+        vm.ShowAll = true;
+
+        vm.SetVisibleRows(2);
+
+        Assert.True(vm.ShowAll);
+        Assert.Equal(30, vm.Tiles.Count);
+    }
+
+    [Fact]
+    public void RevealApp_ExpandsPinned_OnlyWhenThePinIsHidden()
+    {
+        var ids = Ids(40);
+        var vm = NewViewModel();
+        vm.Update(Pinned(ids), Inventory(ids), isReady: true);
+        Assert.Equal(32, vm.Tiles.Count);
+
+        vm.RevealApp(ids[5]); // shown already
+        Assert.False(vm.ShowAll);
+        vm.RevealApp("nothing-like-it"); // not pinned
+        Assert.False(vm.ShowAll);
+
+        vm.RevealApp(ids[39]); // behind "Show all"
+        Assert.True(vm.ShowAll);
+        Assert.Equal("Show less", vm.ToggleLabel);
+        Assert.Equal(40, vm.Tiles.Count);
+    }
+
+    [Fact]
     public void Layout_SameValues_ChangeNothing()
     {
         var ids = Ids(40);

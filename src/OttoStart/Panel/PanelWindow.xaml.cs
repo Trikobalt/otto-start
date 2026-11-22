@@ -44,8 +44,21 @@ public partial class PanelWindow : Window
             SearchScroller.ScrollToVerticalOffset(0);
             FocusRing.SetIsShown(SearchBox, false);
         };
-        // A click never focuses the power button, so focus on it at click time means Enter or Space.
-        PowerButton.Click += (_, _) => PowerClicked?.Invoke(PowerButton.IsKeyboardFocused);
+        // The menu strip (one beside All, one beside the search results). A click never focuses a strip button, so focus on
+        // it at click time means Enter or Space.
+        foreach (var strip in new[] { BrowseStrip, SearchStrip })
+        {
+            strip.Power.Click += (_, _) => PowerClicked?.Invoke(strip.Power.IsKeyboardFocused);
+            strip.Settings.Click += (_, _) => SettingsRequested?.Invoke();
+            strip.StartMenu.Click += (_, _) => WindowsStartRequested?.Invoke();
+        }
+
+        // Sticky buttons and the search view's strip height follow the scrollers and every layout pass.
+        LayoutUpdated += (_, _) => UpdateStrips();
+        SearchScroller.SizeChanged += (_, _) => FitSearchBlock();
+
+        // Automatic row reduction: re-run when its inputs change while the menu is open (PinnedViewModel / NewlyInstalled).
+        DataContextChanged += (_, e) => WatchForRowInputs(e.NewValue as PanelViewModel);
 
         // The open folder's Close button removes itself: pressed from the keyboard, focus goes to the folder's tile.
         PinnedSection.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnPinnedClick));
@@ -65,6 +78,8 @@ public partial class PanelWindow : Window
             _autoScroll.Stop();
             IsDragging = false;
             DragEnded?.Invoke();
+            // Row reduction was held back while dragging.
+            ScheduleFitPinnedRows();
         };
     }
 
@@ -87,8 +102,27 @@ public partial class PanelWindow : Window
     /// </summary>
     public event Action<object, UIElement, bool>? ItemMenuRequested;
 
-    /// <summary>The power button was pressed; true when by the keyboard (Enter or Space on the focused button).</summary>
+    /// <summary>The strip's Power button was pressed; true when by the keyboard (Enter or Space on the focused button).</summary>
     public event Action<bool>? PowerClicked;
+
+    /// <summary>The strip's Settings button was pressed.</summary>
+    public event Action? SettingsRequested;
+
+    /// <summary>The strip's "Windows Start menu" button was pressed.</summary>
+    public event Action? WindowsStartRequested;
+
+    /// <summary>The strip beside what the body shows now (the results while searching, else the All list).</summary>
+    private MenuStripView ActiveStrip => ViewModel?.IsSearch == true ? SearchStrip : BrowseStrip;
+
+    /// <summary>The visible strip's Power button (the power menu's anchor).</summary>
+    public NavButton PowerButton => ActiveStrip.Power;
+
+    /// <summary>The power menu opened or closed: both strips' Power buttons show it.</summary>
+    public void SetPowerOpen(bool open)
+    {
+        BrowseStrip.SetPowerOpen(open);
+        SearchStrip.SetPowerOpen(open);
+    }
 
     /// <summary>
     /// Set by the controller: closes an open popup and returns true, or returns false if none was open. A mouse press
@@ -138,6 +172,128 @@ public partial class PanelWindow : Window
         FocusRing.SetIsShown(SearchBox, false);
         SearchBox.Focus();
         Keyboard.Focus(SearchBox);
+    }
+
+    /// <summary>
+    /// Sticky buttons (handoff §5, <see cref="StickyStack"/>): each strip's button stack rises to the bottom of the visible
+    /// area while any of its section is on screen. Cheap, runs on every layout pass, and writes only when the value changed.
+    /// </summary>
+    internal void UpdateStrips()
+    {
+        Stick(BodyScroller, BrowseStrip);
+        Stick(SearchScroller, SearchStrip);
+
+        static void Stick(ScrollViewer scroller, MenuStripView strip)
+        {
+            if (scroller.Visibility != Visibility.Visible || scroller.ViewportHeight <= 0)
+                return;
+            var top = strip.TransformToAncestor(scroller).Transform(new System.Windows.Point(0, 0)).Y + scroller.VerticalOffset;
+            strip.SetStackOffset(StickyStack.Offset(top, strip.ActualHeight, MenuStripView.StackHeight,
+                scroller.VerticalOffset + scroller.ViewportHeight));
+        }
+    }
+
+    /// <summary>The search view's strip is as tall as the viewport, so its buttons sit at the bottom-left.</summary>
+    internal void FitSearchBlock()
+    {
+        var min = Math.Max(0, SearchScroller.ViewportHeight - SearchBlock.Margin.Top - SearchBlock.Margin.Bottom);
+        if (Math.Abs(SearchBlock.MinHeight - min) > 0.01)
+            SearchBlock.MinHeight = min;
+    }
+
+    private PanelViewModel? _watched;
+    private PropertyChangedEventHandler? _onPanelChanged;
+    private bool _fitScheduled;
+
+    private void WatchForRowInputs(PanelViewModel? panel)
+    {
+        if (_watched is not null)
+        {
+            _watched.PropertyChanged -= _onPanelChanged!;
+            _watched.Pinned.PropertyChanged -= OnRowInputChanged;
+            _watched.NewlyInstalled.PropertyChanged -= OnRowInputChanged;
+        }
+
+        _watched = panel;
+        if (panel is null)
+            return;
+        _onPanelChanged = (_, e) =>
+        {
+            // Back from the search view: the browse view may have changed meanwhile (it could not be measured hidden).
+            if (e.PropertyName == nameof(PanelViewModel.IsSearch) && !panel.IsSearch)
+                ScheduleFitPinnedRows();
+        };
+        panel.PropertyChanged += _onPanelChanged;
+        panel.Pinned.PropertyChanged += OnRowInputChanged;
+        panel.NewlyInstalled.PropertyChanged += OnRowInputChanged;
+    }
+
+    private void OnRowInputChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // The pins (count), Newly installed appearing or disappearing: the rows that fit may change.
+        if (e.PropertyName is nameof(PinnedViewModel.Entries) or nameof(NewlyInstalledViewModel.HasItems))
+            ScheduleFitPinnedRows();
+    }
+
+    /// <summary>Re-runs <see cref="FitPinnedRows"/> once after the current changes have settled (coalesced).</summary>
+    private void ScheduleFitPinnedRows()
+    {
+        if (_fitScheduled || !IsVisible)
+            return;
+        _fitScheduled = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            _fitScheduled = false;
+            FitPinnedRows();
+        });
+    }
+
+    /// <summary>
+    /// Automatic Pinned row reduction (handoff §6, <see cref="RowReduction"/>): shows the most rows from the setting down to
+    /// 1 for which the whole button stack is visible at scroll 0, measured on the real layout (font metrics, DPI): it lays
+    /// out at each row count and asks where the All block starts. Called when the menu opens, after a DPI or monitor change,
+    /// and when the pins or Newly installed change while open. Not while dragging, expanded ("Show all" is the user's
+    /// choice), with a pinned folder open (its panel pushes the buttons down) or while the search view hides the browse view.
+    /// </summary>
+    public void FitPinnedRows()
+    {
+        if (IsVisible)
+            FitPinnedRows(BodyScroller.UpdateLayout);
+    }
+
+    /// <summary><see cref="FitPinnedRows()"/> with the layout pass as a parameter (tests lay out a window that is never shown).</summary>
+    internal void FitPinnedRows(Action layout)
+    {
+        if (ViewModel is not { } panel || BodyScroller.Visibility != Visibility.Visible)
+            return;
+        var pinned = panel.Pinned;
+        if (IsDragging || pinned.IsDragging || pinned.ShowAll || pinned.OpenFolder is not null)
+            return;
+
+        // Rows beyond what the pins fill don't change the layout: measure each distinct layout once.
+        var needed = Math.Max(1, Math.Min(pinned.RowsMax, (pinned.Entries.Count + pinned.Columns - 1) / pinned.Columns));
+        var measured = new Dictionary<int, double>();
+        pinned.SetVisibleRows(pinned.RowsMax);
+        layout();
+        var viewport = BodyScroller.ViewportHeight;
+        if (viewport <= 0)
+            return;
+        var rows = RowReduction.Choose(pinned.RowsMax, viewport, r =>
+        {
+            var layoutRows = Math.Min(r, needed);
+            if (!measured.TryGetValue(layoutRows, out var top))
+            {
+                pinned.SetVisibleRows(layoutRows);
+                layout();
+                top = BrowseStrip.TransformToAncestor(BodyScroller).Transform(new System.Windows.Point(0, 0)).Y + BodyScroller.VerticalOffset;
+                measured[layoutRows] = top;
+            }
+
+            return top;
+        });
+        pinned.SetVisibleRows(rows);
+        layout();
+        UpdateStrips();
     }
 
     /// <summary>The menu closed: the next open starts at the top of the browse view (the All list keeps its folders open).</summary>
@@ -291,8 +447,12 @@ public partial class PanelWindow : Window
         var focused = Keyboard.FocusedElement as DependencyObject;
         if (focused is null || IsWithin(focused, SearchBox))
             return NavPosition.Search;
-        if (ReferenceEquals(focused, PowerButton))
-            return NavPosition.Power;
+        foreach (var zone in PanelNavigator.StripZones)
+        {
+            if (ReferenceEquals(focused, StripButton(zone)))
+                return new NavPosition(zone, 0);
+        }
+
         if (ReferenceEquals(focused, PinnedSection.ShowAllButton))
             return new NavPosition(NavZone.ShowAll, 0);
         if (ReferenceEquals(focused, AllSection.ToggleAllButton))
@@ -321,12 +481,23 @@ public partial class PanelWindow : Window
         return true;
     }
 
+    /// <summary>A strip button of the visible strip.</summary>
+    private NavButton? StripButton(NavZone zone) => zone switch
+    {
+        NavZone.StripSettings => ActiveStrip.Settings,
+        NavZone.StripStart => ActiveStrip.StartMenu,
+        NavZone.Power => ActiveStrip.Power,
+        _ => null,
+    };
+
     private FrameworkElement? ElementAt(NavLayout layout, NavPosition position)
     {
         switch (position.Zone)
         {
+            case NavZone.StripSettings:
+            case NavZone.StripStart:
             case NavZone.Power:
-                return PowerButton;
+                return StripButton(position.Zone);
             case NavZone.ShowAll:
                 return PinnedSection.ShowAllButton;
             case NavZone.FolderClose:

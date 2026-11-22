@@ -39,7 +39,7 @@ public sealed class PopupController : IDisposable
     private readonly Action _closeMenu;
     private PixelRect _anchor;
     private int _gapDip;
-    private bool _alignRight;
+    private bool _besideRight;
     private bool _focusFirstItem;
     private UIElement? _opener;
     private IInputElement? _focusBefore;
@@ -67,7 +67,7 @@ public sealed class PopupController : IDisposable
         viewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(PopupViewModel.IsPowerOpen))
-                _panel.PowerButton.Tag = viewModel.IsPowerOpen;
+                _panel.SetPowerOpen(viewModel.IsPowerOpen);
         };
         _popup.EscapePressed += () => ViewModel.HandleEscape();
         _popup.CloseRequested += ViewModel.Close;
@@ -98,7 +98,7 @@ public sealed class PopupController : IDisposable
     {
         _anchor = fromKeyboard ? ElementRect(element) : CursorRect();
         _gapDip = 0;
-        _alignRight = false;
+        _besideRight = false;
         _focusFirstItem = fromKeyboard;
         Remember(element, fromKeyboard);
         switch (target)
@@ -113,7 +113,7 @@ public sealed class PopupController : IDisposable
     }
 
     /// <summary>
-    /// The power button: opens the power menu 6 below it, right-aligned, or closes it. Opened from the keyboard (Enter or
+    /// The strip's power button: opens the power menu to its right (8 away, bottoms aligned), or closes it. Opened from the keyboard (Enter or
     /// Space on the focused button) or not, the menu never opens with an item focused (<see cref="MenuInput.ShouldArmFirstItem"/>);
     /// from the keyboard, focus returns to the button when it closes.
     /// </summary>
@@ -123,7 +123,7 @@ public sealed class PopupController : IDisposable
         {
             _anchor = ElementRect(button);
             _gapDip = (int)PopupPlacement.PowerMenuGap;
-            _alignRight = true;
+            _besideRight = true;
             _focusFirstItem = false;
             Remember(button, fromKeyboard);
         }
@@ -251,7 +251,7 @@ public sealed class PopupController : IDisposable
         var width = PopupPlacement.Px(size.Width, scale);
         var height = PopupPlacement.Px(size.Height, scale);
         var rect = PopupPlacement.Compute(_anchor, width, height, area, PopupPlacement.Px(PopupPlacement.ScreenMargin, scale),
-            PopupPlacement.Px(_gapDip, scale), _alignRight);
+            PopupPlacement.Px(_gapDip, scale), _besideRight);
         SetBounds(_popup.Handle, rect);
 
         var shadow = PopupPlacement.ShadowRect(rect, area, scale);
@@ -284,7 +284,7 @@ public sealed class PopupController : IDisposable
 
         _popup.Visibility = Visibility.Collapsed;
         _shadow.Hide();
-        _panel.PowerButton.Tag = false;
+        _panel.SetPowerOpen(false);
         _opener = null;
         _focusBefore = null;
     }

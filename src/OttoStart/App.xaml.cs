@@ -125,6 +125,9 @@ public partial class App : Application
         Panel = new PanelController(host.ToggleGuard, Log, () => host.LastSignalTimestamp, body, new PopupViewModel(popupActions),
             () => Settings.Current);
         popupActions.Panel = Panel;
+        popupActions.PinnedRevealer = body.Pinned.RevealApp;
+        Panel.OpenSettings = SettingsWindow.Show;
+        Panel.StartMenu = new WindowsStartMenu();
         Host.ToggleRequested += Panel.Toggle;
         Host.TimeChanged += body.InvalidateDate;
 

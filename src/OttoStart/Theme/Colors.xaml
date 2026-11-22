@@ -46,6 +46,8 @@
     <Color x:Key="Fill10Color">#1AFFFFFF</Color>               <!-- folder icons, power hover, icon placeholder -->
     <Color x:Key="HoverStrongColor">#1AFFFFFF</Color>          <!-- = Fill10 as a hover/open fill: power button, Close (Highlight in high contrast) -->
 
+    <Color x:Key="StripPressedColor">#24FFFFFF</Color>          <!-- 14%: a pressed strip button (Highlight in high contrast) -->
+
     <!-- Lines -->
     <Color x:Key="BorderPanelColor">#17FFFFFF</Color>          <!-- 9%: panel edge -->
     <Color x:Key="BorderPopupColor">#1FFFFFFF</Color>          <!-- 12%: popup edges -->
@@ -88,6 +90,7 @@
     <SolidColorBrush x:Key="Fill6Brush" Color="{StaticResource Fill6Color}" po:Freeze="True" />
     <SolidColorBrush x:Key="Fill10Brush" Color="{StaticResource Fill10Color}" po:Freeze="True" />
     <SolidColorBrush x:Key="HoverStrongBrush" Color="{StaticResource HoverStrongColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="StripPressedBrush" Color="{StaticResource StripPressedColor}" po:Freeze="True" />
     <!-- Text of a hovered (or open) item, for Panel.ItemText: none here (hovered text keeps its ink); HighlightText in
          high contrast (DECISIONS "High-contrast hover"). -->
     <x:Null x:Key="HoverTextBrush" />

@@ -20,6 +20,14 @@ public interface IPopupActions
     /// <summary>Runs a state rule; if it changed anything, saves and refreshes every view. Returns whether it changed.</summary>
     bool ChangeState(Func<StartState, bool> change);
 
+    /// <summary>
+    /// An app was just pinned (Pin to Start): if it landed behind "Show all", expand Pinned so it is visible (round-3 override 6).
+    /// Default: nothing (tests).
+    /// </summary>
+    void RevealPinned(string appId)
+    {
+    }
+
     bool CanRunAsAdministrator(AppEntry app);
 
     bool CanOpenFileLocation(AppEntry app);

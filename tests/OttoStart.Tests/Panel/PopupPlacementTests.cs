@@ -97,36 +97,45 @@ public class PopupPlacementTests
     }
 
     [Fact]
-    public void PowerMenu_6Below_RightAlignedWithTheButton()
+    public void PowerMenu_8ToTheRight_BottomAlignedWithTheButton()
     {
-        var button = new PixelRect(1564, 1000, 1604, 1040);
-        var r = PopupPlacement.Compute(button, 180, 138, Area, Margin, gap: 6, alignRight: true);
-        Assert.Equal(1604 - 180, r.Left);
-        Assert.Equal(1604, r.Right);
-        Assert.Equal(1046, r.Top);
+        var button = new PixelRect(27, 1300, 67, 1340);
+        var r = PopupPlacement.Compute(button, 180, 138, Area, Margin, gap: 8, besideRight: true);
+        Assert.Equal(75, r.Left);
+        Assert.Equal(1340, r.Bottom);
+        Assert.Equal(180, r.Width);
     }
 
     [Fact]
-    public void PowerMenu_PanelAtTheTopOfTheScreen_StillBelowTheButton()
+    public void PowerMenu_ButtonNearTheTop_IsPushedInsideTheMargin()
     {
-        var button = new PixelRect(1564, 22, 1604, 62);
-        var r = PopupPlacement.Compute(button, 180, 138, Area, Margin, gap: 6, alignRight: true);
-        Assert.Equal(68, r.Top);
+        var button = new PixelRect(27, 20, 67, 60);
+        var r = PopupPlacement.Compute(button, 180, 138, Area, Margin, gap: 8, besideRight: true);
+        Assert.Equal(8, r.Top);
     }
 
     [Fact]
-    public void PowerMenu_NoRoomBelow_GoesAboveTheButton()
+    public void PowerMenu_NoRoomOnTheRight_GoesToTheLeftOfTheButton()
     {
-        var button = new PixelRect(1564, 1300, 1604, 1340);
-        var r = PopupPlacement.Compute(button, 180, 138, Area, Margin, gap: 6, alignRight: true);
-        Assert.Equal(1300 - 6 - 138, r.Top);
+        var button = new PixelRect(2480, 1300, 2520, 1340);
+        var r = PopupPlacement.Compute(button, 180, 138, Area, Margin, gap: 8, besideRight: true);
+        Assert.Equal(2480 - 8 - 180, r.Left);
+        Assert.Equal(1340, r.Bottom);
+    }
+
+    [Fact]
+    public void PowerMenu_BottomAlignedButtonLowerThanTheAreaAllows_StaysInsideTheMargin()
+    {
+        var button = new PixelRect(27, 1360, 67, 1400);
+        var r = PopupPlacement.Compute(button, 180, 138, Area, Margin, gap: 8, besideRight: true);
+        Assert.Equal(1392 - 8, r.Bottom);
     }
 
     [Fact]
     public void Scaled_MarginAndGap_ArePixels()
     {
         Assert.Equal(12, PopupPlacement.Px(PopupPlacement.ScreenMargin, 1.5));
-        Assert.Equal(9, PopupPlacement.Px(PopupPlacement.PowerMenuGap, 1.5));
+        Assert.Equal(12, PopupPlacement.Px(PopupPlacement.PowerMenuGap, 1.5));
         Assert.Equal(16, PopupPlacement.Px(PopupPlacement.ScreenMargin, 2));
         var r = PopupPlacement.Compute(At(3800, 500), 336, 225, new PixelRect(0, 0, 3840, 2088), 12);
         Assert.Equal(3840 - 12 - 336, r.Left);

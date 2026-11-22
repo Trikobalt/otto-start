@@ -1,0 +1,34 @@
+<!--
+  The menu strip (round-3 handoff §5): 48 wide plus a 1 px Rule line on its right edge, with the button stack (Settings,
+  Windows Start menu, Power; 8 top, 14 bottom, 8 right padding, 6 apart) that sticks to the bottom of the visible area
+  (PanelWindow moves Stack with a translate transform: StickyStack). One strip beside the All list and one beside the
+  search results. The parent column gives it its height (min 154 / the viewport). The buttons are NavButtons so UI
+  Automation sees just their names; Power also exposes ExpandCollapse (its menu).
+-->
+<UserControl x:Class="OttoStart.Panel.MenuStripView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:panel="clr-namespace:OttoStart.Panel"
+             Width="49" HorizontalAlignment="Left" Focusable="False">
+    <Border BorderBrush="{DynamicResource RuleBrush}" BorderThickness="0,0,1,0">
+        <Border x:Name="Stack" Height="154" VerticalAlignment="Top" Padding="0,8,8,14">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="StackShift" Y="0" />
+            </Border.RenderTransform>
+            <panel:ItemsGroup Role="List" AutomationProperties.Name="Menu">
+                <StackPanel>
+                    <panel:NavButton x:Name="SettingsButton" Style="{StaticResource PowerButtonStyle}" Content="{StaticResource SettingsGlyph}"
+                                     ToolTip="Settings" AutomationProperties.Name="Settings" />
+                    <panel:NavButton x:Name="StartMenuButton" Style="{StaticResource PowerButtonStyle}" Margin="0,6,0,0"
+                                     ToolTip="Windows Start menu" AutomationProperties.Name="Windows Start menu">
+                        <Path Width="16" Height="16" Data="{StaticResource StartMenuGlyphGeometry}" StrokeThickness="1.3"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                    </panel:NavButton>
+                    <panel:NavButton x:Name="PowerButton" Style="{StaticResource PowerButtonStyle}" Margin="0,6,0,0"
+                                     ExpandState="False" ToolTip="Power" AutomationProperties.Name="Power" />
+                </StackPanel>
+            </panel:ItemsGroup>
+        </Border>
+    </Border>
+</UserControl>

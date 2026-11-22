@@ -5,6 +5,9 @@
 
     <sys:String x:Key="SearchGlyph">&#xE721;</sys:String>
     <sys:String x:Key="PowerGlyph">&#xE7E8;</sys:String>
+    <sys:String x:Key="SettingsGlyph">&#xE713;</sys:String>
+    <!-- "Windows Start menu" strip button (round-3 handoff §5): a 16 x 16 outline, no Windows logo (a trademark); stroked, not filled. -->
+    <Geometry x:Key="StartMenuGlyphGeometry">M4.5,2.5 H11.5 A2,2 0 0 1 13.5,4.5 V11.5 A2,2 0 0 1 11.5,13.5 H4.5 A2,2 0 0 1 2.5,11.5 V4.5 A2,2 0 0 1 4.5,2.5 Z M5,6 H11 M5,8.5 H11 M5,11 H8.5</Geometry>
     <sys:String x:Key="FolderGlyph">&#xE8B7;</sys:String>
     <sys:String x:Key="CaretClosedGlyph">&#xE76C;</sys:String>
     <sys:String x:Key="CaretOpenGlyph">&#xE70D;</sys:String>

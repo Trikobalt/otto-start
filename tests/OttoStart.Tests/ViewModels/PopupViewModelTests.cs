@@ -70,6 +70,8 @@ public class PopupViewModelTests
         }
 
         public void Power(PowerAction action) => Calls.Add($"power {action}");
+
+        public void RevealPinned(string appId) => Calls.Add($"reveal {appId}");
     }
 
     private readonly FakeActions _actions = new();
@@ -199,6 +201,17 @@ public class PopupViewModelTests
         Assert.True(_actions.State.IsPinned(Shortcut.AppId));
         Assert.Equal(1, _actions.Changes);
         Assert.Equal([PopupChange.Opened, PopupChange.Closed], _changes);
+        Assert.Equal([$"reveal {Shortcut.AppId}"], _actions.Calls); // so a pin behind "Show all" is seen (override 6)
+    }
+
+    [Fact]
+    public void Pin_ThatChangesNothing_RevealsNothing()
+    {
+        _actions.CanEditState = false;
+        _vm.OpenForApp(On("search", Shortcut));
+        Run("Pin to Start");
+
+        Assert.Empty(_actions.Calls);
     }
 
     [Fact]

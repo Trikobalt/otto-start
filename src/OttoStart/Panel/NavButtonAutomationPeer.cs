@@ -48,8 +48,18 @@ public sealed class NavButtonAutomationPeer(NavButton owner) : ButtonAutomationP
             throw new ElementNotEnabledException();
         if (Button.ExpandState is not { } state)
             throw new InvalidOperationException("Not expandable.");
-        // The command toggles (folder tile: open/close; All folder row: expand/collapse).
-        if (state != expand && Button.Command is { } command && command.CanExecute(Button.CommandParameter))
-            command.Execute(Button.CommandParameter);
+        // The command toggles (folder tile: open/close; All folder row: expand/collapse). A button without one (Power: its
+        // click opens or closes the menu) is clicked.
+        if (state == expand)
+            return;
+        if (Button.Command is { } command)
+        {
+            if (command.CanExecute(Button.CommandParameter))
+                command.Execute(Button.CommandParameter);
+        }
+        else
+        {
+            Button.PerformClick();
+        }
     }
 }

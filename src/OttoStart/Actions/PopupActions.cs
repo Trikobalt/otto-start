@@ -17,11 +17,16 @@ public sealed class PopupActions(AppModel model, SystemActions actions, Logger l
     /// <summary>The panel to close after an action; set once the panel exists.</summary>
     public IPanelCloser? Panel { get; set; }
 
+    /// <summary>Expands Pinned if the app is hidden behind "Show all"; set once the panel exists.</summary>
+    public Action<string>? PinnedRevealer { get; set; }
+
     public StartState State => model.State;
 
     public bool CanEditState => model.StateReady;
 
     public bool ChangeState(Func<StartState, bool> change) => model.ChangeState(change);
+
+    public void RevealPinned(string appId) => PinnedRevealer?.Invoke(appId);
 
     public bool CanRunAsAdministrator(AppEntry app) => SystemActions.CanRunAsAdministrator(app);
 

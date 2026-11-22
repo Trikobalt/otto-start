@@ -9,12 +9,15 @@ namespace OttoStart.Panel;
 /// results), in visual order. In a grid Up/Down move by a row and Left/Right by one item, without leaving the zone; Down on
 /// the last full row goes to the last item; past the first or last row the neighbouring zone is entered, keeping the
 /// column as near as the grids allow (from a list: the first column). Up from the top goes back to the search field;
-/// Down from the search field (or the power button) enters the body (the first result while searching).</item>
+/// Down from the search field enters the body (the first result while searching).</item>
+/// <item><b>Menu strip</b> (Settings, Windows Start menu, Power; always present, beside All or the results): Up/Down move
+/// between its three buttons (no wrap); the other arrows do nothing.</item>
 /// <item><b>All tree</b>: Up/Down through the visible rows; Right expands a collapsed folder, or on an expanded one moves to
 /// its first child; Left collapses an expanded folder, or on a child moves to its folder.</item>
 /// <item><b>Home/End</b>: the first/last item of the zone.</item>
-/// <item><b>Tab/Shift+Tab</b> cycle through the search field, the power button and then each zone in visual order
-/// (header buttons included), entering a zone at its first item.</item>
+/// <item><b>Tab/Shift+Tab</b> cycle through the search field, then each zone in visual order (header buttons included),
+/// entering a zone at its first item, and last the strip (Settings, Windows Start menu, Power). So Shift+Tab from the search
+/// field lands on Power.</item>
 /// </list>
 /// </summary>
 public static class PanelNavigator
@@ -24,7 +27,15 @@ public static class PanelNavigator
         if (key is NavKey.Tab or NavKey.ShiftTab)
             return Tab(layout, from, key == NavKey.Tab ? 1 : -1);
 
-        if (from.Zone is NavZone.Search or NavZone.Power)
+        if (IsStrip(from.Zone))
+        {
+            var at = Array.IndexOf(StripZones, from.Zone) + (key == NavKey.Down ? 1 : key == NavKey.Up ? -1 : 0);
+            return key is NavKey.Up or NavKey.Down && at >= 0 && at < StripZones.Length
+                ? NavOutcome.FocusOn(new NavPosition(StripZones[at], 0))
+                : NavOutcome.None;
+        }
+
+        if (from.Zone == NavZone.Search)
         {
             return key == NavKey.Down && ItemZones(layout).FirstOrDefault() is { } first
                 ? NavOutcome.FocusOn(new NavPosition(first.Zone, 0))
@@ -73,9 +84,14 @@ public static class PanelNavigator
         : layout.Find(NavZone.Pinned) is not null ? new NavPosition(NavZone.Pinned, 0)
         : NavPosition.Search;
 
-    /// <summary>The Tab order: the search field, the power button, then every zone in visual order.</summary>
+    /// <summary>The strip's buttons, top to bottom.</summary>
+    public static readonly NavZone[] StripZones = [NavZone.StripSettings, NavZone.StripStart, NavZone.Power];
+
+    public static bool IsStrip(NavZone zone) => Array.IndexOf(StripZones, zone) >= 0;
+
+    /// <summary>The Tab order: the search field, every zone in visual order, then the strip (it cycles back to the field).</summary>
     public static IReadOnlyList<NavZone> TabOrder(NavLayout layout) =>
-        [NavZone.Search, NavZone.Power, .. layout.Sections.Select(s => s.Zone)];
+        [NavZone.Search, .. layout.Sections.Select(s => s.Zone), .. StripZones];
 
     private static NavOutcome Tab(NavLayout layout, NavPosition from, int step)
     {

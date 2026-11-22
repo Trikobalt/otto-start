@@ -142,6 +142,22 @@ public sealed class PanelController : IDisposable, IPanelCloser
             if (_drag.AllowsMenus(_toggle.IsOpen))
                 _popups.TogglePower(_panel.PowerButton, fromKeyboard);
         };
+        _panel.SettingsRequested += () =>
+        {
+            // The menu closes, then the settings window opens (the menu is closed while that window is active).
+            Apply(_toggle.OnLaunched(), "settings");
+            OpenSettings?.Invoke();
+        };
+        _panel.WindowsStartRequested += () =>
+        {
+            Apply(_toggle.OnLaunched(), "Windows Start menu");
+            // After the close has started: the real Start menu takes the foreground from the fading panel.
+            _panel.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+            {
+                if (!_disposed && StartMenu is { } startMenu && !startMenu.Open())
+                    _log.Warn("Windows Start menu: Ctrl+Esc could not be sent");
+            });
+        };
         _panel.CloseRequested += () => Apply(_toggle.OnEscape(), "close request");
         _panel.DpiChanged += (_, e) =>
         {
@@ -150,12 +166,19 @@ public sealed class PanelController : IDisposable, IPanelCloser
             if (!_placing && _toggle.IsOpen && _monitor is { } monitor)
             {
                 Place(ScreenQuery.Describe(monitor.Handle));
+                _panel.FitPinnedRows();
                 _log.Info($"Panel re-placed after a DPI change: {_monitor}");
             }
         };
     }
 
     public PanelViewModel ViewModel { get; }
+
+    /// <summary>Opens the settings window (the strip's Settings button); set by the app.</summary>
+    public Action? OpenSettings { get; set; }
+
+    /// <summary>Opens the real Windows Start menu (the strip's "Windows Start menu" button); set by the app.</summary>
+    public IWindowsStartMenu? StartMenu { get; set; }
 
     public bool IsOpen => _toggle.IsOpen;
 
@@ -291,6 +314,8 @@ public sealed class PanelController : IDisposable, IPanelCloser
             Place(monitor);
         }
 
+        // Row reduction (handoff §6) on the real layout, before the first frame is drawn.
+        _panel.FitPinnedRows();
         var focused = _panel.FocusSearch();
         var foreground = GetForegroundWindow() == _panel.Handle;
         var shown = Stopwatch.GetTimestamp();

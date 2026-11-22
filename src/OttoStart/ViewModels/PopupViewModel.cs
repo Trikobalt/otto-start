@@ -95,7 +95,7 @@ public sealed class PopupViewModel : ObservableObject
         {
             pinned
                 ? new MenuItemViewModel("UnpinGlyph", UnpinLabel, () => CloseThenChange(s => s.Unpin(app.AppId)), editable)
-                : new MenuItemViewModel("PinGlyph", PinLabel, () => CloseThenChange(s => s.Pin(app.AppId)), editable),
+                : new MenuItemViewModel("PinGlyph", PinLabel, () => CloseThenPin(app.AppId), editable),
             new MenuItemViewModel("RenameGlyph", RenameLabel, () => StartRename(app), editable),
             MenuSeparatorViewModel.Instance,
             new MenuItemViewModel("RunAsAdminGlyph", RunAsAdministratorLabel, () => CloseThen(() => _actions.RunAsAdministratorAsync(app)),
@@ -189,6 +189,14 @@ public sealed class PopupViewModel : ObservableObject
     {
         Close();
         _actions.ChangeState(change);
+    }
+
+    /// <summary>Pin to Start: if the new pin is hidden behind "Show all", Pinned expands so it is seen (override 6).</summary>
+    private void CloseThenPin(string appId)
+    {
+        Close();
+        if (_actions.ChangeState(s => s.Pin(appId)))
+            _actions.RevealPinned(appId);
     }
 
     private void CloseThen(Func<Task> action)

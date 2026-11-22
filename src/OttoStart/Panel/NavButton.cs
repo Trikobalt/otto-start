@@ -47,6 +47,9 @@ public class NavButton : Button
         set => SetValue(NestedItemsHostProperty, value);
     }
 
+    /// <summary>A click from UI Automation (Expand/Collapse on a button without a command).</summary>
+    internal void PerformClick() => OnClick();
+
     protected override AutomationPeer OnCreateAutomationPeer() => new NavButtonAutomationPeer(this);
 
     private static void OnExpandStateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

@@ -46,13 +46,8 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Header row (fixed): search field (*) and power button (40x40), 8 apart. -->
+                <!-- Header row (fixed): the search field, full width (the power button is in the menu strip). -->
                 <Grid Margin="{StaticResource HeaderRowPadding}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="{StaticResource HeaderGapLength}" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
                     <!-- The field has focus whenever the panel is open and shows it with its caret; WPF's dotted
                          rectangle is off. The 2 px focus outline shows only after keyboard navigation returned to it
                          (FocusRing.IsShown, set by the window). -->
@@ -65,9 +60,6 @@
                             <KeyBinding Key="Enter" Command="{Binding LaunchFirstResultCommand}" />
                         </TextBox.InputBindings>
                     </TextBox>
-                    <!-- A NavButton (plain Button role) so UI Automation sees just "Power", not the unnamed glyph inside. -->
-                    <panel:NavButton x:Name="PowerButton" Grid.Column="2" Style="{StaticResource PowerButtonStyle}"
-                                     ToolTip="Power" AutomationProperties.Name="Power" />
                 </Grid>
 
                 <!-- Body: the only part that scrolls. The browse view (Pinned, Newly installed, All) and the search results
@@ -87,12 +79,34 @@
                         <StackPanel x:Name="Body" Margin="{StaticResource BodyPadding}">
                             <panel:PinnedView x:Name="PinnedSection" DataContext="{Binding Pinned}" />
                             <panel:NewlyInstalledView x:Name="NewSection" DataContext="{Binding NewlyInstalled}" />
-                            <panel:AllAppsView x:Name="AllSection" DataContext="{Binding All}" />
+                            <!-- The All block (handoff §5): the rule across, then the menu strip beside the All header and list. Never
+                                 shorter than the button stack (154). -->
+                            <Grid x:Name="AllBlock">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" MinHeight="154" />
+                                </Grid.RowDefinitions>
+                                <Border Grid.ColumnSpan="2" BorderBrush="{DynamicResource RuleBrush}" BorderThickness="{StaticResource SectionRuleThickness}" />
+                                <panel:MenuStripView x:Name="BrowseStrip" Grid.Row="1" Margin="0,0,10,0" />
+                                <panel:AllAppsView x:Name="AllSection" Grid.Row="1" Grid.Column="1" DataContext="{Binding All}" />
+                            </Grid>
                         </StackPanel>
                     </ScrollViewer>
                     <ScrollViewer x:Name="SearchScroller" Style="{StaticResource BodyScrollViewerStyle}"
                                   Visibility="{Binding IsSearch, Converter={StaticResource VisibleIfTrue}}">
-                        <panel:SearchResultsView x:Name="SearchSection" DataContext="{Binding Search}" Margin="{StaticResource BodyPadding}" />
+                        <!-- Search view (handoff §5): the strip on the left, as tall as the viewport, the results on the right. -->
+                        <Grid x:Name="SearchBlock" Margin="{StaticResource BodyPadding}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <panel:MenuStripView x:Name="SearchStrip" Margin="0,0,10,0" />
+                            <panel:SearchResultsView x:Name="SearchSection" Grid.Column="1" DataContext="{Binding Search}" />
+                        </Grid>
                     </ScrollViewer>
                 </Grid>
             </panel:RoundedClipGrid>

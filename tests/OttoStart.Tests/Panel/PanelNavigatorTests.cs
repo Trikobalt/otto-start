@@ -147,7 +147,6 @@ public class PanelNavigatorTests
     public void DownFromSearch_EntersTheFirstItemZone()
     {
         Assert.Equal(Focus(NavZone.Pinned, 0), PanelNavigator.Move(Browse(), NavPosition.Search, NavKey.Down));
-        Assert.Equal(Focus(NavZone.Pinned, 0), PanelNavigator.Move(Browse(), NavPosition.Power, NavKey.Down));
     }
 
     [Fact]
@@ -177,10 +176,55 @@ public class PanelNavigatorTests
     [InlineData(NavKey.Up)]
     [InlineData(NavKey.Left)]
     [InlineData(NavKey.Right)]
-    public void SearchAndPower_OtherArrowsDoNothing(NavKey key)
-    {
+    public void Search_OtherArrowsDoNothing(NavKey key) =>
         Assert.Equal(NavOutcome.None, PanelNavigator.Move(Browse(), NavPosition.Search, key));
-        Assert.Equal(NavOutcome.None, PanelNavigator.Move(Browse(), NavPosition.Power, key));
+
+    // ---- menu strip ---------------------------------------------------------------------------------
+
+    private static readonly NavPosition Settings = new(NavZone.StripSettings, 0);
+    private static readonly NavPosition StartMenu = new(NavZone.StripStart, 0);
+
+    [Fact]
+    public void Strip_UpDownMoveBetweenTheThreeButtons_WithoutWrapping()
+    {
+        var layout = Browse();
+        Assert.Equal(NavOutcome.FocusOn(StartMenu), PanelNavigator.Move(layout, Settings, NavKey.Down));
+        Assert.Equal(NavOutcome.FocusOn(NavPosition.Power), PanelNavigator.Move(layout, StartMenu, NavKey.Down));
+        Assert.Equal(NavOutcome.None, PanelNavigator.Move(layout, NavPosition.Power, NavKey.Down));
+        Assert.Equal(NavOutcome.FocusOn(StartMenu), PanelNavigator.Move(layout, NavPosition.Power, NavKey.Up));
+        Assert.Equal(NavOutcome.FocusOn(Settings), PanelNavigator.Move(layout, StartMenu, NavKey.Up));
+        Assert.Equal(NavOutcome.None, PanelNavigator.Move(layout, Settings, NavKey.Up));
+    }
+
+    [Theory]
+    [InlineData(NavKey.Left)]
+    [InlineData(NavKey.Right)]
+    [InlineData(NavKey.Home)]
+    [InlineData(NavKey.End)]
+    public void Strip_OtherArrowsDoNothing(NavKey key)
+    {
+        foreach (var zone in PanelNavigator.StripZones)
+            Assert.Equal(NavOutcome.None, PanelNavigator.Move(Browse(), new NavPosition(zone, 0), key));
+    }
+
+    [Fact]
+    public void Strip_IsLastInTheTabOrder_ShiftTabFromSearchLandsOnPower()
+    {
+        var layout = Browse();
+        Assert.Equal(NavOutcome.FocusOn(NavPosition.Power), PanelNavigator.Move(layout, NavPosition.Search, NavKey.ShiftTab));
+        Assert.Equal(NavOutcome.FocusOn(Settings), PanelNavigator.Move(layout, new NavPosition(NavZone.All, 3), NavKey.Tab));
+        Assert.Equal(NavOutcome.FocusOn(StartMenu), PanelNavigator.Move(layout, Settings, NavKey.Tab));
+        Assert.Equal(NavOutcome.FocusOn(NavPosition.Power), PanelNavigator.Move(layout, StartMenu, NavKey.Tab));
+        Assert.Equal(NavOutcome.FocusOn(NavPosition.Search), PanelNavigator.Move(layout, NavPosition.Power, NavKey.Tab));
+        Assert.Equal(Focus(NavZone.All, 0), PanelNavigator.Move(layout, Settings, NavKey.ShiftTab));
+    }
+
+    [Fact]
+    public void Strip_WhileSearching_FollowsTheResults()
+    {
+        var layout = new NavLayout([new NavSection(NavZone.Results, Items(2))]);
+        Assert.Equal(NavOutcome.FocusOn(Settings), Move(layout, NavZone.Results, 1, NavKey.Tab));
+        Assert.Equal(NavOutcome.FocusOn(NavPosition.Power), PanelNavigator.Move(layout, NavPosition.Search, NavKey.ShiftTab));
     }
 
     // ---- All tree ---------------------------------------------------------------------------------
@@ -229,11 +273,11 @@ public class PanelNavigatorTests
     // ---- Tab ----------------------------------------------------------------------------------------
 
     [Fact]
-    public void TabOrder_SearchPowerThenEveryZoneInVisualOrder()
+    public void TabOrder_SearchThenEveryZoneInVisualOrder_ThenTheStrip()
     {
         Assert.Equal(
-            [NavZone.Search, NavZone.Power, NavZone.ShowAll, NavZone.Pinned, NavZone.FolderClose, NavZone.Folder,
-                NavZone.NewlyInstalled, NavZone.ExpandAll, NavZone.All],
+            [NavZone.Search, NavZone.ShowAll, NavZone.Pinned, NavZone.FolderClose, NavZone.Folder,
+                NavZone.NewlyInstalled, NavZone.ExpandAll, NavZone.All, NavZone.StripSettings, NavZone.StripStart, NavZone.Power],
             PanelNavigator.TabOrder(Browse()));
     }
 
@@ -253,24 +297,24 @@ public class PanelNavigatorTests
         // From the middle of a zone, Tab leaves it; Shift+Tab goes back to the zone before it.
         Assert.Equal(Focus(NavZone.FolderClose, 0), Move(layout, NavZone.Pinned, 9, NavKey.Tab));
         Assert.Equal(Focus(NavZone.ShowAll, 0), Move(layout, NavZone.Pinned, 9, NavKey.ShiftTab));
-        Assert.Equal(Focus(NavZone.All, 0), PanelNavigator.Move(layout, NavPosition.Search, NavKey.ShiftTab));
-        Assert.Equal(NavOutcome.FocusOn(NavPosition.Search), PanelNavigator.Move(layout, NavPosition.Power, NavKey.ShiftTab));
+        Assert.Equal(NavOutcome.FocusOn(NavPosition.Power), PanelNavigator.Move(layout, NavPosition.Search, NavKey.ShiftTab));
+        Assert.Equal(NavOutcome.FocusOn(NavPosition.Search), PanelNavigator.Move(layout, NavPosition.Power, NavKey.Tab));
     }
 
     [Fact]
-    public void Tab_WhileSearching_SearchPowerResults()
+    public void Tab_WhileSearching_SearchResultsStrip()
     {
         var layout = new NavLayout([new NavSection(NavZone.Results, Items(2))]);
-        Assert.Equal([NavZone.Search, NavZone.Power, NavZone.Results], PanelNavigator.TabOrder(layout));
-        Assert.Equal(NavOutcome.FocusOn(NavPosition.Power), PanelNavigator.Move(layout, NavPosition.Search, NavKey.Tab));
-        Assert.Equal(NavOutcome.FocusOn(NavPosition.Search), Move(layout, NavZone.Results, 1, NavKey.Tab));
+        Assert.Equal([NavZone.Search, NavZone.Results, NavZone.StripSettings, NavZone.StripStart, NavZone.Power], PanelNavigator.TabOrder(layout));
+        Assert.Equal(Focus(NavZone.Results, 0), PanelNavigator.Move(layout, NavPosition.Search, NavKey.Tab));
+        Assert.Equal(NavOutcome.FocusOn(new NavPosition(NavZone.StripSettings, 0)), Move(layout, NavZone.Results, 1, NavKey.Tab));
     }
 
     [Fact]
     public void EmptyZonesAreLeftOut()
     {
         var layout = new NavLayout([Grid(NavZone.Pinned, 0, 6), Grid(NavZone.NewlyInstalled, 0, 3), Tree()]);
-        Assert.Equal([NavZone.Search, NavZone.Power, NavZone.All], PanelNavigator.TabOrder(layout));
+        Assert.Equal([NavZone.Search, NavZone.All, NavZone.StripSettings, NavZone.StripStart, NavZone.Power], PanelNavigator.TabOrder(layout));
         Assert.Equal(NavOutcome.FocusOn(NavPosition.Search), Move(layout, NavZone.All, 0, NavKey.Up));
     }
 
@@ -294,7 +338,7 @@ public class PanelNavigatorTests
         var position = PanelNavigator.AfterFolderClosed(layout, folder);
         Assert.Equal(new NavPosition(NavZone.Pinned, 1), position);
         Assert.Equal(Focus(NavZone.NewlyInstalled, 0), PanelNavigator.Move(layout, position, NavKey.Tab));
-        Assert.Equal(NavOutcome.FocusOn(NavPosition.Power), PanelNavigator.Move(layout, position, NavKey.ShiftTab));
+        Assert.Equal(NavOutcome.FocusOn(NavPosition.Search), PanelNavigator.Move(layout, position, NavKey.ShiftTab));
     }
 
     [Fact]

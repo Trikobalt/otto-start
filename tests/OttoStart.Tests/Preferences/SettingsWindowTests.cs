@@ -16,6 +16,7 @@ using OttoStart.Panel;
 using OttoStart.Preferences;
 using OttoStart.Tests.Host;
 using OttoStart.Tests.Icons;
+using OttoStart.Tests.Panel;
 using OttoStart.Tests.Theme;
 using OttoStart.ViewModels;
 
@@ -79,6 +80,7 @@ public sealed class SettingsWindowTests
         Automation(Build(dirs));
         PositionBox(Build(dirs));
         PanelGrids();
+        PanelWindowScenarios.Run();
         dirs.ForEach(d => d.Dispose());
     });
 

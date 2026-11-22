@@ -1,5 +1,5 @@
 <!--
-  The All list (handoff "Section header", "All list"; overrides #2, #3): top line, header with Expand all / Collapse
+  The All list (handoff "Section header", "All list"; overrides #2, #3): header with Expand all / Collapse
   all, then one A→Z list (DECISIONS 2026-10-17) of folder rows (caret, folder tile, name, count) each with its indented
   children, and top-level app rows (an empty caret column so the icons line up, and the "New" tag). DataContext:
   ViewModels.AllAppsViewModel.
@@ -98,10 +98,10 @@
     </UserControl.Resources>
 
     <StackPanel>
-        <!-- Header: 1 px Rule on top, padding 2,16,2,10; label and the Expand all / Collapse all text button (hidden, not
-             collapsed, while there are no folders, so the header keeps its height). -->
-        <Border BorderBrush="{DynamicResource RuleBrush}" BorderThickness="{StaticResource SectionRuleThickness}"
-                Padding="{StaticResource SectionHeaderPadding}">
+        <!-- Header: padding 2,16,2,10 (the 1 px Rule above it belongs to the All block in PanelWindow, which spans the strip
+             too); label and the Expand all / Collapse all text button (hidden, not collapsed, while there are no folders,
+             so the header keeps its height). -->
+        <Border Padding="{StaticResource SectionHeaderPadding}">
             <DockPanel LastChildFill="True">
                 <Button x:Name="ExpandAllButton" DockPanel.Dock="Right" Content="{Binding ToggleLabel}" Command="{Binding ToggleAllCommand}">
                     <Button.Style>

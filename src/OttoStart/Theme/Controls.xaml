@@ -223,8 +223,9 @@
         </Setter>
     </Style>
 
-    <!-- Power button (Header row): 40x40 circle, Fill5 + BorderStrong; Fill10 on hover and while its menu is open
-         (Tag = true, set by PopupController). Glyph 15 px Ink80, Ink on hover. -->
+    <!-- Menu strip buttons (Settings, Windows Start menu, Power; round-3 handoff §5): 40x40 circle, Fill5 + BorderStrong;
+         Fill10 on hover and while Power's menu is open (Tag = true, set by PopupController), StripPressed while pressed.
+         Glyph 16 px Ink80, Ink on hover. The glyph is the button's content (Power's is the default). -->
     <Style x:Key="PowerButtonStyle" TargetType="Button">
         <Setter Property="OverridesDefaultStyle" Value="True" />
         <!-- Focusable for the keyboard (Tab); a click never focuses it (PanelWindow). The outline is in the template. -->
@@ -264,6 +265,9 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter Property="Background" Value="{DynamicResource HoverStrongBrush}" />
                             <Setter Property="Foreground" Value="{DynamicResource HoverInkBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource StripPressedBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

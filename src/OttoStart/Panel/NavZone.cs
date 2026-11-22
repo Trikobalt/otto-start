@@ -9,7 +9,13 @@ public enum NavZone
     /// <summary>The search field (focused on open).</summary>
     Search,
 
-    /// <summary>The power button.</summary>
+    /// <summary>The strip's Settings button (the strip is the last Tab stop group).</summary>
+    StripSettings,
+
+    /// <summary>The strip's "Windows Start menu" button.</summary>
+    StripStart,
+
+    /// <summary>The strip's Power button.</summary>
     Power,
 
     /// <summary>Pinned's "Show all" / "Show less" button (Tab only).</summary>

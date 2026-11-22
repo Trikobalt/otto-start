@@ -93,7 +93,10 @@ public sealed class PinnedViewModel : ObservableObject
         private set => Set(ref _columns, value);
     }
 
-    /// <summary>Rows shown while collapsed: the setting "Pinned rows before Show all" (R2 lowers it on small screens).</summary>
+    /// <summary>The setting "Pinned rows before Show all": the most rows shown collapsed.</summary>
+    public int RowsMax { get; private set; } = DefaultRows;
+
+    /// <summary>Rows shown while collapsed: <see cref="RowsMax"/>, or fewer when the window's automatic row reduction (handoff §6) lowered it (<see cref="SetVisibleRows"/>).</summary>
     public int VisibleRows
     {
         get => _visibleRows;
@@ -109,8 +112,18 @@ public sealed class PinnedViewModel : ObservableObject
     /// </summary>
     public void SetLayout(int columns, int visibleRows)
     {
-        columns = Math.Max(1, columns);
-        visibleRows = Math.Max(1, visibleRows);
+        RowsMax = Math.Max(1, visibleRows);
+        ApplyLayout(Math.Max(1, columns), RowsMax);
+    }
+
+    /// <summary>
+    /// Automatic row reduction: collapsed rows, between 1 and <see cref="RowsMax"/> (the window picks the largest that keeps the
+    /// menu strip's buttons visible). Re-slices the grid and updates <see cref="HasMore"/> like <see cref="SetLayout"/>.
+    /// </summary>
+    public void SetVisibleRows(int rows) => ApplyLayout(_columns, Math.Clamp(rows, 1, RowsMax));
+
+    private void ApplyLayout(int columns, int visibleRows)
+    {
         if (columns == _columns && visibleRows == _visibleRows)
             return;
         var hadMore = HasMore;
@@ -150,6 +163,26 @@ public sealed class PinnedViewModel : ObservableObject
     public string ToggleLabel => _showAll ? "Show less" : "Show all";
 
     public ICommand ToggleShowAllCommand { get; }
+
+    /// <summary>
+    /// A new pin must be seen (DECISIONS 2026-11-21, round-3 override 6): if the pinned app <paramref name="appId"/> is behind
+    /// "Show all", expand the section ("Show less" state). Does nothing when it is already shown or not pinned at top level.
+    /// </summary>
+    public void RevealApp(string appId)
+    {
+        var index = -1;
+        for (var i = 0; i < _entries.Count; i++)
+        {
+            if (_entries[i] is PinnedAppViewModel app && AppIds.Comparer.Equals(app.AppId, appId))
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index >= CollapsedCount && HasMore)
+            ShowAll = true;
+    }
 
     /// <summary>The state and inventory are known and nothing is (visibly) pinned.</summary>
     public bool IsEmpty

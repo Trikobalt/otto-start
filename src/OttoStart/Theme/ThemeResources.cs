@@ -58,6 +58,7 @@ public static class ThemeResources
         ["Hover"] = () => SystemColors.HighlightColor,
         ["HoverInPanel"] = () => SystemColors.HighlightColor,
         ["HoverStrong"] = () => SystemColors.HighlightColor,
+        ["StripPressed"] = () => SystemColors.HighlightColor,
         ["Fill5"] = () => SystemColors.WindowColor,
         ["Fill6"] = () => SystemColors.WindowColor,
         ["Fill10"] = () => SystemColors.WindowColor,
