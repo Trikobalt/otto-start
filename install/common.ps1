@@ -153,3 +153,83 @@ function Invoke-OttoStartSwitch([string]$Exe, [string]$Switch) {
     $p = Start-Process -FilePath $Exe -ArgumentList $Switch -WorkingDirectory (Split-Path $Exe) -Wait -PassThru
     return $p.ExitCode
 }
+
+# Deletes the install folder (the caller has checked Test-OttoStartInstallDir). Retried: see the note in install.ps1.
+function Remove-OttoStartInstallDir([string]$InstallDir) {
+    if (-not (Test-Path -LiteralPath $InstallDir)) {
+        return
+    }
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            Remove-Item -LiteralPath $InstallDir -Recurse -Force
+            return
+        }
+        catch {
+            # Up to 60 s: a short-lived snapshot copy of a just-exited OttoStart.exe (antivirus / Windows Error
+            # Reporting; it can't be stopped) can hold its DLLs for 20 s or so.
+            if ($attempt -ge 120) { throw }
+            if ($attempt -eq 1) { Write-Host '    Some files are still in use; waiting up to a minute for Windows to release them...' }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+}
+
+# Removes the HKCU Run value "OttoStart" only if it points into the install folder. (Not "OttoStart.exe
+# --unregister-startup": that removes the value whatever it points at, so uninstalling a test copy would remove the real
+# install's start at login.)
+function Remove-OttoStartRunValue([string]$InstallDir) {
+    $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    $value = (Get-ItemProperty -LiteralPath $runKey -Name 'OttoStart' -ErrorAction SilentlyContinue).OttoStart
+    if ($value -and $value.Trim().Trim('"').StartsWith($InstallDir + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        Remove-ItemProperty -LiteralPath $runKey -Name 'OttoStart'
+    }
+    elseif ($value) {
+        Write-Host "    Left as it is: start at login points at another copy ($value)."
+    }
+}
+
+# The "Apps" list entry (Settings > Apps > Installed apps). $KeyName is "OttoStart" except in tests, which pass another name
+# so they never touch the real entry.
+$OttoStartUninstallKeyParent = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+
+function Set-OttoStartUninstallEntry([string]$KeyName, [string]$InstallDir, [string]$Version, [string]$UninstallCommand) {
+    $key = Join-Path $OttoStartUninstallKeyParent $KeyName
+    New-Item -Path $key -Force | Out-Null
+    $sizeKb = [int]((Get-ChildItem -LiteralPath $InstallDir -Recurse -File -Force | Measure-Object -Property Length -Sum).Sum / 1KB)
+    $values = [ordered]@{
+        DisplayName     = 'Otto Start'
+        DisplayVersion  = $Version
+        Publisher       = 'Otto Durant'
+        DisplayIcon     = (Join-Path $InstallDir 'OttoStart.exe')
+        InstallLocation = $InstallDir
+        InstallDate     = (Get-Date).ToString('yyyyMMdd')
+        UninstallString = $UninstallCommand
+    }
+    foreach ($name in $values.Keys) {
+        New-ItemProperty -LiteralPath $key -Name $name -Value $values[$name] -PropertyType String -Force | Out-Null
+    }
+    New-ItemProperty -LiteralPath $key -Name 'NoModify' -Value 1 -PropertyType DWord -Force | Out-Null
+    New-ItemProperty -LiteralPath $key -Name 'NoRepair' -Value 1 -PropertyType DWord -Force | Out-Null
+    New-ItemProperty -LiteralPath $key -Name 'EstimatedSize' -Value $sizeKb -PropertyType DWord -Force | Out-Null
+}
+
+# Removes the entry, but only if its InstallLocation is this folder (another copy's entry stays).
+function Remove-OttoStartUninstallEntry([string]$KeyName, [string]$InstallDir) {
+    $key = Join-Path $OttoStartUninstallKeyParent $KeyName
+    if (-not (Test-Path -LiteralPath $key)) {
+        return
+    }
+    $location = (Get-ItemProperty -LiteralPath $key -Name 'InstallLocation' -ErrorAction SilentlyContinue).InstallLocation
+    if ($location -and ([IO.Path]::GetFullPath($location).TrimEnd('\') -ieq $InstallDir)) {
+        Remove-Item -LiteralPath $key -Recurse -Force
+    }
+    else {
+        Write-Host '    Left as it is: the Apps entry belongs to another copy.'
+    }
+}
+
+function Wait-AnyKey {
+    Write-Host ''
+    Write-Host 'Press any key to close this window...'
+    try { [void][Console]::ReadKey($true) } catch { }
+}

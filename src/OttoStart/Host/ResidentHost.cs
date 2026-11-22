@@ -94,7 +94,7 @@ public sealed class ResidentHost : IDisposable
 
     public void Start()
     {
-        Log.Info($"Started: {Environment.ProcessPath}");
+        Log.Info($"Started: {Environment.ProcessPath} (version {AppVersion.Text})");
 
         // State and inventory load in parallel, off the UI thread.
         Task.Run(_store.Load).ContinueWith(t =>

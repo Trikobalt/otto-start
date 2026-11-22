@@ -9,6 +9,8 @@ _Last updated: 2026-11-22 by orchestrator_
   (**off** until Otto turns it on). Spec: round-3 handoff + `design/notes/2026-11-21-round3-overrides.md`.
 - Takeover verified live on an isolated dev instance (lone Win, Win+E/D/X, Ctrl+Esc, Ctrl+Shift+Esc, Start
   left/right click, strip "Windows Start menu", takeover off) — all PASS; see DECISIONS `## 2026-11-22`.
+- **Release packages 1.0.0 (2026-11-22):** `pwsh install\package.ps1` -> `artifacts/` (self-contained + runtime zips, SHA256SUMS); version in
+  `Directory.Build.props`; tested via temp installs (install, version in log, uninstall, cross-variant). See install/README.md.
 - v1 notes: `docs/HISTORY.md`. Latest review: `docs/REVIEW.md` (all 8 findings fixed in f51029d).
 
 ## Rules in force

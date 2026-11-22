@@ -36,33 +36,10 @@ if (-not (Stop-OttoStart $InstallDir)) {
 }
 
 Write-Step 'Removing start at login'
-# Only if the Run value points into this folder. (Not "OttoStart.exe --unregister-startup": that removes the value whatever
-# it points at, so uninstalling a test copy would remove the real install's start at login.)
-$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-$value = (Get-ItemProperty -LiteralPath $runKey -Name 'OttoStart' -ErrorAction SilentlyContinue).OttoStart
-if ($value -and $value.Trim().Trim('"').StartsWith($InstallDir + '\', [StringComparison]::OrdinalIgnoreCase)) {
-    Remove-ItemProperty -LiteralPath $runKey -Name 'OttoStart'
-}
-elseif ($value) {
-    Write-Host "    Left as it is: start at login points at another copy ($value)."
-}
+Remove-OttoStartRunValue $InstallDir
 
 Write-Step "Removing $InstallDir"
-if (Test-Path -LiteralPath $InstallDir) {
-    for ($attempt = 1; ; $attempt++) {
-        try {
-            Remove-Item -LiteralPath $InstallDir -Recurse -Force
-            break
-        }
-        catch {
-            # Up to 60 s: a short-lived snapshot copy of a just-exited OttoStart.exe (antivirus / Windows Error
-            # Reporting; it can't be stopped) can hold its DLLs for 20 s or so.
-            if ($attempt -ge 120) { throw }
-            if ($attempt -eq 1) { Write-Host '    Some files are still in use; waiting up to a minute for Windows to release them...' }
-            Start-Sleep -Milliseconds 500
-        }
-    }
-}
+Remove-OttoStartInstallDir $InstallDir
 
 Write-Host ''
 Write-Host 'Otto Start is uninstalled.' -ForegroundColor Green

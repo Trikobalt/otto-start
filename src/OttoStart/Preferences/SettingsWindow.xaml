@@ -147,6 +147,8 @@
                         IsCancel="False" Click="OnCloseClick" AutomationProperties.Name="Close" />
                 <Button DockPanel.Dock="Left" Content="Restore defaults" Style="{StaticResource LinkButtonStyle}"
                         Command="{Binding RestoreDefaultsCommand}" AutomationProperties.Name="Restore defaults" />
+                <TextBlock x:Name="VersionText" DockPanel.Dock="Left" Margin="16,0,0,0" VerticalAlignment="Center" FontSize="12"
+                           Foreground="{DynamicResource Ink60Brush}" />
             </DockPanel>
         </Border>
     </Grid>

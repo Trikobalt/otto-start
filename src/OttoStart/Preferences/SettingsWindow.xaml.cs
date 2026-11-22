@@ -18,6 +18,7 @@ public partial class SettingsWindow : Window
     {
         DataContext = viewModel;
         InitializeComponent();
+        VersionText.Text = $"Otto Start {AppVersion.Text}";
         SourceInitialized += (_, _) => UseDarkCaption();
         Loaded += (_, _) => CenterOnCursorMonitor();
         KeyDown += OnKeyDown;

@@ -588,3 +588,11 @@ and leave R3 a tagged injection and a tested decision core.
   Ctrl+Esc a new press. StartupApproved\Run (Task Manager's Disable, first byte odd) now shows the startup toggle Off;
   turning it On deletes that value.
 **Why:** REVIEW round 3 findings 1, 2, 8 and 7; live verification asked for by the orchestrator.
+
+## 2026-11-22 Release packages: version 1.0.0, win-x64 only
+Otto Start is handed to other people as two zips built by `install/package.ps1`: self-contained and runtime-dependent
+(needs the .NET 10 Desktop Runtime), both win-x64 only, both with the Native AOT launcher. No trimming (WPF), no
+single-file (plain folder is safer for tray icon/icons). The single version source is `Directory.Build.props`
+(`<Version>1.0.0</Version>`); the app logs it and shows it in the Settings footer. The package installer adds an HKCU
+Uninstall entry (Settings > Apps); uninstall copies itself to %TEMP% to delete its own folder. Tests use
+`-UninstallKeyName` so they never touch the real entry. Not code-signed (README explains SmartScreen).

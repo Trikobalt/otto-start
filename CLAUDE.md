@@ -32,6 +32,8 @@ All from the project root. `global.json` pins the .NET 10 SDK (10.0.300, rollFor
   -NoStartup -NoExplorer` and run the matching uninstall afterwards. Uninstall removes the Run value only if it points
   into its folder; install stops only an Otto Start running from its folder. Both refuse an elevated shell, and only
   empty folders or folders with install's `.ottostart-install` marker are ever emptied or removed.
+- Release packages: `pwsh install\package.ps1` -> `artifacts/` (gitignored): self-contained and runtime-dependent win-x64 zips +
+  `SHA256SUMS.txt`; version from `Directory.Build.props`. See install/README.md "Release packages".
 - Taskbar pin target: `OttoStartLauncher.exe` (toggles the running Otto Start, or starts it; exit codes in
   `src/OttoStartLauncher/Launcher.cs`).
 
@@ -45,7 +47,7 @@ global.json      SDK pin
 src/OttoStart/        WPF app (net10.0-windows10.0.19041.0, per-monitor DPI v2 via app.manifest): panel window, theme (Theme/*.xaml), Win32 interop, icons, launching
 src/OttoStart.Core/   UI-free logic (net10.0-windows10.0.19041.0, no WPF/WinForms): inventory, search, config
 src/OttoStartLauncher/  taskbar pin target: tiny Native AOT exe (net10.0-windows, no WPF); links src/OttoStart/Host/InstanceNames.cs
-install/         install.ps1, uninstall.ps1, common.ps1, README.md
+install/         install.ps1, uninstall.ps1, common.ps1, package.ps1, package/ (scripts + README of the zips), README.md
 tests/OttoStart.Core.Tests/  xUnit tests for Core
 tests/OttoStart.Tests/       xUnit tests for the app (UseWPF; internals via InternalsVisibleTo): icons, host, actions, panel, theme;
                              and the launcher (referenced with extern alias `launcher`)

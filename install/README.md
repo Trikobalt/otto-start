@@ -34,3 +34,34 @@ powershell -ExecutionPolicy Bypass -File install\uninstall.ps1
 
 Stops Otto Start, removes start at login and deletes the install folder (`-InstallDir` if you used another one). Your
 settings and the log in `%LOCALAPPDATA%\OttoStart` are kept. Unpin the launcher from the taskbar yourself.
+
+## Release packages
+
+For giving Otto Start to other people (Windows x64 only). From the project root, in PowerShell 7:
+
+```powershell
+pwsh install\package.ps1
+```
+
+The version comes from `Directory.Build.props` (`<Version>`; app, Core and launcher all use it; the app logs it at start-up
+and shows it in the Settings footer). The script writes to `artifacts\` (gitignored):
+
+- `OttoStart-<version>-win-x64.zip`: self-contained (`dotnet publish -r win-x64 --self-contained true`, no trimming, no
+  single-file: WPF doesn't support trimming; a plain folder keeps the tray icon and icons safe). About 80 MB. Needs nothing installed.
+- `OttoStart-<version>-win-x64-runtime.zip`: framework-dependent. About 7 MB. Needs the .NET 10 Desktop Runtime; its
+  installer checks and offers the download page.
+- `SHA256SUMS.txt`
+
+Each zip holds a folder `OttoStart-<version>` with `app\` (published app + the Native AOT launcher), `Install.cmd`,
+`Uninstall.cmd`, `Install.ps1`, `Uninstall.ps1`, `common.ps1`, `version.txt`, `variant.txt` and `README.txt` (for
+non-technical users). Sources: `install\package\` and `common.ps1`. `Install.ps1` refuses an elevated shell, unblocks the
+files, copies into `%LOCALAPPDATA%\Programs\OttoStart` (marker rules as above; installing the other variant over an
+existing install replaces the files), registers start at login, adds the Settings > Apps entry
+(`HKCU\...\Uninstall\OttoStart`), starts Otto Start and opens Explorer on the launcher. `Uninstall.ps1` (also copied into
+the install folder, and run from Settings > Apps) stops Otto Start, removes the Run value (only if it points into the folder)
+and the Apps entry, and deletes the folder; run from inside it, it first copies itself to `%TEMP%`. Settings in
+`%LOCALAPPDATA%\OttoStart` are kept.
+
+Test switches (both scripts): `-InstallDir <dir>`, `-UninstallKeyName <name>` (use a test name, never the real
+`OttoStart`); `Install.ps1` also `-NoStartup -NoExplorer -NoStart`. To start a test copy without signalling the real
+instance, set `OTTOSTART_INSTANCE_SUFFIX` and `OTTOSTART_DATA_DIR` first.
