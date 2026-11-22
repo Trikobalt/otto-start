@@ -5,11 +5,14 @@ namespace OttoStart.Takeover;
 /// hook for every event. Never swallows a Win key event or a modifier; the only keys ever swallowed are the Esc down and
 /// up of a Ctrl+Esc.
 /// <list type="bullet">
-/// <item><b>Lone Win:</b> a fresh LWin/RWin down passes and asks for the dummy key (the shell then sees a combination and
-/// doesn't open its Start menu). Any other key down before the last Win key goes up (Win+E, Win+X, the other Win key, or
-/// Ctrl/Shift/Alt already held at the Win down) makes it a shortcut. The last Win up passes and toggles if it was not.</item>
+/// <item><b>Lone Win:</b> a fresh LWin/RWin down passes. Any other key down or mouse button before the last Win key goes up
+/// (Win+E, Win+X, Win+click, the other Win key, or Ctrl/Shift/Alt already held at the Win down) makes it a shortcut. The
+/// last Win up passes and, if it was lone, asks for the dummy key and toggles. The hook injects the dummy before it passes
+/// the Win up on, so the shell sees Win down, dummy, Win up: a combination, and doesn't open its Start menu (AutoHotkey's
+/// menu-mask key works the same way).</item>
 /// <item><b>Ctrl+Esc:</b> Esc down while Ctrl is down and neither Shift (Ctrl+Shift+Esc = Task Manager) nor Alt nor a Win
-/// key is: swallowed and toggles; its repeats and its up are swallowed too.</item>
+/// key is: swallowed and toggles; its repeats and its up are swallowed too. If that Esc up is missed (an elevated window
+/// got it), a Ctrl up seen since marks the next Ctrl+Esc as a new press.</item>
 /// <item>Input Otto Start injected itself (<see cref="Interop.InjectedInput.Tag"/>) passes untouched and changes nothing.</item>
 /// <item>A missed Win up (the hook doesn't see input while an elevated window has focus) is recovered at the next Win down:
 /// the key state says the key is up, so the down is a fresh press, not a repeat.</item>
@@ -24,12 +27,15 @@ public sealed class StartKeyFilter
     public const int VkControl = 0x11;
     public const int VkMenu = 0x12;
     public const int VkEscape = 0x1B;
+    public const int VkLControl = 0xA2;
+    public const int VkRControl = 0xA3;
 
     private readonly IKeyState _keys;
     private bool _leftHeld;
     private bool _rightHeld;
     private bool _combination;
     private bool _escSwallowed;
+    private bool _ctrlUpSinceEsc;
 
     public StartKeyFilter(IKeyState keys) => _keys = keys;
 
@@ -47,7 +53,7 @@ public sealed class StartKeyFilter
         {
             VkLWin or VkRWin => up ? OnWinUp(virtualKey) : OnWinDown(virtualKey),
             VkEscape => up ? OnEscUp() : OnEscDown(),
-            _ => OnOtherKey(up),
+            _ => OnOtherKey(virtualKey, up),
         };
     }
 
@@ -73,7 +79,7 @@ public sealed class StartKeyFilter
 
         SetHeld(vk, true);
         _combination = _keys.IsDown(VkControl) || _keys.IsDown(VkShift) || _keys.IsDown(VkMenu);
-        return new HookDecision(false, InjectDummy: true);
+        return HookDecision.Pass;
     }
 
     private HookDecision OnWinUp(int vk)
@@ -85,7 +91,14 @@ public sealed class StartKeyFilter
             return HookDecision.Pass;
         var lone = !_combination;
         _combination = false;
-        return lone ? new HookDecision(false, Toggle: TakeoverTrigger.LoneWin) : HookDecision.Pass;
+        return lone ? new HookDecision(false, InjectDummy: true, Toggle: TakeoverTrigger.LoneWin) : HookDecision.Pass;
+    }
+
+    /// <summary>A mouse button down or wheel (never swallowed here): with a Win key held, Win+click is not a lone press.</summary>
+    public void OnMouseDown()
+    {
+        if (IsWinHeld)
+            _combination = true;
     }
 
     private HookDecision OnEscDown()
@@ -97,6 +110,12 @@ public sealed class StartKeyFilter
         }
 
         var ctrlEsc = _keys.IsDown(VkControl) && !_keys.IsDown(VkShift) && !_keys.IsDown(VkMenu);
+        if (_escSwallowed && _ctrlUpSinceEsc)
+        {
+            // Ctrl went up since the swallowed Esc, so this is a new press whose earlier Esc up was missed.
+            _escSwallowed = false;
+        }
+
         if (_escSwallowed)
         {
             // A repeat of the swallowed Esc. Its state never went down, so the key state can't tell a repeat from a new
@@ -110,6 +129,7 @@ public sealed class StartKeyFilter
         if (!ctrlEsc)
             return HookDecision.Pass;
         _escSwallowed = true;
+        _ctrlUpSinceEsc = false;
         return new HookDecision(true, Toggle: TakeoverTrigger.CtrlEsc);
     }
 
@@ -121,10 +141,12 @@ public sealed class StartKeyFilter
         return HookDecision.SwallowOnly;
     }
 
-    private HookDecision OnOtherKey(bool up)
+    private HookDecision OnOtherKey(int vk, bool up)
     {
         if (!up && IsWinHeld)
             _combination = true;
+        if (up && _escSwallowed && vk is VkControl or VkLControl or VkRControl)
+            _ctrlUpSinceEsc = true;
         return HookDecision.Pass;
     }
 

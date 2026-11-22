@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -6,6 +7,7 @@ using System.Windows.Media.Animation;
 using OttoStart.Actions;
 using OttoStart.Core.Settings;
 using OttoStart.Host;
+using OttoStart.Interop;
 using OttoStart.Theme;
 using OttoStart.ViewModels;
 using static OttoStart.Interop.NativeMethods;
@@ -328,10 +330,12 @@ public sealed class PanelController : IDisposable, IPanelCloser
         // Row reduction (handoff §6) on the real layout, before the first frame is drawn.
         _panel.FitPinnedRows();
         var foreground = GetForegroundWindow() == _panel.Handle;
-        if (!foreground && ForceForeground())
+        if (!foreground)
         {
-            foreground = true;
-            _log.Info("Panel activated through the foreground window's input queue (no foreground rights reached us)");
+            var step = ForceForeground();
+            foreground = step is not null;
+            if (step is not null)
+                _log.Info($"Panel activated by the fallback: {step} (no foreground rights reached us)");
         }
 
         var focused = _panel.FocusSearch();
@@ -350,11 +354,17 @@ public sealed class PanelController : IDisposable, IPanelCloser
     /// <summary>
     /// Second try at activating the panel when Windows refused it: an open from the Start-button takeover comes through a
     /// low-level hook, so the key or click went to another process and no foreground rights reached us (the launcher
-    /// passes its rights on; the hook can't). Attaching our input queue to the foreground window's thread for the call
-    /// lets the activation through. No input is injected. Returns whether the panel is now the foreground window.
+    /// passes its rights on; the hook can't). Steps, each only if the one before didn't do it: SetForegroundWindow;
+    /// the same with our input queue attached to the foreground window's thread (fails for an elevated foreground
+    /// window); a tagged Alt tap (<see cref="InjectedInput.SendAltTap"/>: our own input makes us the last-input process),
+    /// then SetForegroundWindow again, only while no Win key is down. The foreground lock timeout is never changed.
+    /// Returns the step that worked (for the log), or null if the panel is still not the foreground window.
     /// </summary>
-    private bool ForceForeground()
+    private string? ForceForeground()
     {
+        if (SetForegroundWindow(_panel.Handle) && IsForeground())
+            return "SetForegroundWindow";
+
         var foregroundThread = GetWindowThreadProcessId(GetForegroundWindow(), out _);
         var ownThread = GetCurrentThreadId();
         var attached = foregroundThread != 0 && foregroundThread != ownThread && AttachThreadInput(ownThread, foregroundThread, true);
@@ -370,7 +380,23 @@ public sealed class PanelController : IDisposable, IPanelCloser
                 AttachThreadInput(ownThread, foregroundThread, false);
         }
 
-        return GetForegroundWindow() == _panel.Handle;
+        if (IsForeground())
+            return "AttachThreadInput";
+        if (IsKeyDown(0x5B) || IsKeyDown(0x5C))
+        {
+            _log.Info($"Activation fallback: AttachThreadInput {(attached ? "attached" : "could not attach")} but failed; " +
+                      "no Alt tap while a Win key is down");
+            return null;
+        }
+
+        if (!InjectedInput.SendAltTap())
+            _log.Warn($"Activation fallback: the Alt tap could not be sent (error {Marshal.GetLastWin32Error()})");
+        SetForegroundWindow(_panel.Handle);
+        _panel.Activate();
+        return IsForeground() ? $"Alt tap (AttachThreadInput {(attached ? "attached but failed" : "could not attach")})" : null;
+
+        bool IsForeground() => GetForegroundWindow() == _panel.Handle;
+        static bool IsKeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
     }
 
     private void Hide(string reason)

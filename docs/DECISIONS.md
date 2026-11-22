@@ -568,3 +568,23 @@ and leave R3 a tagged injection and a tested decision core.
   `Core.DataFolder`). Unset = unchanged behaviour.
 - Known limitations: no hooks while an elevated window has focus (no uiAccess); swapped mouse buttons not handled.
 **Why:** Override 5 (own thread), override 4 (guard), and "never stick a key / swallow a Win up" from PLAN Risks.
+
+## 2026-11-22 — R4 review fixes: dummy at the lone Win up, activation fallback, live-checked
+- The tagged VK 0xE8 dummy is injected at a *lone* Win up (before the hook passes the up on), not at the Win down: an
+  injection inside an LL hook is processed before the hooked event, so at the down the shell saw dummy, Win down, Win up.
+  Shortcut ups (Win+E, Win+click, Ctrl/Shift/Alt held) get no dummy. Win/modifier events are still never swallowed.
+- Activation fallback order (`PanelController.ForceForeground`): SetForegroundWindow, then AttachThreadInput, then a
+  tagged Alt down / 0xE8 down-up / Alt up and SetForegroundWindow again, only while no Win key is down; the step that
+  worked is logged. The foreground lock timeout is never touched (this machine: 2147483647, i.e. lock on). This
+  supersedes R3's "no injected input" note.
+- Live on Otto's desktop (isolated instance, 80 ms SendInput gaps): lone Win opens with foreground directly (no fallback
+  needed; our own dummy injection apparently counts as our last input), and the real Start never showed; Start-button
+  click needed the AttachThreadInput step, which worked. The Alt-tap step was not reached live.
+- Learned: on this Insider build the real Start menu is a `Windows.UI.Core.CoreWindow` of **SearchHost** (title
+  "Search"); window enumeration with the cloak check doesn't see it, the foreground window does. Ctrl+Shift+Esc's Task
+  Manager runs elevated: while it has focus injected input and SetCursorPos are dropped (UIPI) and the hooks are blind;
+  a second-instance signal (rights passed on) brings focus back.
+- Missed Esc up after Ctrl+Esc: a Ctrl up (VK_LCONTROL/RCONTROL in the hook) seen since the swallowed Esc makes the next
+  Ctrl+Esc a new press. StartupApproved\Run (Task Manager's Disable, first byte odd) now shows the startup toggle Off;
+  turning it On deletes that value.
+**Why:** REVIEW round 3 findings 1, 2, 8 and 7; live verification asked for by the orchestrator.

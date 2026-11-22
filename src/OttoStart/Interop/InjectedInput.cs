@@ -16,6 +16,7 @@ internal static class InjectedInput
     private const uint KeyEventFKeyUp = 0x0002;
     private const ushort VkControl = 0x11;
     private const ushort VkEscape = 0x1B;
+    private const ushort VkMenu = 0x12;
 
     /// <summary>The hook-side check: whether an event's <c>dwExtraInfo</c> is ours.</summary>
     public static bool IsOurs(nuint extraInfo) => extraInfo == Tag;
@@ -31,12 +32,28 @@ internal static class InjectedInput
     }
 
     /// <summary>
-    /// Down and up of VK 0xE8 (unassigned): sent after a Win key-down so the shell sees a combination and doesn't open
-    /// its Start menu at the Win key-up (Start-button takeover, lone Win). Returns whether both events were sent.
+    /// Down and up of VK 0xE8 (unassigned): sent from the keyboard hook just before a lone Win key-up is passed on, so the
+    /// shell sees Win down, dummy, Win up (a combination) and doesn't open its Start menu (Start-button takeover, lone
+    /// Win). Returns whether both events were sent.
     /// </summary>
     public static bool SendDummyKey()
     {
         var inputs = new[] { Key(VkDummy, up: false), Key(VkDummy, up: true) };
+        return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) == inputs.Length;
+    }
+
+    /// <summary>
+    /// Alt down, VK 0xE8 down and up, Alt up: the last activation fallback (<c>PanelController.ForceForeground</c>). Input
+    /// this process injects counts as its own last input, so a following SetForegroundWindow is allowed. The dummy between
+    /// keeps the foreground app from reading a lone Alt tap (its menu bar). The caller makes sure no Win key is down
+    /// (Win+Alt would be a shell shortcut). Returns whether all four events were sent.
+    /// </summary>
+    public static bool SendAltTap()
+    {
+        var inputs = new[]
+        {
+            Key(VkMenu, up: false), Key(VkDummy, up: false), Key(VkDummy, up: true), Key(VkMenu, up: true),
+        };
         return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) == inputs.Length;
     }
 

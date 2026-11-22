@@ -71,4 +71,43 @@ public class StartupRegistrationTests
     [Fact]
     public void RelativeExePath_IsMadeAbsolute() =>
         Assert.True(Path.IsPathFullyQualified(new StartupRegistration(new FakeRunKey(), "OttoStart.exe").ExePath));
+
+    [Theory]
+    [InlineData(new byte[] { 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, false)]
+    [InlineData(new byte[] { 0x07 }, false)]
+    [InlineData(new byte[] { 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, true)]
+    [InlineData(new byte[] { 0x06 }, true)]
+    [InlineData(new byte[0], true)]
+    public void IsEnabled_FollowsTaskManagersStartupApproved(byte[] approval, bool enabled)
+    {
+        var key = new FakeRunKey();
+        key.Values["OttoStart"] = "\"C:\\other\\OttoStart.exe\"";
+        key.Approvals["OttoStart"] = approval;
+        Assert.Equal(enabled, new StartupRegistration(key, Exe).IsEnabled);
+    }
+
+    [Fact]
+    public void IsEnabled_NeedsTheRunValue_EvenIfApproved()
+    {
+        var key = new FakeRunKey();
+        key.Approvals["OttoStart"] = [0x02];
+        Assert.False(new StartupRegistration(key, Exe).IsEnabled);
+    }
+
+    [Fact]
+    public void Register_ClearsATaskManagerDisable_AndKeepsOtherApprovals()
+    {
+        using var dir = new TempFolder();
+        var key = new FakeRunKey();
+        key.Values["OttoStart"] = $"\"{Exe}\"";
+        key.Approvals["OttoStart"] = [0x03];
+        key.Approvals["OneDrive"] = [0x03];
+        var registration = new StartupRegistration(key, Exe);
+        Assert.False(registration.IsEnabled);
+
+        Assert.True(registration.Register(NewLog(dir)));
+
+        Assert.True(registration.IsEnabled);
+        Assert.Equal(["OneDrive"], key.Approvals.Keys);
+    }
 }

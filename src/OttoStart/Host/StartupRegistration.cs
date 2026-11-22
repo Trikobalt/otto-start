@@ -29,18 +29,25 @@ public sealed class StartupRegistration
     public bool IsRegistered => string.Equals(_runKey.GetValue(ValueName), Command, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Whether any Run value <c>OttoStart</c> exists (the settings toggle's state: Otto Start starts at sign-in, whichever
-    /// copy the value points at; Task Manager's Startup tab can switch it off behind our back, so it is read from the
-    /// registry each time).
+    /// Whether Windows will start Otto Start at sign-in (the settings toggle's state): a Run value <c>OttoStart</c> exists,
+    /// whichever copy it points at, and Task Manager's Startup tab has not disabled it (its StartupApproved value, if any,
+    /// has an even first byte). Read from the registry each time, as Task Manager can change it behind our back.
     /// </summary>
-    public bool IsEnabled => !string.IsNullOrEmpty(_runKey.GetValue(ValueName));
+    public bool IsEnabled => !string.IsNullOrEmpty(_runKey.GetValue(ValueName)) && !IsDisabledByTaskManager(_runKey.GetApproval(ValueName));
 
-    /// <summary>Writes (or overwrites) the Run value. Returns false on a registry error.</summary>
+    /// <summary>Task Manager's StartupApproved data: first byte odd (0x03, 0x07) = disabled; 0x02/0x06 or no value = enabled.</summary>
+    public static bool IsDisabledByTaskManager(byte[]? approval) => approval is { Length: > 0 } && (approval[0] & 1) != 0;
+
+    /// <summary>
+    /// Writes (or overwrites) the Run value and removes a Task Manager "Disabled" mark, so the app really starts at
+    /// sign-in. Returns false on a registry error.
+    /// </summary>
     public bool Register(Logger log)
     {
         try
         {
             _runKey.SetValue(ValueName, Command);
+            _runKey.DeleteApproval(ValueName);
             log.Info($"Startup registered: {Command}");
             return true;
         }

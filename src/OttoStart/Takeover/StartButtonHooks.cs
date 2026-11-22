@@ -19,6 +19,17 @@ internal sealed class StartButtonHooks : IStartButtonHooks
 {
     private const string WindowClass = "OttoStart.Takeover";
     private const int MaxLoggedFailures = 5;
+    private const int WmRButtonDown = 0x0204;
+    private const int WmMButtonDown = 0x0207;
+    private const int WmMouseWheel = 0x020A;
+    private const int WmXButtonDown = 0x020B;
+    private const int WmMouseHWheel = 0x020E;
+
+    // Field offsets for reading the hook structs in place: Marshal.PtrToStructure would box on every event (up to
+    // 1 kHz of mouse moves) in a system-wide callback.
+    private static readonly int KeyFlagsOffset = (int)Marshal.OffsetOf<KbdLlHookStruct>(nameof(KbdLlHookStruct.Flags));
+    private static readonly int KeyExtraOffset = (int)Marshal.OffsetOf<KbdLlHookStruct>(nameof(KbdLlHookStruct.ExtraInfo));
+    private static readonly int MouseExtraOffset = (int)Marshal.OffsetOf<MsLlHookStruct>(nameof(MsLlHookStruct.ExtraInfo));
 
     private readonly Action<TakeoverTrigger, (int X, int Y)?> _toggle;
     private readonly Logger _log;
@@ -31,7 +42,8 @@ internal sealed class StartButtonHooks : IStartButtonHooks
     private readonly ManualResetEventSlim _ready = new(false);
     private Thread? _thread;
     private uint _threadId;
-    private bool _installed;
+    private volatile bool _installed;
+    private volatile bool _cancelled;
     private int _taskbarCreated;
     private int _failures;
     private bool _disposed;
@@ -80,6 +92,12 @@ internal sealed class StartButtonHooks : IStartButtonHooks
         _thread.Start();
         if (!_ready.Wait(TimeSpan.FromSeconds(5)))
         {
+            // The thread may still get there: it checks the flag after installing and removes its hooks again. If it is
+            // already in its message loop, the quit message stops it (its queue exists once it has a thread id).
+            _cancelled = true;
+            var threadId = Volatile.Read(ref _threadId);
+            if (threadId != 0)
+                PostThreadMessage(threadId, WmQuit, IntPtr.Zero, IntPtr.Zero);
             _log.Error("Start-button takeover: the hook thread did not start within 5 s");
             return false;
         }
@@ -92,9 +110,9 @@ internal sealed class StartButtonHooks : IStartButtonHooks
 
     private void Run()
     {
-        _threadId = GetCurrentThreadId();
         var module = GetModuleHandle(null);
-        var window = CreateMessageWindow(module);
+        var window = CreateMessageWindow(module); // also gives the thread its message queue
+        Volatile.Write(ref _threadId, GetCurrentThreadId());
         var keyboard = SetWindowsHookEx(WhKeyboardLl, _keyboardProc, module, 0);
         var keyboardError = Marshal.GetLastWin32Error();
         var mouse = SetWindowsHookEx(WhMouseLl, _mouseProc, module, 0);
@@ -110,6 +128,8 @@ internal sealed class StartButtonHooks : IStartButtonHooks
                 return;
             }
 
+            if (_cancelled)
+                return; // Start gave up waiting: nobody owns these hooks (finally removes them)
             _installed = true;
             _ready.Set();
             while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
@@ -164,8 +184,10 @@ internal sealed class StartButtonHooks : IStartButtonHooks
         {
             try
             {
-                var key = Marshal.PtrToStructure<KbdLlHookStruct>(lParam);
-                var decision = _keys.OnKey((int)key.VkCode, (key.Flags & LlkhfUp) != 0, InjectedInput.IsOurs(key.ExtraInfo));
+                var vk = Marshal.ReadInt32(lParam); // vkCode is the first member
+                var flags = (uint)Marshal.ReadInt32(lParam, KeyFlagsOffset);
+                var extra = (nuint)Marshal.ReadIntPtr(lParam, KeyExtraOffset);
+                var decision = _keys.OnKey(vk, (flags & LlkhfUp) != 0, InjectedInput.IsOurs(extra));
                 if (decision.InjectDummy && !InjectedInput.SendDummyKey())
                     NoteFailure($"dummy key could not be sent (error {Marshal.GetLastWin32Error()}); Windows' Start menu may open too");
                 if (decision.Toggle is { } trigger)
@@ -189,20 +211,28 @@ internal sealed class StartButtonHooks : IStartButtonHooks
             try
             {
                 var message = (int)wParam;
-                if (message is WmLButtonDown or WmLButtonUp or WmMouseMove)
+                if (message is WmRButtonDown or WmMButtonDown or WmXButtonDown or WmMouseWheel or WmMouseHWheel)
                 {
-                    var mouse = Marshal.PtrToStructure<MsLlHookStruct>(lParam);
-                    var ours = InjectedInput.IsOurs(mouse.ExtraInfo);
+                    _keys.OnMouseDown();
+                }
+                else if (message is WmLButtonDown or WmLButtonUp or WmMouseMove)
+                {
+                    // POINT is the struct's first member.
+                    var x = Marshal.ReadInt32(lParam);
+                    var y = Marshal.ReadInt32(lParam, 4);
+                    var ours = InjectedInput.IsOurs((nuint)Marshal.ReadIntPtr(lParam, MouseExtraOffset));
                     switch (message)
                     {
                         case WmMouseMove:
-                            if (_clicks.OnMove(mouse.Pt.X, mouse.Pt.Y, _locator.Map))
+                            if (_clicks.OnMove(x, y, _locator.Map))
                                 _locator.RequestRefresh(full: false);
                             break;
                         case WmLButtonDown:
-                            var down = _clicks.OnLeftDown(mouse.Pt.X, mouse.Pt.Y, ours, _locator.Map);
+                            if (!ours)
+                                _keys.OnMouseDown();
+                            var down = _clicks.OnLeftDown(x, y, ours, _locator.Map);
                             if (down.Toggle is { } trigger)
-                                _toggle(trigger, (mouse.Pt.X, mouse.Pt.Y));
+                                _toggle(trigger, (x, y));
                             if (down.Swallow)
                                 return 1;
                             break;

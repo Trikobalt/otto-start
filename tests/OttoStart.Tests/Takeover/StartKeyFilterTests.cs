@@ -21,16 +21,14 @@ public class StartKeyFilterTests
     [Theory]
     [InlineData(VkLWin)]
     [InlineData(VkRWin)]
-    public void LoneWin_InjectsDummyOnDown_TogglesOnUp_NeverSwallows(int win)
+    public void LoneWin_InjectsDummyAndTogglesOnUp_NeverSwallows(int win)
     {
-        var down = Down(win);
-        Assert.False(down.Swallow);
-        Assert.True(down.InjectDummy);
-        Assert.Null(down.Toggle);
+        // The dummy goes with the up, injected before the up is passed on: the shell sees Win down, dummy, Win up.
+        Assert.Equal(HookDecision.Pass, Down(win));
 
         var up = Up(win);
         Assert.False(up.Swallow);
-        Assert.False(up.InjectDummy);
+        Assert.True(up.InjectDummy);
         Assert.Equal(TakeoverTrigger.LoneWin, up.Toggle);
         Assert.False(_filter.IsWinHeld);
     }
@@ -40,7 +38,7 @@ public class StartKeyFilterTests
     [InlineData(VkX)]
     public void WinShortcut_DoesNotToggle_AndPassesEverything(int key)
     {
-        Assert.True(Down(VkLWin).InjectDummy);
+        Assert.Equal(HookDecision.Pass, Down(VkLWin));
         Assert.Equal(HookDecision.Pass, Down(key));
         Assert.Equal(HookDecision.Pass, Up(key));
         Assert.Equal(HookDecision.Pass, Up(VkLWin));
@@ -53,13 +51,13 @@ public class StartKeyFilterTests
     [Fact]
     public void WinHeld_ThenOtherKeyLater_IsAShortcut_EvenWithRepeats()
     {
-        Assert.True(Down(VkLWin).InjectDummy);
-        // Auto-repeat while held: the key state already says down; no second dummy, no toggle.
+        Assert.Equal(HookDecision.Pass, Down(VkLWin));
+        // Auto-repeat while held: the key state already says down; no dummy, no toggle.
         for (var i = 0; i < 5; i++)
             Assert.Equal(HookDecision.Pass, Down(VkLWin));
         Down(VkE);
         Up(VkE);
-        Assert.Null(Up(VkLWin).Toggle);
+        Assert.Equal(HookDecision.Pass, Up(VkLWin));
     }
 
     [Fact]
@@ -82,7 +80,7 @@ public class StartKeyFilterTests
     [Fact]
     public void BothWinKeys_AreNotALonePress()
     {
-        Assert.True(Down(VkLWin).InjectDummy);
+        Assert.Equal(HookDecision.Pass, Down(VkLWin));
         Assert.False(Down(VkRWin).Swallow);
         Assert.Equal(HookDecision.Pass, Up(VkLWin));
         Assert.Equal(HookDecision.Pass, Up(VkRWin));
@@ -99,7 +97,7 @@ public class StartKeyFilterTests
     public void ModifierHeldBeforeWin_IsAShortcut(int modifier)
     {
         Down(modifier);
-        Assert.True(Down(VkLWin).InjectDummy);
+        Assert.Equal(HookDecision.Pass, Down(VkLWin));
         Assert.Equal(HookDecision.Pass, Up(VkLWin));
         Assert.Equal(HookDecision.Pass, Up(modifier));
     }
@@ -138,9 +136,10 @@ public class StartKeyFilterTests
     {
         Down(VkLWin);
         _keys.Release(VkLWin); // the up went to an elevated window; the hook never saw it
-        var down = Down(VkLWin);
-        Assert.True(down.InjectDummy);
-        Assert.Equal(TakeoverTrigger.LoneWin, Up(VkLWin).Toggle);
+        Assert.Equal(HookDecision.Pass, Down(VkLWin));
+        var up = Up(VkLWin);
+        Assert.True(up.InjectDummy);
+        Assert.Equal(TakeoverTrigger.LoneWin, up.Toggle);
     }
 
     [Fact]
@@ -210,6 +209,41 @@ public class StartKeyFilterTests
 
         Down(VkControl);
         Assert.Equal(TakeoverTrigger.CtrlEsc, Down(VkEscape, record: false).Toggle);
+    }
+
+    [Theory]
+    [InlineData(VkControl)]
+    [InlineData(VkLControl)]
+    [InlineData(VkRControl)]
+    public void MissedEscUp_CtrlReleasedSince_NextCtrlEscTogglesAgain(int ctrl)
+    {
+        Down(VkControl);
+        Assert.Equal(TakeoverTrigger.CtrlEsc, Down(VkEscape, record: false).Toggle);
+        // The Esc up went to an elevated window; the hook only sees Ctrl go up (as LCONTROL/RCONTROL in a real hook).
+        _filter.OnKey(ctrl, up: true, ours: false);
+        _keys.Release(VkControl);
+
+        Down(VkControl);
+        var again = Down(VkEscape, record: false);
+        Assert.True(again.Swallow);
+        Assert.Equal(TakeoverTrigger.CtrlEsc, again.Toggle);
+        Assert.Equal(HookDecision.SwallowOnly, Down(VkEscape, record: false)); // its repeat
+        Assert.Equal(HookDecision.SwallowOnly, Up(VkEscape));
+    }
+
+    [Fact]
+    public void WinClick_IsAShortcut_MouseWithoutWinChangesNothing()
+    {
+        _filter.OnMouseDown();
+        Down(VkLWin);
+        _filter.OnMouseDown();
+        var up = Up(VkLWin);
+        Assert.Equal(HookDecision.Pass, up);
+
+        // A click before the press doesn't carry over.
+        _filter.OnMouseDown();
+        Down(VkLWin);
+        Assert.Equal(TakeoverTrigger.LoneWin, Up(VkLWin).Toggle);
     }
 
     [Fact]

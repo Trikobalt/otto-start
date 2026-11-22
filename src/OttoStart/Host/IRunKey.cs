@@ -12,4 +12,13 @@ public interface IRunKey
 
     /// <summary>Deletes the value; no error if it doesn't exist.</summary>
     void DeleteValue(string name);
+
+    /// <summary>
+    /// The value of the same name under <c>Explorer\StartupApproved\Run</c>, where Task Manager's Startup tab records
+    /// Enable/Disable (binary; first byte odd = disabled); null if there is none.
+    /// </summary>
+    byte[]? GetApproval(string name);
+
+    /// <summary>Deletes the StartupApproved value (Windows then treats the Run value as enabled); no error if it doesn't exist.</summary>
+    void DeleteApproval(string name);
 }

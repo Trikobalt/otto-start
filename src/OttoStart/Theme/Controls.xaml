@@ -660,7 +660,7 @@
     <Duration x:Key="ToggleSlideDuration">0:0:0.09</Duration>
 
     <!-- Toggle switch: 40 x 20, radius 10. Off: 1 px Ink60 border, clear track, 12 px Ink78 knob 3 from the left. On: Accent track and
-         border, 14 px OnIcon knob 3 from the right; the knob slides in 90 ms. A ToggleButton (Toggle pattern); its name is set by the user. -->
+         border, 14 px OnIcon knob 3 from the right; the knob slides in 90 ms (jumps while animations are off). A ToggleButton (Toggle pattern); its name is set by the user. -->
     <Style x:Key="ToggleSwitchStyle" TargetType="ToggleButton">
         <Setter Property="OverridesDefaultStyle" Value="True" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -693,23 +693,50 @@
                             <Setter TargetName="Knob" Property="Width" Value="14" />
                             <Setter TargetName="Knob" Property="Height" Value="14" />
                             <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource OnIconBrush}" />
-                            <Trigger.EnterActions>
+                        </Trigger>
+                        <!-- The knob slides only while Windows' client-area animations are on; otherwise it jumps (0 ms). -->
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True" />
+                                <Condition Binding="{Binding Path=(SystemParameters.ClientAreaAnimation)}" Value="True" />
+                            </MultiDataTrigger.Conditions>
+                            <MultiDataTrigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
                                         <DoubleAnimation Storyboard.TargetName="KnobSlide" Storyboard.TargetProperty="X" To="23"
                                                          Duration="{StaticResource ToggleSlideDuration}" />
                                     </Storyboard>
                                 </BeginStoryboard>
-                            </Trigger.EnterActions>
-                            <Trigger.ExitActions>
+                            </MultiDataTrigger.EnterActions>
+                            <MultiDataTrigger.ExitActions>
                                 <BeginStoryboard>
                                     <Storyboard>
                                         <DoubleAnimation Storyboard.TargetName="KnobSlide" Storyboard.TargetProperty="X" To="3"
                                                          Duration="{StaticResource ToggleSlideDuration}" />
                                     </Storyboard>
                                 </BeginStoryboard>
-                            </Trigger.ExitActions>
-                        </Trigger>
+                            </MultiDataTrigger.ExitActions>
+                        </MultiDataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True" />
+                                <Condition Binding="{Binding Path=(SystemParameters.ClientAreaAnimation)}" Value="False" />
+                            </MultiDataTrigger.Conditions>
+                            <MultiDataTrigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="KnobSlide" Storyboard.TargetProperty="X" To="23" Duration="0" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </MultiDataTrigger.EnterActions>
+                            <MultiDataTrigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="KnobSlide" Storyboard.TargetProperty="X" To="3" Duration="0" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </MultiDataTrigger.ExitActions>
+                        </MultiDataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
