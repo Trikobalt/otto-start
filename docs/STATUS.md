@@ -1,21 +1,32 @@
 # Status
 
-_Last updated: 2026-11-22 by implementer_
+_Last updated: 2026-11-22 by orchestrator_
 
 ## Where things stand
-- v1 done and approved (2026-10-18); installed copy = 7a32a05. Old notes: `docs/HISTORY.md`.
-- **Round 3 in progress (overnight, 2026-11-21):** strip + settings window + layout settings + Start-button takeover.
-  Plan: `docs/PLAN.md` (R1–R4). Spec: round-3 handoff + `design/notes/2026-11-21-round3-overrides.md`.
+- **Round 3 built, reviewed, fixed and installed (2026-11-22, installed copy = ceb1373):** left strip beside All
+  (Settings / Windows Start menu / Power), search full width, settings window (tray "Settings…" or the gear), layout
+  settings with automatic Pinned row reduction, Newly installed as one row, hidden-pin fix, Start-button takeover
+  (**off** until Otto turns it on). Spec: round-3 handoff + `design/notes/2026-11-21-round3-overrides.md`.
+- Takeover verified live on an isolated dev instance (lone Win, Win+E/D/X, Ctrl+Esc, Ctrl+Shift+Esc, Start
+  left/right click, strip "Windows Start menu", takeover off) — all PASS; see DECISIONS `## 2026-11-22`.
+- v1 notes: `docs/HISTORY.md`. Latest review: `docs/REVIEW.md` (all 8 findings fixed in f51029d).
 
 ## Rules in force
-- Batch mode for hands-on rounds (Otto tests, orchestrator logs, one fix round).
-- Agents never touch the installed copy or Otto's real state.json/settings.json; tests never leave hooks installed.
+- Batch mode for hands-on rounds: Otto tests, orchestrator logs issues here + DECISIONS, one fix round when Otto says done.
+- Agents never touch the installed copy or Otto's real state/settings. Live dev tests use `OTTOSTART_INSTANCE_SUFFIX`
+  + `OTTOSTART_DATA_DIR` (isolated instance).
 
-## Progress
-- R1 settings + geometry + window: done (e8bdcc2)
-- R2 strip + row reduction + search view: done (06f0164)
-- R3 takeover: done (b4342df). Live-checked: hooks install/remove, Start rects, lone Win fires the toggle. Not yet seen live: dummy key keeping Windows Start shut, panel activation after a hook open (AttachThreadInput fallback) — Otto to check
-- R4 review fixes done f51029d; install pending (takeover live-checked 2026-11-22: lone Win, Win+E/D/X, Ctrl+Esc, Ctrl+Shift+Esc, Start click/right-click, strip button, takeover off)
+## Hands-on round 3 (Otto) — checklist
+1. Open the menu with the pin: strip at the bottom-left of All, search full width, layout as before.
+2. Settings (gear or tray): each control applies at once; Restore defaults; Close / Esc.
+3. Turn on "Replace the Windows Start button": Win key, Ctrl+Esc, left-click on Start open/close Otto Start with focus;
+   Win+E / Win+X / right-click on Start behave normally; the strip's middle button opens the real Start menu.
+4. Scroll into All: buttons stay at the bottom. Power menu opens to the right.
+5. Pin an app that lands behind "Show all": the grid opens to show it.
 
-## Next
-- Otto: switch on "Replace the Windows Start button" in Settings and test (after R4 install).
+## Known limits
+- With an elevated window in front, Windows' own Start opens (hooks can't see that input).
+- Hook thread start-up/shutdown has no automated tests (timeout path, double Dispose).
+
+## Issues logged (round 3)
+- none yet
