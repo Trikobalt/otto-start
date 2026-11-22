@@ -29,4 +29,4 @@ _Last updated: 2026-11-22 by orchestrator_
 - Hook thread start-up/shutdown has no automated tests (timeout path, double Dispose).
 
 ## Issues logged (round 3)
-- none yet
+1. FIXED 2026-11-22 — Strip "Windows Start menu" button: use the Windows 11 Start icon (four squares in a 2×2 grid, **blue like Windows**; high contrast uses system colours) instead of the handoff's list glyph (Otto 2026-11-22, screenshot of the taskbar Start icon).
