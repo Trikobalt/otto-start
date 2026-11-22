@@ -12,7 +12,7 @@ _Last updated: 2026-11-21 by orchestrator_
 - Agents never touch the installed copy or Otto's real state.json/settings.json; tests never leave hooks installed.
 
 ## Progress
-- R1 settings + geometry + window: done (commit pending; see git log)
+- R1 settings + geometry + window: done (e8bdcc2)
 - R2 strip + row reduction: not started
 - R3 takeover: not started
 - R4 review + fixes + install: not started
