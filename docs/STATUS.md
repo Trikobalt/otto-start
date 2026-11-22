@@ -13,7 +13,7 @@ _Last updated: 2026-11-21 by orchestrator_
 
 ## Progress
 - R1 settings + geometry + window: done (e8bdcc2)
-- R2 strip + row reduction + search view: done (HASH)
+- R2 strip + row reduction + search view: done (06f0164)
 - R3 takeover: not started
 - R4 review + fixes + install: not started
 
