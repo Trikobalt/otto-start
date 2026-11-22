@@ -596,3 +596,11 @@ single-file (plain folder is safer for tray icon/icons). The single version sour
 (`<Version>1.0.0</Version>`); the app logs it and shows it in the Settings footer. The package installer adds an HKCU
 Uninstall entry (Settings > Apps); uninstall copies itself to %TEMP% to delete its own folder. Tests use
 `-UninstallKeyName` so they never touch the real entry. Not code-signed (README explains SmartScreen).
+
+## 2026-11-22 — App icons (1.0.1)
+Otto's icon handoff (`design/handoff/2026-11-22-icons/`, "The strip") is adopted as is. `OttoStart.ico` is the
+ApplicationIcon of both OttoStart.exe and the launcher (the taskbar pin) and the Settings window icon. The tray uses
+`OttoStart-tray-light.ico` on a dark taskbar and `-dark` on a light one (`SystemUsesLightTheme`; in high contrast the
+theme's window colour decides), loaded at the small-icon size for the system DPI. HostWindow raises TrayLookChanged on
+WM_SETTINGCHANGE "ImmersiveColorSet", WM_SYSCOLORCHANGE and WM_DISPLAYCHANGE. Icons are WPF resources loaded with
+`/OttoStart;component/` pack URIs so tests (no Application) can load them too. Version bumped to 1.0.1.

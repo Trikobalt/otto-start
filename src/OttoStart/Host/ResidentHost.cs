@@ -119,6 +119,7 @@ public sealed class ResidentHost : IDisposable
         _window = new HostWindow();
         _window.EnvironmentChanged += _environment.Refresh;
         _window.TimeChanged += OnTimeChanged;
+        _window.TrayLookChanged += () => _tray?.Refresh();
         _window.SessionEnding += OnSessionEnding;
         _window.SessionEnded += OnSessionEnded;
         _sessionGuard = new WpfSessionEndGuard(_window.Handle);

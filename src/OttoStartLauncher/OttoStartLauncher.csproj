@@ -12,6 +12,8 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Same icon as the app: this exe is the taskbar pin, so its icon is the one on the taskbar. -->
+    <ApplicationIcon>..\OttoStart\Assets\OttoStart.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

@@ -12,7 +12,7 @@
         xmlns:prefs="clr-namespace:OttoStart.Preferences"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance prefs:SettingsViewModel}"
-        Title="Otto Start settings"
+        Title="Otto Start settings" Icon="pack://application:,,,/OttoStart;component/Assets/OttoStart.ico"
         Width="520" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="True"
         WindowStartupLocation="Manual"
         Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource InkBrush}"

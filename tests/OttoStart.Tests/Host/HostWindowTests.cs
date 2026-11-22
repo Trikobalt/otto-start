@@ -44,6 +44,15 @@ public class HostWindowTests
             SendMessage(window.Handle, WmSettingChange, IntPtr.Zero, IntPtr.Zero);
             Assert.Equal(1, environment);
 
+            var trayLook = 0;
+            window.TrayLookChanged += () => trayLook++;
+            SendString(window.Handle, WmSettingChange, "ImmersiveColorSet");
+            SendMessage(window.Handle, 0x0015 /* WM_SYSCOLORCHANGE */, IntPtr.Zero, IntPtr.Zero);
+            SendMessage(window.Handle, WmDisplayChange, IntPtr.Zero, IntPtr.Zero);
+            SendString(window.Handle, WmSettingChange, "Environment");
+            Assert.Equal(3, trayLook);
+            Assert.Equal(2, environment);
+
             Assert.Equal(1, SendMessage(window.Handle, WmQueryEndSession, IntPtr.Zero, IntPtr.Zero));
             Assert.Equal(1, ending);
             SendMessage(window.Handle, WmEndSession, IntPtr.Zero, IntPtr.Zero);

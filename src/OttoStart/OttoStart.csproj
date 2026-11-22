@@ -17,7 +17,14 @@
          WinForms analyzer's advice (WFO0003: use Application.SetHighDpiMode, which only WinForms reads) doesn't apply. -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <!-- App icon (handoff 2026-11-22-icons): exe, Start menu shortcut, taskbar, settings window. -->
+    <ApplicationIcon>Assets\OttoStart.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The settings window's icon (pack URI) and the tray icons (TrayIcon loads them as WPF resources). -->
+    <Resource Include="Assets\*.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- UseWindowsForms adds these global usings; they clash with WPF names (Application, Image, ...). -->

@@ -14,6 +14,8 @@ namespace OttoStart.Host;
 /// </summary>
 public sealed class HostWindow : IDisposable
 {
+    private const int WmSysColorChange = 0x0015;
+
     private readonly HwndSource _source;
 
     public HostWindow()
@@ -32,6 +34,12 @@ public sealed class HostWindow : IDisposable
 
     /// <summary>WM_SETTINGCHANGE with lParam "Environment".</summary>
     public event Action? EnvironmentChanged;
+
+    /// <summary>
+    /// WM_SETTINGCHANGE "ImmersiveColorSet" (light/dark theme), WM_SYSCOLORCHANGE (high contrast) or WM_DISPLAYCHANGE:
+    /// the tray icon may need the other glyph colour or size.
+    /// </summary>
+    public event Action? TrayLookChanged;
 
     /// <summary>WM_TIMECHANGE: the system time or time zone changed.</summary>
     public event Action? TimeChanged;
@@ -54,6 +62,11 @@ public sealed class HostWindow : IDisposable
         {
             case WmSettingChange when lParam != IntPtr.Zero && Marshal.PtrToStringUni(lParam) == "Environment":
                 EnvironmentChanged?.Invoke();
+                break;
+            case WmSettingChange when lParam != IntPtr.Zero && Marshal.PtrToStringUni(lParam) == "ImmersiveColorSet":
+            case WmSysColorChange:
+            case WmDisplayChange:
+                TrayLookChanged?.Invoke();
                 break;
             case WmTimeChange:
                 TimeChanged?.Invoke();
