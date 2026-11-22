@@ -492,3 +492,11 @@ unwanted; he wants a taller menu.
 4. Claude Design works out the strip and settings window (brief: `design/notes/2026-11-21-brief-round3.md`).
 **Why:** Otto wants the takeover but needs a settings window and a way to still reach the real Windows Start menu.
 **Open (for design):** whether the strip stays fixed while the body scrolls or All gets its own scroll region.
+
+## 2026-11-21 — Round 3 handoff adopted, with overrides
+**Decision:** Build round 3 from `design/handoff/2026-11-21-start-menu-round3/` with the overrides in
+`design/notes/2026-11-21-round3-overrides.md` (settings next to state.json; existing Run-value mechanism; existing
+per-edge anchoring, height % of work area; Win/Ctrl+Esc/Start click toggle the menu; hooks on their own thread;
+Pin to Start expands Pinned when the new pin would be hidden). Takeover ships off. Otto asked for the full build +
+install overnight without check-ins.
+**Why:** Otto reviewed the brief; the handoff matches it; overrides keep working mechanisms.

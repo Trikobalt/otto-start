@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "otto-start-menu/settings.json",
+  "title": "Otto Start — user settings",
+  "description": "Written to %LOCALAPPDATA%\\Otto\\StartMenu\\settings.json (temp file, then rename). Separate from state.json. Missing or invalid values fall back to the defaults below; out-of-range numbers are clamped.",
+  "type": "object",
+  "required": ["version"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "replaceStartButton": {
+      "description": "When true, a lone Win key press, Ctrl+Esc and a left-click on the Start button open Otto Start. Right-click on Start is never intercepted.",
+      "type": "boolean",
+      "default": false
+    },
+    "startAtSignIn": {
+      "description": "Mirror of the HKCU Run value 'OttoStart'. The registry is the source of truth; read it when the settings window opens.",
+      "type": "boolean",
+      "default": false
+    },
+    "pinnedColumns": {
+      "description": "Pinned grid columns. Panel width = pinnedColumns × 106 + 36 DIPs. Newly installed shows floor(pinnedColumns / 2) cells.",
+      "type": "integer",
+      "minimum": 4,
+      "maximum": 8,
+      "default": 8
+    },
+    "pinnedRowsMax": {
+      "description": "Most Pinned rows shown before 'Show all'. The menu may show fewer so the strip buttons are visible on open.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5,
+      "default": 4
+    },
+    "menuHeightPercent": {
+      "description": "Panel height as a percentage of the monitor's work area (screen minus taskbar).",
+      "type": "integer",
+      "minimum": 50,
+      "maximum": 90,
+      "multipleOf": 5,
+      "default": 75
+    },
+    "position": {
+      "description": "Horizontal placement in the work area: 'left' = 8 DIPs from the left edge; 'center' = centered.",
+      "enum": ["left", "center"],
+      "default": "left"
+    }
+  },
+  "examples": [
+    {
+      "version": 1,
+      "replaceStartButton": true,
+      "startAtSignIn": true,
+      "pinnedColumns": 8,
+      "pinnedRowsMax": 4,
+      "menuHeightPercent": 75,
+      "position": "left"
+    }
+  ]
+}

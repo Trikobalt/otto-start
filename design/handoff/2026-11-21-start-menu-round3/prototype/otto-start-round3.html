@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Otto Start Round 3</title>
+<!--
+  Otto Start — round 3 interactive reference (2026-11-21).
+  Design reference only, NOT code to port. Build in WPF per README.md.
+  Covers round-3 changes only: menu strip, sticky buttons, auto Pinned rows,
+  Newly installed geometry, search view with strip, settings window.
+  Pinned drag/folders, right-click menu and rename are unchanged from round 2 and not repeated here.
+  App icons are coloured letter squares standing in for real icons.
+-->
+<style>
+  :root {
+    --surface:#151b26; --raised:#1c2330; --ink:#e9ecf2; --accent:#8fb4ff; --on-accent:#0b0d12;
+    --ink92:rgba(233,236,242,0.92); --ink86:rgba(233,236,242,0.86); --ink82:rgba(233,236,242,0.82);
+    --ink78:rgba(233,236,242,0.78); --ink68:rgba(233,236,242,0.68); --ink65:rgba(233,236,242,0.65);
+    --ink60:rgba(233,236,242,0.60); --ink50:rgba(233,236,242,0.50);
+    --hover:rgba(255,255,255,0.08); --fill5:rgba(255,255,255,0.05); --fill10:rgba(255,255,255,0.10);
+    --border-panel:rgba(255,255,255,0.09); --border-popup:rgba(255,255,255,0.12); --border-strong:rgba(255,255,255,0.14);
+    --rule:rgba(255,255,255,0.07);
+    --pitch:106px;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0b0f16; color:var(--ink); font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif; }
+  button { font:inherit; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+
+  /* prototype-only control bar */
+  .proto { display:flex; flex-wrap:wrap; gap:10px 22px; align-items:center; padding:12px 16px; font-size:12.5px; color:var(--ink65); border-bottom:1px solid var(--rule); background:#0e131c; }
+  .proto b { color:var(--ink); font-weight:600; margin-right:6px; }
+  .proto fieldset { border:none; margin:0; padding:0; display:flex; gap:6px; align-items:center; }
+  .proto legend { float:left; margin-right:6px; }
+  .proto button { background:var(--fill5); color:var(--ink); border:1px solid var(--border-strong); border-radius:7px; padding:4px 9px; cursor:pointer; font-size:12.5px; }
+  .proto button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent); border-color:var(--accent); font-weight:600; }
+  .proto .status { margin-left:auto; font-family:"Cascadia Mono",Consolas,monospace; font-size:11.5px; color:var(--ink68); }
+
+  /* simulated work area */
+  .desk { position:relative; background:repeating-linear-gradient(115deg,#131b29 0 20px,#111826 20px 40px); overflow:hidden; }
+  .desk-label { position:absolute; right:12px; top:10px; font-family:"Cascadia Mono",Consolas,monospace; font-size:11px; color:rgba(233,236,242,0.35); }
+
+  /* panel */
+  .panel { position:absolute; bottom:8px; background:var(--surface); border:1px solid var(--border-panel); border-radius:14px;
+           box-shadow:0 30px 90px rgba(0,0,0,0.6); display:flex; flex-direction:column; overflow:hidden; }
+  .header { padding:14px 16px; flex:none; }
+  .search { display:flex; align-items:center; gap:10px; height:40px; padding:0 14px; border:1px solid var(--border-strong); border-radius:999px; background:var(--fill5); }
+  .search:focus-within { border-color:var(--accent); }
+  .search svg { width:14px; height:14px; color:var(--ink50); flex:none; }
+  .search input { flex:1; min-width:0; background:transparent; border:none; outline:none; color:var(--ink); font:inherit; font-size:14px; }
+  .search input::placeholder { color:var(--ink50); }
+  .body { flex:1 1 auto; min-height:0; overflow-y:auto; padding:0 18px; }
+  .body::-webkit-scrollbar { width:8px; } .body::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.16); border-radius:4px; }
+
+  .sec-head { display:flex; align-items:center; justify-content:space-between; min-height:44px; padding:6px 2px 10px; }
+  .sec-head h2 { margin:0; font-size:14px; font-weight:600; letter-spacing:-0.01em; }
+  .textbtn { background:transparent; border:none; color:var(--ink65); font-size:13px; padding:5px 9px; border-radius:7px; cursor:pointer; }
+  .textbtn:hover { background:var(--hover); color:var(--ink); }
+  .rule { border-top:1px solid var(--rule); }
+
+  .pinned { display:grid; gap:0; padding-bottom:18px; }
+  .tile { display:flex; flex-direction:column; align-items:center; gap:8px; padding:12px 4px 14px; border-radius:8px; cursor:pointer; min-width:0; background:transparent; border:none; color:inherit; }
+  .tile:hover { background:var(--hover); }
+  .ico { border-radius:9px; display:flex; align-items:center; justify-content:center; font-weight:600; color:var(--on-accent); flex:none; }
+  .tile .ico { width:34px; height:34px; font-size:14px; }
+  .tile .lbl { font-size:11.5px; line-height:1.3; color:var(--ink86); max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  .newgrid { display:grid; gap:0; padding-bottom:16px; }
+  .cell { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:8px; min-width:0; cursor:pointer; background:transparent; border:none; color:inherit; text-align:left; }
+  .cell:hover { background:var(--hover); }
+  .cell .ico { width:32px; height:32px; position:relative; font-size:13px; }
+  .cell .ico::after { content:""; position:absolute; top:-3px; right:-3px; width:8px; height:8px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 2px var(--surface); }
+  .cell .t { min-width:0; } .cell .n { font-size:13px; color:var(--ink92); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cell .d { font-size:11px; color:var(--ink60); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  /* All section = strip + column */
+  .allwrap { display:flex; min-height:154px; }
+  .strip { flex:none; width:48px; display:flex; flex-direction:column; justify-content:flex-end; border-right:1px solid var(--rule); margin-right:10px; }
+  .stack { position:sticky; bottom:0; display:flex; flex-direction:column; gap:6px; padding:8px 8px 14px 0; }
+  .sbtn { width:40px; height:40px; border-radius:999px; border:1px solid var(--border-strong); background:var(--fill5); color:rgba(233,236,242,0.8);
+          display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0; }
+  .sbtn:hover, .sbtn[aria-expanded="true"] { background:var(--fill10); color:var(--ink); }
+  .sbtn:active { background:rgba(255,255,255,0.14); }
+  .sbtn svg { width:16px; height:16px; }
+  .col { flex:1; min-width:0; padding-bottom:18px; }
+  .row { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:8px; cursor:pointer; width:100%; background:transparent; border:none; color:inherit; text-align:left; }
+  .row:hover { background:var(--hover); }
+  .caret { width:12px; font-size:9px; color:var(--ink78); flex:none; text-align:center; }
+  .row .ico { width:28px; height:28px; border-radius:7px; font-size:12px; }
+  .row .folder { background:var(--fill10); border:1px solid var(--fill10); color:rgba(233,236,242,0.75); font-weight:400; }
+  .row .nm { flex:1; min-width:0; font-size:13.5px; color:var(--ink92); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .cnt { font-family:"Cascadia Mono",Consolas,monospace; font-size:11px; color:var(--ink68); }
+  .row .new { font-size:11px; font-weight:600; color:var(--accent); }
+  .kids { margin:2px 0 6px 21px; border-left:1px solid var(--fill10); padding-left:16px; }
+  .kids .row { padding:7px 10px; } .kids .ico { width:24px; height:24px; }
+  .kids .nm { font-size:13px; color:var(--ink82); }
+  .reslabel { font-family:"Cascadia Mono",Consolas,monospace; font-size:11px; text-transform:uppercase; letter-spacing:1.5px; color:var(--ink50); padding:14px 2px 8px; }
+  .row .where { font-size:11px; color:var(--ink50); margin-top:1px; }
+  .row .stack2 { flex:1; min-width:0; }
+
+  .popup { position:absolute; padding:4px; background:var(--raised); border:1px solid var(--border-popup); border-radius:10px; box-shadow:0 16px 40px rgba(0,0,0,0.5); z-index:5; }
+  .popup button { width:100%; height:32px; display:flex; align-items:center; gap:10px; padding:0 10px; border-radius:6px; border:none; background:transparent; color:var(--ink92); font-size:13px; cursor:pointer; text-align:left; }
+  .popup button:hover { background:var(--hover); color:#fff; }
+  .popup span { width:16px; color:rgba(233,236,242,0.7); text-align:center; }
+  .toast { position:absolute; left:50%; top:16px; transform:translateX(-50%); background:#0b0d12; border:1px solid var(--border-popup); color:var(--ink); font-size:12.5px; padding:8px 14px; border-radius:999px; z-index:20; }
+
+  /* settings window */
+  .win { position:absolute; top:40px; width:520px; background:var(--surface); border:1px solid var(--border-panel); border-radius:8px; box-shadow:0 20px 60px rgba(0,0,0,0.55); z-index:10; overflow:hidden; }
+  .titlebar { height:32px; display:flex; align-items:center; padding-left:14px; font-size:12px; color:var(--ink); background:#11161f; }
+  .titlebar .tt { flex:1; }
+  .titlebar button { width:46px; height:32px; border:none; background:transparent; color:var(--ink); cursor:pointer; font-size:12px; }
+  .titlebar button:hover { background:#c42b1c; color:#fff; }
+  .wbody { padding:8px 24px 20px; }
+  .wbody h3 { font-size:14px; font-weight:600; margin:18px 0 6px; }
+  .srow { display:flex; align-items:center; gap:16px; min-height:56px; padding:8px 0; border-bottom:1px solid var(--rule); }
+  .srow:last-of-type { border-bottom:none; }
+  .srow .txt { flex:1; min-width:0; }
+  .srow .lab { font-size:13.5px; color:var(--ink92); }
+  .srow .desc { font-size:12px; color:var(--ink60); margin-top:2px; line-height:1.4; }
+  .switch { position:relative; width:40px; height:20px; border-radius:10px; border:1px solid var(--ink60); background:transparent; cursor:pointer; padding:0; flex:none; }
+  .switch::after { content:""; position:absolute; left:3px; top:3px; width:12px; height:12px; border-radius:50%; background:var(--ink78); transition:left 100ms; }
+  .switch[aria-checked="true"] { background:var(--accent); border-color:var(--accent); }
+  .switch[aria-checked="true"]::after { left:22px; top:2px; width:14px; height:14px; background:var(--on-accent); }
+  .stepper { display:flex; align-items:center; gap:4px; flex:none; }
+  .stepper button { width:32px; height:32px; border-radius:7px; border:1px solid var(--border-strong); background:var(--fill5); color:var(--ink); cursor:pointer; font-size:15px; }
+  .stepper button:hover:not(:disabled) { background:var(--fill10); }
+  .stepper button:disabled { opacity:0.4; cursor:default; }
+  .stepper output { width:40px; text-align:center; font-size:13.5px; font-variant-numeric:tabular-nums; }
+  .slider { display:flex; align-items:center; gap:12px; flex:none; width:220px; }
+  .slider input { flex:1; accent-color:var(--accent); }
+  .slider output { width:40px; text-align:right; font-size:13.5px; font-variant-numeric:tabular-nums; }
+  select { height:32px; min-width:140px; border-radius:7px; border:1px solid var(--border-strong); background:var(--fill5); color:var(--ink); padding:0 10px; font:inherit; font-size:13px; }
+  select option { background:var(--raised); }
+  .wfoot { display:flex; align-items:center; justify-content:space-between; padding:14px 24px 18px; border-top:1px solid var(--rule); }
+  .wfoot .link { background:transparent; border:none; color:var(--accent); font-size:13px; cursor:pointer; padding:5px 0; }
+  .wfoot .btn { height:32px; padding:0 16px; border-radius:7px; border:1px solid var(--border-strong); background:transparent; color:var(--ink); cursor:pointer; font-size:13px; }
+  .wfoot .btn:hover { background:var(--hover); }
+</style>
+</head>
+<body>
+<div class="proto" aria-label="Prototype controls (not part of the design)">
+  <b>Prototype</b>
+  <fieldset><legend>Work area</legend>
+    <button data-wa="1392" aria-pressed="true">1440p (1392 tall)</button>
+    <button data-wa="1032" aria-pressed="false">1080p (1032 tall)</button>
+  </fieldset>
+  <fieldset><legend>New apps</legend>
+    <button data-new="5" aria-pressed="true">5</button>
+    <button data-new="1" aria-pressed="false">1</button>
+    <button data-new="0" aria-pressed="false">None</button>
+  </fieldset>
+  <span class="status" id="status" aria-live="polite"></span>
+</div>
+
+<div class="desk" id="desk">
+  <span class="desk-label" id="deskLabel"></span>
+
+  <div class="panel" id="panel" role="dialog" aria-label="Otto Start">
+    <div class="header">
+      <label class="search">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+        <input id="q" placeholder="Search apps" aria-label="Search apps" autocomplete="off">
+      </label>
+    </div>
+    <div class="body" id="body"></div>
+    <div class="popup" id="powerMenu" role="menu" aria-label="Power" hidden style="width:180px">
+      <button role="menuitem" data-act="Signing out…"><span>⇥</span>Sign out</button>
+      <button role="menuitem" data-act="Going to sleep…"><span>☾</span>Sleep</button>
+      <button role="menuitem" data-act="Restarting…"><span>↻</span>Restart</button>
+      <button role="menuitem" data-act="Shutting down…"><span>⏻</span>Shut down</button>
+    </div>
+  </div>
+
+  <div class="win" id="settings" role="dialog" aria-label="Otto Start settings" hidden>
+    <div class="titlebar"><span class="tt">Otto Start settings</span><button id="setX" aria-label="Close">✕</button></div>
+    <div class="wbody">
+      <h3>Start button</h3>
+      <div class="srow">
+        <div class="txt"><div class="lab" id="lRep">Replace the Windows Start button</div>
+          <div class="desc">The Win key, Ctrl+Esc and a left-click on Start open Otto Start. Right-click on Start still shows the Windows menu.</div></div>
+        <button class="switch" role="switch" aria-labelledby="lRep" data-key="replaceStartButton"></button>
+      </div>
+      <h3>Startup</h3>
+      <div class="srow">
+        <div class="txt"><div class="lab" id="lBoot">Start Otto Start when I sign in</div></div>
+        <button class="switch" role="switch" aria-labelledby="lBoot" data-key="startAtSignIn"></button>
+      </div>
+      <h3>Layout</h3>
+      <div class="srow">
+        <div class="txt"><div class="lab" id="lCols">Pinned columns</div><div class="desc">The menu is as wide as these columns need.</div></div>
+        <div class="stepper" role="group" aria-labelledby="lCols"><button data-step="pinnedColumns" data-d="-1" aria-label="Fewer columns">−</button><output id="oCols"></output><button data-step="pinnedColumns" data-d="1" aria-label="More columns">+</button></div>
+      </div>
+      <div class="srow">
+        <div class="txt"><div class="lab" id="lRows">Pinned rows before "Show all"</div><div class="desc">On small screens Otto Start may show fewer so the menu buttons stay visible.</div></div>
+        <div class="stepper" role="group" aria-labelledby="lRows"><button data-step="pinnedRowsMax" data-d="-1" aria-label="Fewer rows">−</button><output id="oRows"></output><button data-step="pinnedRowsMax" data-d="1" aria-label="More rows">+</button></div>
+      </div>
+      <div class="srow">
+        <div class="txt"><div class="lab" id="lH">Menu height</div><div class="desc">Share of the screen above the taskbar.</div></div>
+        <div class="slider"><input type="range" id="iH" min="50" max="90" step="5" aria-labelledby="lH"><output id="oH"></output></div>
+      </div>
+      <div class="srow">
+        <div class="txt"><div class="lab" id="lPos">Position</div></div>
+        <select id="iPos" aria-labelledby="lPos"><option value="left">Left</option><option value="center">Centered</option></select>
+      </div>
+    </div>
+    <div class="wfoot"><button class="link" id="restore">Restore defaults</button><button class="btn" id="setClose">Close</button></div>
+  </div>
+</div>
+
+<script>
+/* ---------- data (stand-ins) ---------- */
+const PINNED = ["Office","PuTTY","VMware Workstation","AstroGrep","ImHex","PowerShell 7 (x64)","1Password","Apple Music",
+  "Apple TV","Arduino IDE","ArtCraft Launcher","ChatGPT","Claude","Docker Desktop","Calculator","Outlook",
+  "Adobe Acrobat","LightCraft","Power Automate","Wave","Warp","Visual Studio 2022","WinSCP","TI-Nspire CX CAS",
+  "Terminal","TeamViewer","Task Manager","AAX Converter Pro","Google Earth Pro","Bookshelf",
+  "Notepad++","Paint","Snipping Tool","Edge","Firefox","Excel","Word","PowerPoint"];
+const NEW_ALL = [["Inkscape",0],["Everything",0],["WinMerge",1],["ShareX",2],["PdfCraft",3]]; // [name, days], newest first
+const FOLDERS = { "Accessibility":["Live captions","Magnifier","Narrator","On-Screen Keyboard","Speech Recognition"],
+  "Microsoft Office":["Excel","Outlook","PowerPoint","Word"],
+  "Windows Tools":["Command Prompt","Event Viewer","Registry Editor","Services"] };
+const LOOSE = ["1Password","AAX Converter Pro","Access","Adobe Acrobat","Adobe Bridge 2026","Adobe Creative Cloud","Adobe Lightroom",
+  "Adobe Lightroom Classic","Adobe Photoshop 2026","Apple Music","Apple TV","Arduino IDE","ArtCraft Launcher","AstroGrep","Bookshelf",
+  "Calculator","ChatGPT","Claude","Docker Desktop","Edge","Everything","Firefox","Google Earth Pro","ImHex","Inkscape","LightCraft",
+  "Notepad++","Paint","PdfCraft","Power Automate","PowerShell 7 (x64)","PuTTY","ShareX","Snipping Tool","Task Manager","TeamViewer",
+  "Terminal","TI-Nspire CX CAS","Visual Studio 2022","VMware Workstation","Warp","Wave","WinMerge","WinSCP"];
+const COLORS = ["#8fb4ff","#a7c9ff","#ffb38f","#b8b0ff","#ff9fb0","#cbd1dc","#9fe0c2","#a8e09f","#ffc78f","#9fd8ff","#c6a7ff","#9fe0d8","#e0d08f"];
+const col = s => COLORS[[...s].reduce((a,c)=>a+c.charCodeAt(0),0) % COLORS.length];
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
+const ico = n => `<div class="ico" style="background:${col(n)}" aria-hidden="true">${esc(n[0])}</div>`;
+const installedLabel = d => d === 0 ? "Installed today" : d === 1 ? "Installed yesterday" : `Installed ${d} days ago`;
+
+/* ---------- constants from the spec ---------- */
+const PITCH = 106, BODY_PAD = 36, STACK_H = 154 /* 3×40 + 2×6 gaps + 8 top + 14 bottom */;
+const DEFAULTS = { replaceStartButton:false, startAtSignIn:false, pinnedColumns:8, pinnedRowsMax:4, menuHeightPercent:75, position:"left" };
+const LIMITS = { pinnedColumns:[4,8], pinnedRowsMax:[1,5] };
+
+/* ---------- state ---------- */
+let settings = { ...DEFAULTS };
+let st = { workArea:1392, newCount:5, query:"", expanded:false, open:{ "Accessibility":true }, rows:4, savedScroll:0 };
+
+const $ = id => document.getElementById(id);
+const newApps = () => NEW_ALL.slice(0, st.newCount).filter(([n]) => !PINNED.includes(n));
+const isNew = n => newApps().some(([x]) => x === n);
+
+/* ---------- rendering ---------- */
+function stripHTML() {
+  return `<div class="strip" role="toolbar" aria-label="Menu" aria-orientation="vertical">
+    <div class="stack" id="stack">
+      <button class="sbtn" id="bSettings" title="Settings" aria-label="Settings">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg></button>
+      <button class="sbtn" id="bWinStart" title="Windows Start menu" aria-label="Windows Start menu">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5 6h6M5 8.5h6M5 11h3.5"/></svg></button>
+      <button class="sbtn" id="bPower" title="Power" aria-label="Power" aria-haspopup="menu" aria-expanded="false">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M8 2v5.5"/><path d="M4.6 4.2a5 5 0 1 0 6.8 0"/></svg></button>
+    </div></div>`;
+}
+
+function browseHTML(rows) {
+  const cols = settings.pinnedColumns, limit = rows * cols;
+  const shown = st.expanded ? PINNED : PINNED.slice(0, limit);
+  const needToggle = PINNED.length > limit;
+  const na = newApps(), nCols = Math.floor(cols / 2);
+  let h = `<div class="sec-head"><h2>Pinned</h2>${needToggle ? `<button class="textbtn" id="showAll">${st.expanded ? "Show less" : "Show all"}</button>` : ""}</div>
+    <div class="pinned" role="list" aria-label="Pinned" style="grid-template-columns:repeat(${cols}, ${PITCH}px)">
+    ${shown.map(n => `<button class="tile" role="listitem" title="${esc(n)}">${ico(n)}<span class="lbl">${esc(n)}</span></button>`).join("")}</div>`;
+  if (na.length) {
+    h += `<div class="rule"></div><div class="sec-head"><h2>Newly installed</h2></div>
+      <div class="newgrid" role="list" aria-label="Newly installed" style="grid-template-columns:repeat(${nCols}, 1fr)">
+      ${na.slice(0, nCols).map(([n,d]) => `<button class="cell" role="listitem" aria-label="${esc(n)}, new, ${installedLabel(d).toLowerCase()}">${ico(n)}<div class="t"><div class="n">${esc(n)}</div><div class="d">${installedLabel(d)}</div></div></button>`).join("")}</div>`;
+  }
+  const anyOpen = Object.keys(FOLDERS).some(f => st.open[f]);
+  const entries = [...Object.keys(FOLDERS).map(f => ({ f })), ...LOOSE.map(a => ({ a }))]
+    .sort((x, y) => (x.f || x.a).localeCompare(y.f || y.a));
+  h += `<div class="rule"></div><div class="allwrap" id="allwrap">${stripHTML()}
+    <div class="col"><div class="sec-head"><h2>All</h2><button class="textbtn" id="expandAll">${anyOpen ? "Collapse all" : "Expand all"}</button></div>
+    <div role="tree" aria-label="All apps">
+    ${entries.map(e => {
+      if (e.f) {
+        const o = !!st.open[e.f], kids = FOLDERS[e.f];
+        return `<button class="row" role="treeitem" aria-expanded="${o}" aria-label="${esc(e.f)}, ${kids.length} apps" data-folder="${esc(e.f)}">
+          <span class="caret" aria-hidden="true">${o ? "▼" : "▶"}</span><div class="ico folder" aria-hidden="true">▤</div><span class="nm">${esc(e.f)}</span><span class="cnt">${kids.length}</span></button>` +
+          (o ? `<div class="kids" role="group">${kids.map(k => `<button class="row" role="treeitem">${ico(k)}<span class="nm">${esc(k)}</span></button>`).join("")}</div>` : "");
+      }
+      return `<button class="row" role="treeitem"><span class="caret"></span>${ico(e.a)}<span class="nm">${esc(e.a)}</span>${isNew(e.a) ? '<span class="new">New</span>' : ""}</button>`;
+    }).join("")}</div></div></div>`;
+  return h;
+}
+
+function searchHTML() {
+  const q = st.query.trim().toLowerCase();
+  const all = [...Object.entries(FOLDERS).flatMap(([f, ks]) => ks.map(k => [k, f])), ...LOOSE.map(a => [a, "Apps"])];
+  const seen = new Set();
+  const res = all.filter(([n]) => n.toLowerCase().includes(q) && !seen.has(n) && seen.add(n));
+  const label = res.length ? `${res.length} ${res.length === 1 ? "app" : "apps"}` : "No apps found";
+  return `<div class="allwrap" id="allwrap" >${stripHTML()}<div class="col">
+    <div class="reslabel" aria-live="polite">${label}</div>
+    ${res.map(([n, w]) => `<button class="row">${ico(n)}<div class="stack2"><div class="nm">${esc(n)}</div><div class="where">${esc(w)}</div></div></button>`).join("")}
+  </div></div>`;
+}
+
+function panelGeometry() {
+  const w = settings.pinnedColumns * PITCH + BODY_PAD + 2; // +2 = panel border
+  const h = Math.round(st.workArea * settings.menuHeightPercent / 100);
+  return { w, h };
+}
+
+function render() {
+  const desk = $("desk"), panel = $("panel"), body = $("body");
+  const { w, h } = panelGeometry();
+  desk.style.height = (st.workArea + 0) + "px";
+  $("deskLabel").textContent = `work area ${st.workArea} DIPs tall · menu ${w}×${h}`;
+  panel.style.width = w + "px"; panel.style.height = h + "px";
+  if (settings.position === "left") { panel.style.left = "8px"; panel.style.transform = ""; }
+  else { panel.style.left = "50%"; panel.style.transform = "translateX(-50%)"; }
+
+  if (st.query.trim()) {
+    body.innerHTML = searchHTML();
+    $("allwrap").style.minHeight = body.clientHeight + "px";   // strip fills the results view
+    $("status").textContent = "Search view";
+  } else {
+    // auto-reduce: largest rows ≤ max where the button stack is fully visible at scrollTop 0
+    let rows = settings.pinnedRowsMax;
+    for (; rows >= 1; rows--) {
+      body.innerHTML = browseHTML(rows);
+      if (st.expanded) break;
+      const allTop = $("allwrap").offsetTop - body.offsetTop;
+      if (allTop + STACK_H <= body.clientHeight) break;
+    }
+    st.rows = Math.max(rows, 1);
+    if (rows < 1) body.innerHTML = browseHTML(1);
+    $("status").textContent = st.expanded ? "Pinned: Show all expanded"
+      : `Pinned rows: ${st.rows} of max ${settings.pinnedRowsMax}${st.rows < settings.pinnedRowsMax ? " (reduced so menu buttons are visible)" : ""}`;
+  }
+  wire();
+  closePower();
+}
+
+function wire() {
+  const sa = $("showAll"); if (sa) sa.onclick = () => { st.expanded = !st.expanded; render(); };
+  const ea = $("expandAll"); if (ea) ea.onclick = () => {
+    const anyOpen = Object.keys(FOLDERS).some(f => st.open[f]);
+    Object.keys(FOLDERS).forEach(f => st.open[f] = !anyOpen); const s = $("body").scrollTop; render(); $("body").scrollTop = s; };
+  document.querySelectorAll("[data-folder]").forEach(b => b.onclick = () => {
+    const s = $("body").scrollTop; st.open[b.dataset.folder] = !st.open[b.dataset.folder]; render(); $("body").scrollTop = s;
+    const again = document.querySelector(`[data-folder="${CSS.escape(b.dataset.folder)}"]`); again && again.focus(); });
+  $("bPower").onclick = togglePower;
+  $("bSettings").onclick = openSettings;
+  $("bWinStart").onclick = () => toast("Opens the real Windows Start menu (Otto Start closes)");
+}
+
+/* ---------- power menu ---------- */
+function togglePower() {
+  const m = $("powerMenu"), b = $("bPower");
+  if (!m.hidden) return closePower(true);
+  m.hidden = false; b.setAttribute("aria-expanded", "true");
+  const br = b.getBoundingClientRect(), pr = $("panel").getBoundingClientRect();
+  m.style.left = (br.right - pr.left + 8) + "px";
+  m.style.top = (br.bottom - pr.top - m.offsetHeight) + "px";   // bottom-aligned with the button
+  m.querySelector("button").focus();
+}
+function closePower(refocus) {
+  const m = $("powerMenu"); if (m.hidden) return;
+  m.hidden = true; const b = $("bPower"); if (b) { b.setAttribute("aria-expanded", "false"); if (refocus) b.focus(); }
+}
+$("powerMenu").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { closePower(); toast(b.dataset.act); } });
+$("powerMenu").addEventListener("keydown", e => {
+  const items = [...$("powerMenu").querySelectorAll("button")], i = items.indexOf(document.activeElement);
+  if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+  if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+});
+
+/* ---------- settings window ---------- */
+function openSettings() {
+  const w = $("settings"); w.hidden = false;
+  const desk = $("desk").getBoundingClientRect();
+  w.style.left = Math.max(16, (desk.width - 520) / 2) + "px";
+  syncSettings(); w.querySelector(".switch").focus();
+}
+function closeSettings() { $("settings").hidden = true; $("bSettings") && $("bSettings").focus(); }
+function syncSettings() {
+  document.querySelectorAll(".switch").forEach(s => s.setAttribute("aria-checked", String(!!settings[s.dataset.key])));
+  $("oCols").textContent = settings.pinnedColumns; $("oRows").textContent = settings.pinnedRowsMax;
+  $("iH").value = settings.menuHeightPercent; $("oH").textContent = settings.menuHeightPercent + " %";
+  $("iPos").value = settings.position;
+  document.querySelectorAll("[data-step]").forEach(b => {
+    const k = b.dataset.step, d = +b.dataset.d, [lo, hi] = LIMITS[k];
+    b.disabled = d < 0 ? settings[k] <= lo : settings[k] >= hi; });
+}
+function setSetting(k, v) { settings[k] = v; syncSettings(); st.expanded = false; render(); } // applies at once
+document.querySelectorAll(".switch").forEach(s => s.onclick = () => setSetting(s.dataset.key, !settings[s.dataset.key]));
+document.querySelectorAll("[data-step]").forEach(b => b.onclick = () => {
+  const k = b.dataset.step, [lo, hi] = LIMITS[k]; setSetting(k, Math.min(hi, Math.max(lo, settings[k] + +b.dataset.d))); });
+$("iH").oninput = e => setSetting("menuHeightPercent", +e.target.value);
+$("iPos").onchange = e => setSetting("position", e.target.value);
+$("restore").onclick = () => { settings = { ...DEFAULTS }; syncSettings(); render(); };
+$("setClose").onclick = closeSettings; $("setX").onclick = closeSettings;
+
+/* ---------- search ---------- */
+$("q").addEventListener("input", e => {
+  const was = !!st.query.trim(); st.query = e.target.value; const is = !!st.query.trim();
+  if (!was && is) st.savedScroll = $("body").scrollTop;
+  render();
+  if (was && !is) $("body").scrollTop = st.savedScroll;   // browse view comes back exactly as it was
+});
+
+/* ---------- misc ---------- */
+let tt;
+function toast(msg) {
+  let t = document.querySelector(".toast"); if (!t) { t = document.createElement("div"); t.className = "toast"; t.setAttribute("role","status"); $("desk").appendChild(t); }
+  t.textContent = msg + "  (prototype stand-in)"; clearTimeout(tt); tt = setTimeout(() => t.remove(), 2200);
+}
+$("body").addEventListener("scroll", () => closePower());
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if (!$("powerMenu").hidden) return closePower(true);
+  if (!$("settings").hidden) return closeSettings();
+});
+document.querySelectorAll(".proto button").forEach(b => b.addEventListener("click", () => {
+  b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+  if (b.dataset.wa) st.workArea = +b.dataset.wa;
+  if (b.dataset.new) st.newCount = +b.dataset.new;
+  st.expanded = false; render();
+}));
+render();
+$("q").focus();
+</script>
+</body>
+</html>
