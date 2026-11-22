@@ -134,6 +134,12 @@ finally {
 $app = Join-Path $InstallDir 'OttoStart.exe'
 $launcher = Join-Path $InstallDir 'OttoStartLauncher.exe'
 
+# --- Start menu shortcut (only for the normal install folder, so test installs never replace the real one) ----------
+if ([IO.Path]::GetFullPath($InstallDir).TrimEnd('') -ieq [IO.Path]::GetFullPath($OttoStartDefaultInstallDir).TrimEnd('')) {
+    Write-Step 'Adding Otto Start to the Windows Start menu'
+    Set-OttoStartMenuShortcut 'Otto Start' $InstallDir
+}
+
 # --- 5. Start at login ------------------------------------------------------------------------------------------------
 if ($NoStartup) {
     Write-Step 'Skipping start at login (-NoStartup)'

@@ -38,6 +38,9 @@ if (-not (Stop-OttoStart $InstallDir)) {
 Write-Step 'Removing start at login'
 Remove-OttoStartRunValue $InstallDir
 
+Write-Step 'Removing the Start menu shortcut'
+Remove-OttoStartMenuShortcut 'Otto Start' $InstallDir
+
 Write-Step "Removing $InstallDir"
 Remove-OttoStartInstallDir $InstallDir
 

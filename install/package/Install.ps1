@@ -14,7 +14,8 @@ param(
     [switch]$NoStartup,
     [switch]$NoExplorer,
     [switch]$NoStart,
-    [string]$UninstallKeyName = 'OttoStart'
+    [string]$UninstallKeyName = 'OttoStart',
+    [string]$ShortcutName = 'Otto Start'
 )
 
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -107,7 +108,12 @@ try {
     Write-Step 'Adding Otto Start to Settings > Apps'
     $uninstallCmd = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $InstallDir 'Uninstall.ps1') + '" -Pause'
     if ($UninstallKeyName -ne 'OttoStart') { $uninstallCmd += " -UninstallKeyName $UninstallKeyName" }
+    if ($ShortcutName -ne 'Otto Start') { $uninstallCmd += " -ShortcutName ""$ShortcutName""" }
     Set-OttoStartUninstallEntry $UninstallKeyName $InstallDir $version $uninstallCmd
+
+    # --- Start menu shortcut -----------------------------------------------------------------------------------
+    Write-Step 'Adding Otto Start to the Windows Start menu'
+    Set-OttoStartMenuShortcut $ShortcutName $InstallDir
 
     # --- Start at login -------------------------------------------------------------------------------------------
     if ($NoStartup) {

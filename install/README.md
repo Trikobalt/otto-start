@@ -57,9 +57,10 @@ Each zip holds a folder `OttoStart-<version>` with `app\` (published app + the N
 non-technical users). Sources: `install\package\` and `common.ps1`. `Install.ps1` refuses an elevated shell, unblocks the
 files, copies into `%LOCALAPPDATA%\Programs\OttoStart` (marker rules as above; installing the other variant over an
 existing install replaces the files), registers start at login, adds the Settings > Apps entry
-(`HKCU\...\Uninstall\OttoStart`), starts Otto Start and opens Explorer on the launcher. `Uninstall.ps1` (also copied into
+(`HKCU\...\Uninstall\OttoStart`) and a Start menu shortcut (`%APPDATA%\...\Start Menu\Programs\Otto Start.lnk`, to the
+launcher), starts Otto Start and opens Explorer on the launcher. `Uninstall.ps1` (also copied into
 the install folder, and run from Settings > Apps) stops Otto Start, removes the Run value (only if it points into the folder)
-and the Apps entry, and deletes the folder; run from inside it, it first copies itself to `%TEMP%`. Settings in
+the Apps entry and the shortcut (each only if it belongs to this folder), and deletes the folder; run from inside it, it first copies itself to `%TEMP%`. Settings in
 `%LOCALAPPDATA%\OttoStart` are kept.
 
 Test switches (both scripts): `-InstallDir <dir>`, `-UninstallKeyName <name>` (use a test name, never the real

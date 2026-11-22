@@ -20,6 +20,7 @@ HOW TO INSTALL
    selected. Right-click it > "Pin to taskbar" (on Windows 11 choose "Show more
    options" first if you do not see it). Pin OttoStartLauncher.exe, not OttoStart.exe.
 4. Click the pinned icon to open the menu; click it again or press Esc to close it.
+   No taskbar pin? "Otto Start" is also in the Windows Start menu's app list.
 
 Otto Start starts by itself when you sign in. To quit it: right-click its icon in the
 notification area (maybe under the ^ arrow) > Exit. Settings are in the same menu.

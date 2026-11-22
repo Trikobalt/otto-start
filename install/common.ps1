@@ -228,6 +228,36 @@ function Remove-OttoStartUninstallEntry([string]$KeyName, [string]$InstallDir) {
     }
 }
 
+# The Start menu shortcut (per user, top level of Programs), so Otto Start can be found without a taskbar pin. It targets
+# the launcher (opens the menu fast). $Name is "Otto Start" except in tests.
+$OttoStartProgramsDir = [Environment]::GetFolderPath('Programs')
+
+function Set-OttoStartMenuShortcut([string]$Name, [string]$InstallDir) {
+    $path = Join-Path $OttoStartProgramsDir "$Name.lnk"
+    $shell = New-Object -ComObject WScript.Shell
+    $lnk = $shell.CreateShortcut($path)
+    $lnk.TargetPath = Join-Path $InstallDir 'OttoStartLauncher.exe'
+    $lnk.WorkingDirectory = $InstallDir
+    $lnk.IconLocation = (Join-Path $InstallDir 'OttoStart.exe') + ',0'
+    $lnk.Description = 'Otto Start menu'
+    $lnk.Save()
+}
+
+# Removes the shortcut, but only if it points into this folder (another copy's shortcut stays).
+function Remove-OttoStartMenuShortcut([string]$Name, [string]$InstallDir) {
+    $path = Join-Path $OttoStartProgramsDir "$Name.lnk"
+    if (-not (Test-Path -LiteralPath $path)) {
+        return
+    }
+    $target = (New-Object -ComObject WScript.Shell).CreateShortcut($path).TargetPath
+    if ($target -and ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($target)).TrimEnd('\') -ieq $InstallDir)) {
+        Remove-Item -LiteralPath $path -Force
+    }
+    else {
+        Write-Host '    Left as it is: the Start menu shortcut belongs to another copy.'
+    }
+}
+
 function Wait-AnyKey {
     Write-Host ''
     Write-Host 'Press any key to close this window...'

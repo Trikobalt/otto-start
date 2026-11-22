@@ -13,6 +13,7 @@ or %LOCALAPPDATA%\Programs\OttoStart.
 param(
     [string]$InstallDir,
     [string]$UninstallKeyName = 'OttoStart',
+    [string]$ShortcutName = 'Otto Start',
     [switch]$Pause,
     [switch]$Relocated
 )
@@ -26,7 +27,7 @@ if (-not $Relocated -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.otto
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Uninstall.ps1'), (Join-Path $PSScriptRoot 'common.ps1') -Destination $tmp
     $dir = if ($InstallDir) { $InstallDir } else { $PSScriptRoot }
     $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $tmp 'Uninstall.ps1') + '"'),
-        '-InstallDir', ('"' + $dir + '"'), '-UninstallKeyName', $UninstallKeyName, '-Relocated')
+        '-InstallDir', ('"' + $dir + '"'), '-UninstallKeyName', $UninstallKeyName, '-ShortcutName', ('"' + $ShortcutName + '"'), '-Relocated')
     if ($Pause) { $argList += '-Pause' }
     Set-Location -LiteralPath $tmp
     $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $argList -WorkingDirectory $tmp -Wait -PassThru -NoNewWindow
@@ -57,6 +58,9 @@ try {
 
     Write-Step 'Removing the entry in Settings > Apps'
     Remove-OttoStartUninstallEntry $UninstallKeyName $InstallDir
+
+    Write-Step 'Removing the Start menu shortcut'
+    Remove-OttoStartMenuShortcut $ShortcutName $InstallDir
 
     Write-Step "Removing $InstallDir"
     Remove-OttoStartInstallDir $InstallDir
