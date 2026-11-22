@@ -478,3 +478,17 @@ checked. Styles unchanged; the test now renders with room above/below, fails onl
 and starts its string with "ÉÅgjpqy" (asserting the visible ink reaches as low as "gjpqy" and as high as "ÉÅ").
 **Why:** Otto prefers his Windows 11 Start setup: 8 columns, icons a bit closer together; centred opening is
 unwanted; he wants a taller menu.
+
+## 2026-11-21 — Round 3: Start-button takeover, left strip beside All, settings window (Otto)
+**Decision:**
+1. Start the Start-button takeover (DECISIONS 2026-10-12, Option A: low-level hooks, non-elevated). A lone Win press, a
+   left-click on Start, and Ctrl+Esc open Otto Start. **Right-click on Start passes through** (the Windows power-user
+   menu stays, as does Win+X). Off by default; switched on in Settings.
+2. **Left icon strip beside the All section only.** All gets narrower; Pinned and Newly installed keep their width and
+   the panel width stays 884. Bottom to top: **Power** (moved from the header; Otto: the mouse is already near the
+   bottom-left), **Windows Start menu** (opens the real one), **Settings** (gear). Search takes the full header width.
+3. **Settings window**, opened from the strip's gear and the tray menu ("Settings…"). Contents: takeover on/off, start
+   at login, layout (columns, height %, left/centred, pinned rows before Show all).
+4. Claude Design works out the strip and settings window (brief: `design/notes/2026-11-21-brief-round3.md`).
+**Why:** Otto wants the takeover but needs a settings window and a way to still reach the real Windows Start menu.
+**Open (for design):** whether the strip stays fixed while the body scrolls or All gets its own scroll region.
