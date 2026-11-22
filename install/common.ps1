@@ -241,6 +241,22 @@ function Set-OttoStartMenuShortcut([string]$Name, [string]$InstallDir) {
     $lnk.IconLocation = (Join-Path $InstallDir 'OttoStart.exe') + ',0'
     $lnk.Description = 'Otto Start menu'
     $lnk.Save()
+    Update-ShellIcons
+}
+
+# Tells Windows that icons changed (SHCNE_ASSOCCHANGED), so it drops cached pictures of the shortcut. Without it an
+# upgrade can keep showing the previous version's icon at some sizes (seen with 1.0.0 -> 1.0.1 at 48 px). Harmless if
+# nothing changed; never fails the install.
+function Update-ShellIcons {
+    try {
+        if (-not ('OttoStartInstall.Shell' -as [type])) {
+            Add-Type -Namespace OttoStartInstall -Name Shell -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e, uint f, IntPtr a, IntPtr b);'
+        }
+        [OttoStartInstall.Shell]::SHChangeNotify(0x08000000, 0x1000, [IntPtr]::Zero, [IntPtr]::Zero)
+    }
+    catch {
+        Write-Host '    (Could not refresh the Windows icon cache; signing out and in again does it.)'
+    }
 }
 
 # Removes the shortcut, but only if it points into this folder (another copy's shortcut stays).
