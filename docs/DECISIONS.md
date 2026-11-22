@@ -544,3 +544,27 @@ install overnight without check-ins.
   ExpandCollapse (state follows the menu; Expand/Collapse from UI Automation click it).
 **Why:** Smallest changes that follow the handoff, keep existing behaviours (toggle-race guard, Esc order, popups, drag),
 and leave R3 a tagged injection and a tested decision core.
+
+## 2026-11-21 — R3 judgment calls: Start-button takeover
+**Decision:**
+- Code in `src/OttoStart/Takeover/`. Pure, unit-tested cores: `StartKeyFilter` (lone Win + Ctrl+Esc), `StartClickFilter`
+  + `StartButtonMap` (hit-test, physical pixels). `StartButtonHooks` = one dedicated thread (message loop, both LL hooks, a
+  hidden top-level window for TaskbarCreated / WM_DISPLAYCHANGE / WM_SETTINGCHANGE / WM_DPICHANGED). `StartButtonTakeover`
+  (UI thread) installs/removes the hooks from `ReplaceStartButtonChanged`; disposed on Exit. Install failure: logged, the
+  setting stays on, retried at the next change.
+- Lone Win: the dummy VK 0xE8 (tagged) is injected from the hook at the *fresh* Win down; repeats are recognised by the
+  async key state (not yet updated for the event in an LL hook), which also recovers a missed Win up. Shortcut = any other
+  key down before the last Win up, the other Win key, or Ctrl/Shift/Alt already down at the Win down. Win events and
+  modifiers are never swallowed. Ctrl+Esc: not taken with Shift, Alt or a Win key down; Esc repeats and its up swallowed.
+- Toggles go through `ResidentHost.RequestToggle` (the launcher signal's path, so the toggle-race guard applies;
+  `ToggleRequested` now carries an optional point). A Start-button click opens on the clicked point's monitor; keys open
+  under the cursor (the existing default).
+- Start-button rects: UIA search on a background MTA thread (`StartButtonLocator`), re-read every 2 s (one property per
+  cached element; full search only when the taskbar windows change, an element is gone, or on the broadcasts above), and
+  immediately when the pointer enters a taskbar (a centred taskbar moves Start as app buttons come and go).
+- Hook-triggered opens have no foreground rights. When `Activate` is refused, `PanelController` retries once with
+  `AttachThreadInput` to the foreground thread (no injected input; the zero-move/Alt tricks were rejected).
+- Dev-only isolation: `OTTOSTART_INSTANCE_SUFFIX` (instance names) and `OTTOSTART_DATA_DIR` (state/settings/log folder,
+  `Core.DataFolder`). Unset = unchanged behaviour.
+- Known limitations: no hooks while an elevated window has focus (no uiAccess); swapped mouse buttons not handled.
+**Why:** Override 5 (own thread), override 4 (guard), and "never stick a key / swallow a Win up" from PLAN Risks.

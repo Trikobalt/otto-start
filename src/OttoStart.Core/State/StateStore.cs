@@ -41,7 +41,7 @@ public sealed class StateStore
 
     /// <summary><c>%LOCALAPPDATA%\OttoStart\state.json</c> (overrides #7).</summary>
     public static string DefaultPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OttoStart", "state.json");
+        Path.Combine(DataFolder.Path, "state.json");
 
     public string FilePath { get; }
 

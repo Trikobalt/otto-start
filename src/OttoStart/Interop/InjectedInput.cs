@@ -30,6 +30,19 @@ internal static class InjectedInput
         return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) == inputs.Length;
     }
 
+    /// <summary>
+    /// Down and up of VK 0xE8 (unassigned): sent after a Win key-down so the shell sees a combination and doesn't open
+    /// its Start menu at the Win key-up (Start-button takeover, lone Win). Returns whether both events were sent.
+    /// </summary>
+    public static bool SendDummyKey()
+    {
+        var inputs = new[] { Key(VkDummy, up: false), Key(VkDummy, up: true) };
+        return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) == inputs.Length;
+    }
+
+    /// <summary>The unassigned virtual key <see cref="SendDummyKey"/> sends.</summary>
+    public const ushort VkDummy = 0xE8;
+
     private static Input Key(ushort vk, bool up) => new()
     {
         Type = InputKeyboard,

@@ -25,7 +25,7 @@ public sealed class Logger
     }
 
     public static string DefaultPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OttoStart", "log.txt");
+        Path.Combine(OttoStart.Core.DataFolder.Path, "log.txt");
 
     public string FilePath { get; }
 

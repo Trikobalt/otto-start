@@ -9,6 +9,7 @@ using OttoStart.Host;
 using OttoStart.Icons;
 using OttoStart.Panel;
 using OttoStart.Preferences;
+using OttoStart.Takeover;
 using OttoStart.Theme;
 using OttoStart.ViewModels;
 
@@ -41,6 +42,9 @@ public partial class App : Application
 
     /// <summary>The menu panel, created hidden at start-up and toggled by the host (null for --icon-dump).</summary>
     internal PanelController? Panel { get; private set; }
+
+    /// <summary>"Replace the Windows Start button": hooks installed while the setting is on (null for --icon-dump).</summary>
+    internal StartButtonTakeover? Takeover { get; private set; }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -101,6 +105,7 @@ public partial class App : Application
         Host.SettingsRequested += SettingsWindow.Show;
         Host.ExitRequested += () =>
         {
+            Takeover?.Dispose();
             SettingsWindow.Close();
             Panel?.Dispose();
             Shutdown(0);
@@ -129,6 +134,16 @@ public partial class App : Application
         Panel.OpenSettings = SettingsWindow.Show;
         Panel.StartMenu = new WindowsStartMenu();
         Host.ToggleRequested += Panel.Toggle;
+
+        // Start-button takeover (R3): hooks on their own thread while the setting is on; their toggles go through the
+        // host's toggle-race guard like the launcher's signal.
+        Takeover = new StartButtonTakeover(
+            toggle => StartButtonHooks.TryInstall(toggle, Log),
+            action => Dispatcher.BeginInvoke(action),
+            (trigger, at) => host.RequestToggle(trigger.ToString(), at),
+            Log);
+        Settings.ReplaceStartButtonChanged += Takeover.Apply;
+        Takeover.Apply(Settings.Current.ReplaceStartButton);
         Host.TimeChanged += body.InvalidateDate;
 
         // The body follows the model: every load, re-scan and state change (launch, later pin/rename/drop) updates
@@ -230,6 +245,7 @@ public partial class App : Application
     {
         SystemParameters.StaticPropertyChanged -= OnSystemParameterChanged;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        Takeover?.Dispose();
         Panel?.Dispose();
         Host?.Dispose();
         base.OnExit(e);

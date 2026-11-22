@@ -14,7 +14,7 @@ _Last updated: 2026-11-21 by orchestrator_
 ## Progress
 - R1 settings + geometry + window: done (e8bdcc2)
 - R2 strip + row reduction + search view: done (06f0164)
-- R3 takeover: not started
+- R3 takeover: done (HASH). Live-checked: hooks install/remove, Start rects, lone Win fires the toggle. Not yet seen live: dummy key keeping Windows Start shut, panel activation after a hook open (AttachThreadInput fallback) — Otto to check
 - R4 review + fixes + install: not started
 
 ## Next

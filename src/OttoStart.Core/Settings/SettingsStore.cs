@@ -23,7 +23,7 @@ public sealed class SettingsStore
 
     /// <summary><c>%LOCALAPPDATA%\OttoStart\settings.json</c>.</summary>
     public static string DefaultPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OttoStart", "settings.json");
+        Path.Combine(DataFolder.Path, "settings.json");
 
     public string FilePath { get; }
 

@@ -11,9 +11,13 @@ namespace OttoStart.Host;
 /// </summary>
 internal static class InstanceNames
 {
-    /// <summary>The default name prefix: <c>Local\OttoStart.&lt;user SID&gt;</c>.</summary>
+    /// <summary>Dev only: a suffix for the names, so an isolated test instance runs beside the real one.</summary>
+    public const string SuffixVariable = "OTTOSTART_INSTANCE_SUFFIX";
+
+    /// <summary>The default name prefix: <c>Local\OttoStart.&lt;user SID&gt;</c> (plus <see cref="SuffixVariable"/>'s value, if set).</summary>
     public static string DefaultPrefix =>
-        $@"Local\OttoStart.{WindowsIdentity.GetCurrent().User?.Value ?? Environment.UserName}";
+        $@"Local\OttoStart.{WindowsIdentity.GetCurrent().User?.Value ?? Environment.UserName}" +
+        (Environment.GetEnvironmentVariable(SuffixVariable) is { Length: > 0 } suffix ? "." + suffix : "");
 
     /// <summary>The mutex the running instance owns.</summary>
     public static string Mutex(string prefix) => prefix + ".Instance";

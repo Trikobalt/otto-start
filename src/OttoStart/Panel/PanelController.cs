@@ -228,8 +228,19 @@ public sealed class PanelController : IDisposable, IPanelCloser
         }
     }
 
-    /// <summary>The taskbar pin was clicked (host's ToggleRequested, already past the toggle-race guard).</summary>
-    public void Toggle() => Apply(_toggle.OnToggle(), "toggle");
+    /// <summary>
+    /// The taskbar pin was clicked, or the Start-button takeover fired (host's ToggleRequested, already past the toggle-race
+    /// guard). An open happens on the monitor at <paramref name="at"/> (physical pixels; null: under the cursor).
+    /// </summary>
+    public void Toggle((int X, int Y)? at = null)
+    {
+        if (_disposed)
+            return;
+        var command = _toggle.OnToggle();
+        if (command == PanelCommand.Show)
+            _openAt = at;
+        Apply(command, "toggle");
+    }
 
     /// <summary>
     /// The taskbar launcher started Otto Start to open the menu (DECISIONS 2026-10-17): open it on the monitor at
@@ -316,8 +327,14 @@ public sealed class PanelController : IDisposable, IPanelCloser
 
         // Row reduction (handoff §6) on the real layout, before the first frame is drawn.
         _panel.FitPinnedRows();
-        var focused = _panel.FocusSearch();
         var foreground = GetForegroundWindow() == _panel.Handle;
+        if (!foreground && ForceForeground())
+        {
+            foreground = true;
+            _log.Info("Panel activated through the foreground window's input queue (no foreground rights reached us)");
+        }
+
+        var focused = _panel.FocusSearch();
         var shown = Stopwatch.GetTimestamp();
         if (!foreground)
         {
@@ -328,6 +345,32 @@ public sealed class PanelController : IDisposable, IPanelCloser
 
         var phases = $"place {Ms(started, placed)}, show {Ms(placed, visible)}, activate {Ms(visible, active)}, focus {Ms(active, shown)}";
         TrackFirstFrame(signal, started, shown, phases, monitor, activated, foreground, focused, animate);
+    }
+
+    /// <summary>
+    /// Second try at activating the panel when Windows refused it: an open from the Start-button takeover comes through a
+    /// low-level hook, so the key or click went to another process and no foreground rights reached us (the launcher
+    /// passes its rights on; the hook can't). Attaching our input queue to the foreground window's thread for the call
+    /// lets the activation through. No input is injected. Returns whether the panel is now the foreground window.
+    /// </summary>
+    private bool ForceForeground()
+    {
+        var foregroundThread = GetWindowThreadProcessId(GetForegroundWindow(), out _);
+        var ownThread = GetCurrentThreadId();
+        var attached = foregroundThread != 0 && foregroundThread != ownThread && AttachThreadInput(ownThread, foregroundThread, true);
+        try
+        {
+            BringWindowToTop(_panel.Handle);
+            SetForegroundWindow(_panel.Handle);
+            _panel.Activate();
+        }
+        finally
+        {
+            if (attached)
+                AttachThreadInput(ownThread, foregroundThread, false);
+        }
+
+        return GetForegroundWindow() == _panel.Handle;
     }
 
     private void Hide(string reason)

@@ -74,10 +74,11 @@ public sealed class ResidentHost : IDisposable
     public ToggleGuard ToggleGuard { get; } = new();
 
     /// <summary>
-    /// The taskbar pin was clicked again (a second process signalled) and the toggle-race guard let it
-    /// through. Raised on the UI thread; the panel (PanelController) shows or hides.
+    /// The taskbar pin was clicked again (a second process signalled) or the Start-button takeover fired
+    /// (<see cref="RequestToggle"/>), and the toggle-race guard let it through. Raised on the UI thread with the point the
+    /// menu should open at (physical pixels; null: under the cursor); the panel (PanelController) shows or hides.
     /// </summary>
-    public event Action? ToggleRequested;
+    public event Action<(int X, int Y)?>? ToggleRequested;
 
     /// <summary>
     /// The system time or time zone changed (WM_TIMECHANGE). Raised on the UI thread after
@@ -189,18 +190,25 @@ public sealed class ResidentHost : IDisposable
         Log.Info("Stopped");
     }
 
-    private void OnSignaled()
+    private void OnSignaled() => RequestToggle("signal", null);
+
+    /// <summary>
+    /// UI thread: toggle the menu through the toggle-race guard (the launcher's signal, or the Start-button takeover:
+    /// lone Win, Ctrl+Esc, a click on Start; overrides round 3 #4). <paramref name="at"/>: where the menu opens (physical
+    /// pixels), or null for the monitor under the cursor.
+    /// </summary>
+    public void RequestToggle(string source, (int X, int Y)? at)
     {
         if (_disposed)
             return;
         if (!ToggleGuard.ShouldToggle())
         {
-            Log.Info("Toggle signal ignored (panel was just hidden by deactivation)");
+            Log.Info($"Toggle {source} ignored (panel was just hidden by deactivation)");
             return;
         }
 
-        Log.Info("Toggle requested");
-        ToggleRequested?.Invoke();
+        Log.Info(source == "signal" ? "Toggle requested" : $"Toggle requested ({source})");
+        ToggleRequested?.Invoke(at);
 
         // Opening the menu is also when we catch up on what events can't tell us.
         if (Model.NeedsReload)

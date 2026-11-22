@@ -27,7 +27,7 @@ public class ResidentHostTests
             var host = new ResidentHost(Dispatcher.CurrentDispatcher, instance, log, statePath);
             var toggles = 0;
             var exited = false;
-            host.ToggleRequested += () => toggles++;
+            host.ToggleRequested += _ => toggles++;
             host.ExitRequested += () => exited = true;
             host.Start();
 
