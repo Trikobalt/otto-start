@@ -1,36 +1,66 @@
-# Review — Layout round 3 (DECISIONS 2026-10-18), 2026-10-18
+# Review: round 3 (R1 e8bdcc2, R2 06f0164, R3 b4342df), 2026-11-21
 
-Scope: uncommitted working tree (19 files). `dotnet test`: all pass (Core 402, app 811). Build clean.
+Build clean (0 warnings). `dotnet test --filter "Category!=Integration"`: 430 Core + 931 App tests pass. Not run live (hooks are
+system-wide on Otto's desktop; nothing synthesized).
+
+**Verdict: approve with fixes.** No blocker in the filters, the swallow logic or hook lifetime. One major risk (dummy-key
+ordering) and one major robustness gap (activation fallback). Both are unverified live per STATUS, so fix then hand-test.
+
+## Findings
+
+1. **major** Takeover/StartKeyFilter.cs:313 (`OnWinDown` returns `InjectDummy`), StartButtonHooks.cs:169. The dummy key is
+   injected from inside the hook while the Win *down* is still being processed. A SendInput made inside an LL hook is
+   handled before the event being hooked finishes (the order AutoHotkey relies on for its mask key). The shell then sees
+   dummy down, dummy up, Win down, Win up: the dummy is not between Win down and Win up, so Windows' Start menu can still
+   open at the Win up, on top of Otto Start. Fix: inject at the lone Win *up* instead. In `OnWinUp`, when `lone`, return
+   `new HookDecision(false, InjectDummy: true, Toggle: LoneWin)`; remove `InjectDummy` from `OnWinDown`. The hook already
+   injects before returning `CallNextHookEx`, so the shell sees Win down, dummy, Win up. Update `StartKeyFilterTests`
+   (the dummy moves from the down to the lone up; none on a shortcut up). Hand-test: tap Win, confirm the real Start never
+   flashes; Win+E, Win+X, Win+D still work.
+2. **major** PanelController.cs:~350 `ForceForeground`. On the question you asked: the tagged dummy at Win down would not
+   help. SendInput goes to the foreground app's queue, and the foreground rule asks whether *this* process got the last
+   input, so it grants Otto Start nothing. `AttachThreadInput` to the foreground thread is a legitimate, widely used
+   route and should stay first. Gap: it fails when the foreground window is elevated (UIPI; `attached` false) and
+   occasionally on 11. Then the panel shows without focus; Esc and deactivation can't close it (the log line says so).
+   Fix: if still not foreground, send a tagged Alt tap with a tagged VK 0xE8 between (down Alt, down 0xE8, up 0xE8,
+   up Alt; use `InjectedInput`, extend it with `SendAltTap`), then call `SetForegroundWindow` again. Alt alone would
+   open the foreground app's menu bar, hence the key between. Only when no Win key is held. Log which step worked.
+   Do not use SPI_SETFOREGROUNDLOCKTIMEOUT (global side effect).
+3. **minor** StartButtonHooks.cs:81. If `_ready.Wait(5 s)` times out, `TryInstall` returns null but the thread may later
+   install both hooks and run forever with no owner. Fix: on timeout set a `_cancelled` flag the thread checks after
+   `SetWindowsHookEx` (unhook and return), and post WM_QUIT once `_threadId` is known.
+4. **minor** StartKeyFilter.cs:361. A mouse press (or wheel) while Win is held does not mark a combination, so Win+click
+   then release toggles Otto Start; Windows does not open Start there. Fix: in the mouse hook, call a new
+   `StartKeyFilter.OnMouseDown()` that sets `_combination` when `IsWinHeld` (hook thread, same as the key filter), plus a test.
+5. **minor** StartButtonHooks.cs:167,194. `Marshal.PtrToStructure` boxes on every key and every mouse move (up to 1 kHz) in
+   a system-wide callback; GC pauses on a Highest-priority thread add input latency. Fix: read through an `unsafe` pointer
+   (`*(MsLlHookStruct*)lParam`), or `Marshal.PtrToStructure(lParam, ref existing)`.
+6. **minor** Theme/Controls.xaml:660-710. The toggle knob slides in 90 ms regardless of
+   `SystemParameters.ClientAreaAnimation`. Fix: bind the duration (or skip the storyboard) when animations are off.
+   Check high contrast on the knob and track in the same pass.
+7. **minor** SettingsWindowController / StartupRegistration.cs:36. `IsEnabled` reads the Run value only. Task Manager's
+   Startup "Disable" writes `StartupApproved\Run` and leaves the Run value, so the toggle shows On while Windows will not
+   start the app (the doc comment claims otherwise). Fix: also read `HKCU\...\Explorer\StartupApproved\Run`
+   (`OttoStart` binary, first byte odd = disabled) and show Off; writing On removes that value (or sets it to 0x02).
+8. **minor** Takeover/StartKeyFilter.cs:337. After a missed Esc up (elevated window), a new Ctrl+Esc is read as a repeat
+   of the swallowed Esc and swallowed without toggling once. Self-heals on the next press. Accept and document, or
+   clear `_escSwallowed` when Ctrl was released since (track Ctrl up).
 
 ## Checked, no defect found
-- **PanelPlacement:** `left = clear.Left + gap` for bottom/top/no taskbar, right taskbar unchanged; uses the clear area,
-  so negative-coordinate monitors, a work area offset by an app bar, and auto-hide taskbars (thickness taken off the
-  clear area) all hold. Width cap 94 % keeps the right edge inside the clear area (e.g. 1280 px @200 %: 16 + 1203 =
-  1219 < 1280). Height `monitor.Height * 3 / 4` is integer, rounds down, then capped at clear − 2 × gap and ≥ 0. Shadow
-  rect is intersected with the clear area, so the left-side shadow is cut at the screen edge.
-- **Scrollbar overlay (`Theme/Controls.xaml`):** the 18 px right padding is a margin on the content (`BodyPadding`), not
-  on the ScrollViewer, so the 8 px bar covers only panel x 796–804. Rightmost content edge is 786 (tiles 785 with the
-  1 px margin); the largest outward overhang anywhere in the body is the focus ring (−4 → 790) and the drop line's −1
-  (→ 786); nothing reaches the bar (≥ 6 px clear). No horizontal negative margins elsewhere in the body (FolderPanelMargin
-  and RowListMargin are vertical; NewDot/MiniGrid stay within their tile). Hit-testing: the bar's page buttons cover
-  only padding, same as before. Only two users of the style: BodyScroller (Pinned/Newly installed/All tree) and
-  SearchScroller, both with `BodyPadding` content; popups do not use it. `InVisiblePart`'s ViewportWidth now includes
-  the bar strip, which only contains padding — harmless.
-- **Other 6/680 assumptions:** none left in src (grep for 680, Columns, 6-column comments). Drag drop math is
-  per-tile relative X, column-count independent. NavLayout uses 8 for Pinned and Folder; navigator scaling is generic.
-  Popups near the left edge are clamped by PopupPlacement (existing test). Animation origin is the centre, unaffected.
-- **Show all threshold 16:** `CollapsedCount` only; tests shifted to the new boundary.
-- **Tests:** meaningful — placement covers every edge, rounding, cap-where-half-fit, left-to-clear-area; the scroller
-  test measures the real style and fails without the overlay (95 pitch); navigator has real 8↔3 cases.
+- Swallow pairing: Win and modifier events are never swallowed; Esc down/up and click down/up are paired by flags
+  (`_escSwallowed`, `_swallowUp`) that outlive map changes and hook removal. Tagged input passes untouched. Ctrl+Shift+Esc,
+  Win+Esc, Alt+Esc and right-click pass. Only left-down inside the cached Start rect is taken.
+- Hook thread: callbacks do no UIA, locking or file I/O; logging goes to the thread pool; the toggle only
+  `Dispatcher.BeginInvoke`s. The locator publishes an immutable map through `Volatile` (safe). Hooks are unhooked on the
+  owning thread; `Dispose` is idempotent; the OS removes hooks if the process dies.
+- Coordinates: the manifest is PerMonitorV2, so LL mouse points and UIA rects are both physical pixels.
+- Toggle guard: Win up and Start click go through `RequestToggle`, so a deactivation-then-toggle race is ignored as designed.
+- Settings store: tolerant parse, clamp, atomic temp-and-move, corrupt file gives defaults. `AppSettings` raises the
+  takeover event only on change. Restore defaults keeps the sign-in toggle. One settings window (activate or restore).
+- Row reduction and `StickyStack` are pure, correct at the edges (rows floor at 1, offset clamped). Tab order ends at the
+  strip, so Shift+Tab from Search lands on Power.
 
-## Findings (all low, none blocking)
-1. **Theme/Controls.xaml:144** — the overlay is only safe because `BodyPadding` right (18) ≥ bar (8) + focus-ring
-   overhang (4); nothing enforces that coupling — if BodyPadding is ever reduced below ~13, focus rings/last-column
-   tiles slide under the bar. Suggest one assertion in `BodyScroller_EightColumnGrid_96DipPitch_*`: the grid's right
-   edge + 4 ≤ the bar's left edge.
-2. **Folder panel labels (informational, for Otto's live look):** the open folder's grid is 768 − 32 padding = 736 /
-   8 = 92 pitch, label width 92 − 2 − 8 = 82 DIPs (main grid 86); not covered by `ScalingTests` lines. More names will
-   end in "…" in folders than in the main grid. Matches the decision (both grids 8 columns), so no change required.
-
-## Verdict
-**approve** (ship). Finding 1 is an optional hardening test.
+## Tests
+Pure helpers cover the key filter (repeat, missed up, shortcuts, Ctrl+Esc variants), the click filter, the map, the settings
+store (corrupt, clamp) and row reduction. Missing: Win+mouse (finding 4), the dummy at the up (finding 1), hook lifecycle
+(timeout, double Dispose); the last needs the `IStartButtonHooks` seam, which exists.
