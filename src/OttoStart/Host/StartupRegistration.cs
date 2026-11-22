@@ -28,6 +28,13 @@ public sealed class StartupRegistration
     /// <summary>Whether the Run value points at this exe.</summary>
     public bool IsRegistered => string.Equals(_runKey.GetValue(ValueName), Command, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Whether any Run value <c>OttoStart</c> exists (the settings toggle's state: Otto Start starts at sign-in, whichever
+    /// copy the value points at; Task Manager's Startup tab can switch it off behind our back, so it is read from the
+    /// registry each time).
+    /// </summary>
+    public bool IsEnabled => !string.IsNullOrEmpty(_runKey.GetValue(ValueName));
+
     /// <summary>Writes (or overwrites) the Run value. Returns false on a registry error.</summary>
     public bool Register(Logger log)
     {

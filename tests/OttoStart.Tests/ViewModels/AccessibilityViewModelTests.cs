@@ -130,7 +130,7 @@ public class AccessibilityViewModelTests
         Assert.Equal([NavZone.ShowAll, NavZone.Pinned, NavZone.NewlyInstalled, NavZone.ExpandAll, NavZone.All], layout.Sections.Select(s => s.Zone));
         Assert.Equal(32, layout.Find(NavZone.Pinned)!.Count); // collapsed: what the grid shows
         Assert.Equal(8, layout.Find(NavZone.Pinned)!.Columns);
-        Assert.Equal(3, layout.Find(NavZone.NewlyInstalled)!.Columns);
+        Assert.Equal(4, layout.Find(NavZone.NewlyInstalled)!.Columns); // floor(8 / 2)
         // The tree: folders and apps A→Z together (DECISIONS 2026-10-17): "new", the Office folder (collapsed), "p1", ...
         var tree = layout.Find(NavZone.All)!;
         Assert.Equal("new", Assert.IsType<ListAppViewModel>(tree.Items[0]).AppId);

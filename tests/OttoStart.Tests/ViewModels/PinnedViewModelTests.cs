@@ -98,6 +98,64 @@ public class PinnedViewModelTests
     }
 
     [Theory]
+    [InlineData(8, 4, 32)]
+    [InlineData(6, 3, 18)]
+    [InlineData(4, 1, 4)]
+    [InlineData(7, 5, 35)]
+    public void Layout_ColumnsTimesRows_IsWhatShowsBeforeShowAll(int columns, int rows, int collapsed)
+    {
+        var ids = Ids(40);
+        var vm = NewViewModel();
+        vm.Update(Pinned(ids), Inventory(ids), isReady: true);
+
+        vm.SetLayout(columns, rows);
+
+        Assert.Equal(columns, vm.Columns);
+        Assert.Equal(collapsed, vm.CollapsedCount);
+        Assert.Equal(collapsed, vm.Tiles.Count);
+        Assert.True(vm.HasMore);
+        vm.ShowAll = true;
+        Assert.Equal(40, vm.Tiles.Count);
+    }
+
+    [Fact]
+    public void Layout_ShowAllButtonOnlyWhenPinsAreHidden_AndFollowsTheSettings()
+    {
+        var ids = Ids(20);
+        var vm = NewViewModel();
+        vm.Update(Pinned(ids), Inventory(ids), isReady: true);
+        Assert.False(vm.HasMore); // 20 fit in 8 x 4
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        vm.SetLayout(6, 3); // 18 shown, 2 hidden
+
+        Assert.True(vm.HasMore);
+        Assert.Contains(nameof(PinnedViewModel.HasMore), changed);
+        Assert.Equal(18, vm.Tiles.Count);
+
+        vm.ShowAll = true;
+        vm.SetLayout(8, 4); // everything fits again: Show less switches off
+        Assert.False(vm.HasMore);
+        Assert.False(vm.ShowAll);
+        Assert.Equal(20, vm.Tiles.Count);
+    }
+
+    [Fact]
+    public void Layout_SameValues_ChangeNothing()
+    {
+        var ids = Ids(40);
+        var vm = NewViewModel();
+        vm.Update(Pinned(ids), Inventory(ids), isReady: true);
+        vm.ShowAll = true;
+
+        vm.SetLayout(8, 4);
+
+        Assert.True(vm.ShowAll);
+        Assert.Equal(40, vm.Tiles.Count);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(32)]

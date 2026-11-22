@@ -4,7 +4,7 @@ using Forms = System.Windows.Forms;
 namespace OttoStart.Host;
 
 /// <summary>
-/// The notification-area icon with an "Exit" item (DECISIONS 2026-10-12 "Quit via system tray icon").
+/// The notification-area icon with "Settings..." and "Exit" items (DECISIONS 2026-10-12 "Quit via system tray icon").
 /// WinForms <see cref="Forms.NotifyIcon"/>: part of the Windows Desktop runtime we already ship with,
 /// no extra package. Its messages are pumped by the WPF dispatcher. Create and dispose on the UI thread;
 /// dispose removes the icon from the tray at once.
@@ -15,9 +15,10 @@ public sealed class TrayIcon : IDisposable
     private readonly Forms.ContextMenuStrip _menu;
     private readonly Icon? _ownedIcon;
 
-    public TrayIcon(Action onExit)
+    public TrayIcon(Action onSettings, Action onExit)
     {
         _menu = new Forms.ContextMenuStrip();
+        _menu.Items.Add("Settings…", null, (_, _) => onSettings());
         _menu.Items.Add("Exit", null, (_, _) => onExit());
         _ownedIcon = Environment.ProcessPath is { } exe ? TryExtractIcon(exe) : null;
         _icon = new Forms.NotifyIcon

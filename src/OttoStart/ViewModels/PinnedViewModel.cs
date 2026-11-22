@@ -33,8 +33,9 @@ namespace OttoStart.ViewModels;
 /// </summary>
 public sealed class PinnedViewModel : ObservableObject
 {
-    /// <summary>Entries shown while collapsed: up to four rows of the 8-column grid (DECISIONS 2026-10-18); the grid only takes the rows its tiles fill.</summary>
-    public const int CollapsedCount = 32;
+    /// <summary>Default grid: 8 columns, 4 rows before "Show all" (settings defaults).</summary>
+    public const int DefaultColumns = 8;
+    public const int DefaultRows = 4;
 
     /// <summary>Icon sizes in DIPs: grid tiles, open-folder panel tiles, folder-tile preview cells (IconCache.DipSizes).</summary>
     public const double TileIconSize = 34;
@@ -54,6 +55,8 @@ public sealed class PinnedViewModel : ObservableObject
     private PinnedFolderViewModel? _hintFolder;
     private Dictionary<Guid, IPinnedTileViewModel> _byKey = [];
     private IReadOnlyList<IPinnedTileViewModel> _entries = [];
+    private int _columns = DefaultColumns;
+    private int _visibleRows = DefaultRows;
     private bool _showAll;
     private bool _isEmpty;
     private PinnedFolderViewModel? _openFolder;
@@ -82,6 +85,48 @@ public sealed class PinnedViewModel : ObservableObject
 
     /// <summary>Every visible entry, in order (the grid shows <see cref="Tiles"/>).</summary>
     public IReadOnlyList<IPinnedTileViewModel> Entries => _entries;
+
+    /// <summary>Grid columns (the Pinned columns setting, 4 to 8); the grid has fixed 106 DIP columns.</summary>
+    public int Columns
+    {
+        get => _columns;
+        private set => Set(ref _columns, value);
+    }
+
+    /// <summary>Rows shown while collapsed: the setting "Pinned rows before Show all" (R2 lowers it on small screens).</summary>
+    public int VisibleRows
+    {
+        get => _visibleRows;
+        private set => Set(ref _visibleRows, value);
+    }
+
+    /// <summary>Entries shown while collapsed: <see cref="Columns"/> × <see cref="VisibleRows"/>; the grid only takes the rows its tiles fill.</summary>
+    public int CollapsedCount => Columns * VisibleRows;
+
+    /// <summary>
+    /// Applies the layout settings (read each time the menu opens): column count and collapsed rows. Re-slices the grid
+    /// and updates <see cref="HasMore"/> (the Show all button) when they changed.
+    /// </summary>
+    public void SetLayout(int columns, int visibleRows)
+    {
+        columns = Math.Max(1, columns);
+        visibleRows = Math.Max(1, visibleRows);
+        if (columns == _columns && visibleRows == _visibleRows)
+            return;
+        var hadMore = HasMore;
+        Columns = columns;
+        VisibleRows = visibleRows;
+        if (hadMore != HasMore)
+            OnPropertyChanged(nameof(HasMore));
+        if (!HasMore && _showAll)
+        {
+            _showAll = false;
+            OnPropertyChanged(nameof(ShowAll));
+            OnPropertyChanged(nameof(ToggleLabel));
+        }
+
+        ApplySlice();
+    }
 
     /// <summary>The tiles in the grid: the first <see cref="CollapsedCount"/> entries, or all while <see cref="ShowAll"/>.</summary>
     public ObservableCollection<IPinnedTileViewModel> Tiles { get; } = [];

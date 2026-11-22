@@ -1,6 +1,7 @@
 using System.Windows.Input;
 using OttoStart.Core.Inventory;
 using OttoStart.Core.Search;
+using OttoStart.Core.Settings;
 using OttoStart.Core.State;
 
 namespace OttoStart.ViewModels;
@@ -77,7 +78,21 @@ public sealed class PanelViewModel : ObservableObject
     /// <summary>Enter in the search field: launches the first search result (if searching and there is one).</summary>
     public ICommand LaunchFirstResultCommand { get; }
 
-    /// <summary>Panel width in DIPs: min(884, 94% of the clear area) on the panel's monitor.</summary>
+    /// <summary>
+    /// Applies the layout settings (the controller calls this every time the menu opens, before placing it): Pinned columns
+    /// and rows, and the Newly installed cell count. Rebuilds Newly installed when its cell count changed.
+    /// </summary>
+    public void ApplySettings(Settings settings)
+    {
+        settings = settings.Clamped();
+        Pinned.SetLayout(settings.PinnedColumns, settings.PinnedRowsMax);
+        if (NewlyInstalled.Columns == settings.NewlyInstalledCells)
+            return;
+        NewlyInstalled.Columns = settings.NewlyInstalledCells;
+        NewlyInstalled.Update(_state, _inventory, _isReady, _clock);
+    }
+
+    /// <summary>Panel width in DIPs: pinned columns × 106 + 36, capped at the clear area − 16, on the panel's monitor.</summary>
     public double PanelWidth
     {
         get => _panelWidth;
@@ -85,7 +100,7 @@ public sealed class PanelViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Panel height in DIPs: fixed at 75 % of the monitor's height (capped at the clear area − 16), whatever the content;
+    /// Panel height in DIPs: fixed at the menu height % of the work area (capped at the clear area − 16), whatever the content;
     /// the body scrolls.
     /// </summary>
     public double PanelHeight

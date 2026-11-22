@@ -27,8 +27,7 @@ public static class ThemeResources
     public const string HighContrastSet = "HighContrast";
 
     /// <summary>
-    /// The colour tokens and the system colour each one becomes in high contrast. Text is WindowText on Window; the dimmest
-    /// token (Ink42: disabled menu items, the search result folder line) is GrayText. Hover and fill tints become the
+    /// The colour tokens and the system colour each one becomes in high contrast. Text is WindowText on Window. Hover and fill tints become the
     /// window colour and every line is WindowText. Hover (and a folder tile's open state) is a Highlight background with
     /// HighlightText (DECISIONS "High-contrast hover"; text via <c>HoverTextBrush</c> and Panel.ItemText). The accent (New
     /// dot and tag, drag line, merge outline, Save, Reset, rename border, drag hint) and the focus outline are Highlight,
@@ -52,8 +51,6 @@ public static class ThemeResources
         ["Ink65"] = () => SystemColors.WindowTextColor,
         ["Ink60"] = () => SystemColors.WindowTextColor,
         ["Ink50"] = () => SystemColors.WindowTextColor,
-        ["Ink45"] = () => SystemColors.WindowTextColor,
-        ["Ink42"] = () => SystemColors.GrayTextColor,
         ["InkHover"] = () => SystemColors.HighlightTextColor,
         ["OnIcon"] = () => SystemColors.HighlightTextColor,
         ["HoverInk"] = () => SystemColors.HighlightTextColor,

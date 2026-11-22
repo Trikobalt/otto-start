@@ -32,9 +32,7 @@
     <Color x:Key="Ink68Color">#ADE9ECF2</Color>                <!-- folder counts -->
     <Color x:Key="Ink65Color">#A6E9ECF2</Color>                <!-- header text buttons -->
     <Color x:Key="Ink60Color">#99E9ECF2</Color>                <!-- date text, "Original name" -->
-    <Color x:Key="Ink50Color">#80E9ECF2</Color>                <!-- search icon, placeholder -->
-    <Color x:Key="Ink45Color">#7FE9ECF2</Color>                <!-- search results label (dimmest allowed: 4.54:1; DECISIONS 2026-10-14) -->
-    <Color x:Key="Ink42Color">#7FE9ECF2</Color>                <!-- search result folder line (dimmest allowed: 4.54:1; DECISIONS 2026-10-14) -->
+    <Color x:Key="Ink50Color">#80E9ECF2</Color>                <!-- search icon, placeholder, search results label and folder line, disabled menu items: the dimmest text allowed (4.59:1; round 3 removed Ink45 and Ink42) -->
     <Color x:Key="InkHoverColor">#FFFFFF</Color>               <!-- menu item text on hover (Right-click menu) -->
     <Color x:Key="OnIconColor">#0B0D12</Color>                 <!-- text on accent buttons and icon placeholders -->
     <Color x:Key="HoverInkColor">#E9ECF2</Color>               <!-- = Ink: header text buttons, Close and power glyph on hover (HighlightText in high contrast) -->
@@ -80,8 +78,6 @@
     <SolidColorBrush x:Key="Ink65Brush" Color="{StaticResource Ink65Color}" po:Freeze="True" />
     <SolidColorBrush x:Key="Ink60Brush" Color="{StaticResource Ink60Color}" po:Freeze="True" />
     <SolidColorBrush x:Key="Ink50Brush" Color="{StaticResource Ink50Color}" po:Freeze="True" />
-    <SolidColorBrush x:Key="Ink45Brush" Color="{StaticResource Ink45Color}" po:Freeze="True" />
-    <SolidColorBrush x:Key="Ink42Brush" Color="{StaticResource Ink42Color}" po:Freeze="True" />
     <SolidColorBrush x:Key="InkHoverBrush" Color="{StaticResource InkHoverColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="OnIconBrush" Color="{StaticResource OnIconColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="HoverInkBrush" Color="{StaticResource HoverInkColor}" po:Freeze="True" />

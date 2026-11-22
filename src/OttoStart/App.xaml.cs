@@ -4,9 +4,11 @@ using System.Windows;
 using System.Windows.Threading;
 using OttoStart.Actions;
 using OttoStart.Core.Inventory;
+using OttoStart.Core.Settings;
 using OttoStart.Host;
 using OttoStart.Icons;
 using OttoStart.Panel;
+using OttoStart.Preferences;
 using OttoStart.Theme;
 using OttoStart.ViewModels;
 
@@ -30,6 +32,12 @@ public partial class App : Application
 
     /// <summary>The resident host (null for --icon-dump).</summary>
     internal ResidentHost? Host { get; private set; }
+
+    /// <summary>The settings in force (null for --icon-dump). R3 subscribes to <c>ReplaceStartButtonChanged</c>.</summary>
+    internal AppSettings? Settings { get; private set; }
+
+    /// <summary>Opens (or activates) the settings window; null for --icon-dump.</summary>
+    internal SettingsWindowController? SettingsWindow { get; private set; }
 
     /// <summary>The menu panel, created hidden at start-up and toggled by the host (null for --icon-dump).</summary>
     internal PanelController? Panel { get; private set; }
@@ -84,9 +92,16 @@ public partial class App : Application
         SystemParameters.StaticPropertyChanged += OnSystemParameterChanged;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
+        Settings = new AppSettings(new SettingsStore(SettingsStore.DefaultPath), Log);
+        Settings.Changed += s => Log.Info($"Settings changed: {SettingsStore.Describe(s)}");
+        Log.Info($"Settings: {SettingsStore.Describe(Settings.Current)}");
+        SettingsWindow = new SettingsWindowController(Settings, new StartupRegistration(new RegistryRunKey(), Environment.ProcessPath!), Log);
+
         Host = new ResidentHost(Dispatcher, Instance, Log);
+        Host.SettingsRequested += SettingsWindow.Show;
         Host.ExitRequested += () =>
         {
+            SettingsWindow.Close();
             Panel?.Dispose();
             Shutdown(0);
         };
@@ -107,7 +122,8 @@ public partial class App : Application
             TimeProvider.System);
         // Popups: state changes go through the model (saved, every view refreshed); actions close the panel when done.
         var popupActions = new PopupActions(host.Model, host.Actions, Log);
-        Panel = new PanelController(host.ToggleGuard, Log, () => host.LastSignalTimestamp, body, new PopupViewModel(popupActions));
+        Panel = new PanelController(host.ToggleGuard, Log, () => host.LastSignalTimestamp, body, new PopupViewModel(popupActions),
+            () => Settings.Current);
         popupActions.Panel = Panel;
         Host.ToggleRequested += Panel.Toggle;
         Host.TimeChanged += body.InvalidateDate;

@@ -1,3 +1,4 @@
+using OttoStart.Core.Settings;
 using OttoStart.Panel;
 
 namespace OttoStart.Tests.Panel;
@@ -19,12 +20,12 @@ public class PanelPlacementTests
         Assert.Equal(884, g.PanelWidth);
         Assert.Equal(8, g.Left); // 8 from the left edge, not centred
         Assert.Equal(1384, g.Anchor); // 1392 − 8
-        Assert.Equal(1080, g.HeightPx); // 75 % of the 1440 monitor
-        Assert.Equal(1080, g.PanelHeight);
+        Assert.Equal(1044, g.HeightPx); // 75 % of the 1392 work area (not of the monitor)
+        Assert.Equal(1044, g.PanelHeight);
         Assert.False(g.AnchoredAtTop);
         Assert.Equal(16, g.SlideFrom);
 
-        Assert.Equal(new PixelRect(8, 304, 892, 1384), g.PanelRect);
+        Assert.Equal(new PixelRect(8, 340, 892, 1384), g.PanelRect);
     }
 
     [Theory]
@@ -40,23 +41,101 @@ public class PanelPlacementTests
         Assert.Equal(panelPx, g.WidthPx);
         Assert.Equal(884, g.PanelWidth, 3);
         Assert.Equal(height - bar - gapPx, g.Anchor);
-        Assert.Equal(height * 3 / 4, g.HeightPx); // the fixed height is 75 % of the monitor in physical pixels at any scale
-        Assert.Equal(height * 3 / 4 / scale, g.PanelHeight, 6);
+        var expectedHeight = (int)Math.Round((height - bar) * 0.75); // 75 % of the work area in physical pixels at any scale
+        Assert.Equal(expectedHeight, g.HeightPx);
+        Assert.Equal(expectedHeight / scale, g.PanelHeight, 6);
         Assert.Equal(gapPx, g.Left); // the 8 DIP gap from the left edge, in pixels
         Assert.Equal((int)Math.Round(16 * scale), g.SlidePx);
     }
 
     [Fact]
-    public void NarrowWorkArea_UsesNinetyFourPercent()
+    public void NarrowWorkArea_WidthCappedAtTheWorkAreaMinus16Dips()
     {
-        // 1280 px at 200 % is 640 DIPs wide: 94 % = 601.6 DIPs (1203 px) < 884.
+        // 1280 px at 200 % is 640 DIPs wide: 884 does not fit, so the panel is 640 - 16 = 624 DIPs (1248 px).
         var monitor = new PixelRect(0, 0, 1280, 800);
         var g = PanelPlacement.Compute(monitor, new PixelRect(0, 0, 1280, 704), new PixelRect(0, 704, 1280, 800), 2.0);
 
-        Assert.Equal(1203, g.WidthPx);
-        Assert.Equal(601.5, g.PanelWidth);
+        Assert.Equal(1248, g.WidthPx);
+        Assert.Equal(624, g.PanelWidth);
         Assert.Equal(16, g.Left); // 8 DIPs from the left
-        Assert.True(g.PanelRect.Right <= 1280 - 16); // still clear of the right edge
+        Assert.Equal(1280 - 16, g.PanelRect.Right); // 8 DIPs clear of the right edge
+    }
+
+    [Theory]
+    [InlineData(4, 460)]
+    [InlineData(5, 566)]
+    [InlineData(6, 672)]
+    [InlineData(7, 778)]
+    [InlineData(8, 884)]
+    public void Width_IsColumnsTimes106Plus36(int columns, int width)
+    {
+        var g = PanelPlacement.Compute(Monitor, Work, BottomBar, 1.0, new Settings { PinnedColumns = columns });
+
+        Assert.Equal(width, g.WidthPx);
+        Assert.Equal(width, PanelPlacement.WidthFor(columns));
+        Assert.Equal(8, g.Left);
+    }
+
+    [Fact]
+    public void Width_AtHighScale_ScalesTheColumns()
+    {
+        var g = PanelPlacement.Compute(Monitor, Work, BottomBar, 1.5, new Settings { PinnedColumns = 6 });
+
+        Assert.Equal(1008, g.WidthPx); // 672 DIPs
+        Assert.Equal(672, g.PanelWidth, 6);
+    }
+
+    [Theory]
+    [InlineData(50, 696)]
+    [InlineData(75, 1044)]
+    [InlineData(90, 1253)] // 1252.8
+    public void Height_IsThePercentOfTheWorkArea(int percent, int height)
+    {
+        var g = PanelPlacement.Compute(Monitor, Work, BottomBar, 1.0, new Settings { MenuHeightPercent = percent });
+
+        Assert.Equal(height, g.HeightPx);
+        Assert.Equal(1384, g.PanelRect.Bottom);
+    }
+
+    [Fact]
+    public void Centered_BottomTaskbar_CentresInTheClearArea()
+    {
+        var g = PanelPlacement.Compute(Monitor, Work, BottomBar, 1.0, new Settings { Position = MenuPosition.Center });
+
+        Assert.Equal((2560 - 884) / 2, g.Left);
+        Assert.Equal(1384, g.Anchor);
+    }
+
+    [Fact]
+    public void Centered_SideTaskbars_CentreInTheClearAreaToo()
+    {
+        var centred = new Settings { Position = MenuPosition.Center, PinnedColumns = 6 }; // 672 wide
+        var left = PanelPlacement.Compute(Monitor, new PixelRect(62, 0, 2560, 1440), new PixelRect(0, 0, 62, 1440), 1.0, centred);
+        var right = PanelPlacement.Compute(Monitor, new PixelRect(0, 0, 2498, 1440), new PixelRect(2498, 0, 2560, 1440), 1.0, centred);
+
+        Assert.Equal(62 + (2498 - 672) / 2, left.Left);
+        Assert.Equal((2498 - 672) / 2, right.Left);
+        Assert.Equal(1432, left.Anchor);
+    }
+
+    [Fact]
+    public void Centered_TopTaskbar_StillHangsBelowIt()
+    {
+        var g = PanelPlacement.Compute(Monitor, new PixelRect(0, 48, 2560, 1440), new PixelRect(0, 0, 2560, 48), 1.0,
+            new Settings { Position = MenuPosition.Center });
+
+        Assert.Equal(838, g.Left);
+        Assert.Equal(56, g.Anchor);
+        Assert.True(g.AnchoredAtTop);
+    }
+
+    [Fact]
+    public void OutOfRangeSettings_AreClampedBeforeUse()
+    {
+        var g = PanelPlacement.Compute(Monitor, Work, BottomBar, 1.0, new Settings { PinnedColumns = 20, MenuHeightPercent = 200 });
+
+        Assert.Equal(884, g.WidthPx);
+        Assert.Equal(1253, g.HeightPx);
     }
 
     [Fact]
@@ -77,7 +156,7 @@ public class PanelPlacementTests
 
         Assert.Equal(-1920 + 8, g.Left);
         Assert.Equal(824, g.Anchor);
-        Assert.Equal(810, g.HeightPx); // 75 % of the 1080 monitor
+        Assert.Equal(774, g.HeightPx); // 75 % of the 1032 work area
     }
 
     [Theory]
@@ -90,7 +169,7 @@ public class PanelPlacementTests
         Assert.Equal(TaskbarEdge.Bottom, g.Edge);
         Assert.Equal(new PixelRect(0, 0, 2560, 1392), g.ClearArea);
         Assert.Equal(1384, g.Anchor);
-        Assert.Equal(1080, g.HeightPx);
+        Assert.Equal(1044, g.HeightPx); // 75 % of the clear area, which keeps the taskbar space free
     }
 
     [Fact]
@@ -125,8 +204,8 @@ public class PanelPlacementTests
         Assert.Equal(-16, g.SlideFrom);
         Assert.Equal(8, g.Left);
         Assert.Equal(56, g.Anchor);
-        Assert.Equal(new PixelRect(8, 56, 892, 1136), g.PanelRect);
-        Assert.Equal(new PixelRect(8, 40, 892, 1136), g.PanelWindowRect); // slide strip above
+        Assert.Equal(new PixelRect(8, 56, 892, 1100), g.PanelRect);
+        Assert.Equal(new PixelRect(8, 40, 892, 1100), g.PanelWindowRect); // slide strip above
     }
 
     [Fact]
@@ -161,16 +240,17 @@ public class PanelPlacementTests
         Assert.Equal(expected, PanelPlacement.EdgeOf(Monitor, new PixelRect(left, top, right, bottom)));
 
     [Theory]
-    [InlineData(1440, 1392, 1080)] // this machine: 75 % of the monitor
-    [InlineData(2160, 2112, 1620)] // tall 4K monitor
-    [InlineData(1441, 1393, 1080)] // 1080.75: rounded down to whole pixels
-    [InlineData(1442, 1394, 1081)] // 1081.5: rounded down
-    [InlineData(768, 720, 576)]    // small laptop: still 75 %
-    [InlineData(1080, 1000, 810)]  // a thick taskbar that still leaves room: 75 %
-    [InlineData(1080, 800, 784)]   // 75 % (810) doesn't fit: capped at work area − 16 (half would have fitted)
-    [InlineData(600, 300, 284)]    // tall taskbar / short work area: capped at work area − 16
+    [InlineData(1440, 1392, 1044)] // this machine: 75 % of the work area
+    [InlineData(2160, 2112, 1584)] // tall 4K monitor
+    [InlineData(1441, 1393, 1045)] // 1044.75: rounded
+    [InlineData(1442, 1394, 1046)] // 1045.5: rounded (to even)
+    [InlineData(768, 720, 540)]    // small laptop
+    [InlineData(1080, 1000, 750)]  // a thick taskbar
+    [InlineData(1080, 800, 600)]
+    [InlineData(600, 300, 225)]    // tall taskbar / short work area
+    [InlineData(300, 60, 44)]      // 45 would not leave 8 above and below: capped at work area - 16
     [InlineData(400, 10, 0)]       // degenerate work area: never negative
-    public void FixedHeight_75PercentOfTheMonitor_CappedAtTheWorkAreaMinus16(int monitorHeight, int workHeight, int expected)
+    public void Height_75PercentOfTheWorkArea_CappedAtTheWorkAreaMinus16(int monitorHeight, int workHeight, int expected)
     {
         var monitor = new PixelRect(0, 0, 1920, monitorHeight);
         var g = PanelPlacement.Compute(monitor, new PixelRect(0, 0, 1920, workHeight),
@@ -186,37 +266,39 @@ public class PanelPlacementTests
     [InlineData(1.25)]
     [InlineData(1.5)]
     [InlineData(2.0)]
-    public void FixedHeight_IsTheSameShareOfTheMonitorAtEveryScale(double scale)
+    public void Height_IsTheSameShareOfTheWorkAreaAtEveryScale(double scale)
     {
-        // 1920x1080 with a 48 DIP taskbar: the panel is 810 physical pixels at any scale; only the DIP value changes.
+        // 1920x1080 with a 48 DIP taskbar: 75 % of what is left above the taskbar, in physical pixels at any scale.
         var bar = (int)Math.Round(48 * scale);
         var monitor = new PixelRect(0, 0, 1920, 1080);
         var g = PanelPlacement.Compute(monitor, new PixelRect(0, 0, 1920, 1080 - bar), new PixelRect(0, 1080 - bar, 1920, 1080), scale);
 
-        Assert.Equal(810, g.HeightPx);
-        Assert.Equal(810 / scale, g.PanelHeight, 6);
+        var expected = (int)Math.Round((1080 - bar) * 0.75);
+        Assert.Equal(expected, g.HeightPx);
+        Assert.Equal(expected / scale, g.PanelHeight, 6);
         Assert.Equal(1080 - bar - (int)Math.Round(8 * scale), g.PanelRect.Bottom);
     }
 
     [Fact]
-    public void FixedHeight_SmallMonitorAtHighScale_CappedInPixels()
+    public void Height_SmallWorkAreaAtHighScale_CappedInPixels()
     {
-        // 1366x768 at 200 % with a 400 px taskbar: 75 % = 576 px, but the work area leaves 368 − 2 × 16 px = 336.
+        // 1366x768 at 200 % with a work area 100 px tall: 75 % = 75 px, but the work area leaves 100 - 2 x 16 px = 68.
         var monitor = new PixelRect(0, 0, 1366, 768);
-        var g = PanelPlacement.Compute(monitor, new PixelRect(0, 0, 1366, 368), new PixelRect(0, 368, 1366, 768), 2.0);
+        var g = PanelPlacement.Compute(monitor, new PixelRect(0, 0, 1366, 100), new PixelRect(0, 100, 1366, 768), 2.0);
 
-        Assert.Equal(336, g.HeightPx);
-        Assert.Equal(168, g.PanelHeight);
+        Assert.Equal(68, g.HeightPx);
+        Assert.Equal(34, g.PanelHeight);
     }
 
     [Fact]
-    public void FixedHeight_IndependentOfTheWorkAreaWhenItFits()
+    public void Height_FollowsTheWorkArea_WhenTheTaskbarIsThicker()
     {
-        // Same monitor, taskbar 48 vs 96 high: the height stays 75 % of the monitor, only the anchor moves.
+        // Same monitor, taskbar 48 vs 96 high: the height is 75 % of what is left, and the anchor moves with the taskbar.
         var thin = PanelPlacement.Compute(Monitor, Work, BottomBar, 1.0);
         var thick = PanelPlacement.Compute(Monitor, new PixelRect(0, 0, 2560, 1344), new PixelRect(0, 1344, 2560, 1440), 1.0);
 
-        Assert.Equal(thin.HeightPx, thick.HeightPx);
+        Assert.Equal(1044, thin.HeightPx);
+        Assert.Equal(1008, thick.HeightPx);
         Assert.Equal(thin.Anchor - 48, thick.Anchor);
     }
 
@@ -233,9 +315,9 @@ public class PanelPlacementTests
     {
         var g = PanelPlacement.Compute(Monitor, Work, BottomBar, 1.0);
 
-        // Panel (8,304)-(892,1384): 90 to the sides (but not past the screen's left edge), 60 above, 120 below but only
+        // Panel (8,340)-(892,1384): 90 to the sides (but not past the screen's left edge), 60 above, 120 below but only
         // down to the work area.
-        Assert.Equal(new PixelRect(0, 244, 982, 1392), g.ShadowWindowRect);
+        Assert.Equal(new PixelRect(0, 280, 982, 1392), g.ShadowWindowRect);
     }
 
     [Fact]
@@ -248,7 +330,8 @@ public class PanelPlacementTests
         Assert.Equal(1440, shadow.Bottom);
 
         // A panel almost as tall as the clear area: the shadow is cut at the monitor's top too.
-        var tall = PanelPlacement.Compute(Monitor, new PixelRect(62, 0, 2560, 736), new PixelRect(0, 0, 62, 1440), 1.0);
+        var tall = PanelPlacement.Compute(Monitor, new PixelRect(62, 0, 2560, 160), new PixelRect(0, 0, 62, 1440), 1.0,
+            new Settings { MenuHeightPercent = 90 });
         Assert.Equal(0, tall.ShadowWindowRect.Top);
     }
 

@@ -55,8 +55,6 @@ public class HighContrastTests
         Assert.Equal(SystemColors.WindowColor, BrushColor(contrast, "SurfaceBrush"));
         Assert.Equal(SystemColors.WindowColor, BrushColor(contrast, "SurfaceRaisedBrush"));
         Assert.Equal(SystemColors.WindowTextColor, BrushColor(contrast, "InkBrush"));
-        Assert.Equal(SystemColors.WindowTextColor, BrushColor(contrast, "Ink45Brush"));
-        Assert.Equal(SystemColors.GrayTextColor, BrushColor(contrast, "Ink42Brush"));
         Assert.Equal(SystemColors.WindowTextColor, BrushColor(contrast, "BorderStrongBrush"));
         Assert.Equal(SystemColors.WindowTextColor, BrushColor(contrast, "RuleBrush"));
         // Hover and the open folder tile: Highlight background, HighlightText text (DECISIONS "High-contrast hover").

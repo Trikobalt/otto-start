@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using OttoStart.Actions;
+using OttoStart.Core.Settings;
 using OttoStart.Host;
 using OttoStart.Theme;
 using OttoStart.ViewModels;
@@ -41,12 +42,14 @@ public sealed class PanelController : IDisposable, IPanelCloser
     private readonly Logger _log;
     private readonly Func<long> _lastSignal;
     private readonly PanelToggle _toggle;
+    private readonly Func<Settings> _settings;
     private readonly PanelWindow _panel;
     private readonly ShadowWindow _shadow;
     private readonly PopupController _popups;
     private MonitorSnapshot? _monitor;
     private (int X, int Y)? _openAt;
     private PanelGeometry? _geometry;
+    private Settings _applied = Settings.Default;
     private bool _placing;
     private bool _sliding;
     private int _opening;
@@ -58,9 +61,12 @@ public sealed class PanelController : IDisposable, IPanelCloser
     /// <param name="lastSignal">Timestamp of the latest toggle signal (<see cref="ResidentHost.LastSignalTimestamp"/>).</param>
     /// <param name="viewModel">The panel's view model (its sections are wired to the app's model by the caller).</param>
     /// <param name="popups">The popups' view model (right-click menu, rename, power menu).</param>
-    public PanelController(ToggleGuard guard, Logger log, Func<long> lastSignal, PanelViewModel viewModel, PopupViewModel popups)
+    /// <param name="settings">The settings in force; read every time the menu opens (layout settings apply to that open).</param>
+    public PanelController(ToggleGuard guard, Logger log, Func<long> lastSignal, PanelViewModel viewModel, PopupViewModel popups,
+        Func<Settings> settings)
     {
         _log = log;
+        _settings = settings;
         _lastSignal = lastSignal;
         _toggle = new PanelToggle(guard);
         ViewModel = viewModel;
@@ -171,6 +177,7 @@ public sealed class PanelController : IDisposable, IPanelCloser
     /// </summary>
     public void WarmUp()
     {
+        _applied = _settings();
         Place(ScreenQuery.AtCursor());
         _panel.PanelRoot.Opacity = 0;
         _shadow.ShadowSource.Opacity = 0;
@@ -257,6 +264,8 @@ public sealed class PanelController : IDisposable, IPanelCloser
         _hiding++;
         // Date-dependent parts (Newly installed, New tags) catch up if the day changed while closed.
         ViewModel.PrepareToOpen();
+        // The layout settings are read on every open: the settings window changes them while the menu is closed.
+        _applied = _settings();
         var monitor = _openAt is { } at ? ScreenQuery.AtPoint(at.X, at.Y) : ScreenQuery.AtCursor();
         _openAt = null;
         var animate = SystemParameters.ClientAreaAnimation;
@@ -343,10 +352,11 @@ public sealed class PanelController : IDisposable, IPanelCloser
         }
     }
 
-    /// <summary>Computes the geometry for <paramref name="monitor"/> and moves both windows there (the panel's size is fixed).</summary>
+    /// <summary>Computes the geometry for <paramref name="monitor"/> and moves both windows there (the size is fixed for this open: columns, height % and position come from the settings).</summary>
     private void Place(MonitorSnapshot monitor)
     {
-        var geometry = monitor.Place();
+        ViewModel.ApplySettings(_applied);
+        var geometry = monitor.Place(_applied);
         _monitor = monitor;
         _geometry = geometry;
         ViewModel.PanelWidth = geometry.PanelWidth;

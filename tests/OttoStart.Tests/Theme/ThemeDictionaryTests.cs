@@ -40,8 +40,6 @@ public class ThemeDictionaryTests
     [InlineData("Ink65", "#A6E9ECF2")]
     [InlineData("Ink60", "#99E9ECF2")]
     [InlineData("Ink50", "#80E9ECF2")]
-    [InlineData("Ink45", "#7FE9ECF2")]
-    [InlineData("Ink42", "#7FE9ECF2")]
     [InlineData("OnIcon", "#FF0B0D12")]
     [InlineData("Hover", "#14FFFFFF")]
     [InlineData("HoverInPanel", "#17FFFFFF")]
@@ -274,7 +272,7 @@ public class ThemeDictionaryTests
     [InlineData(2000)]  // scrolls: the bar overlays the right padding instead of narrowing the grid
     public void BodyScroller_EightColumnGrid_106DipPitch_WithOrWithoutTheScrollbar(double tileHeight) => UiThread.Run(() =>
     {
-        // The panel body as PanelWindow builds it: 884 wide (PanelPlacement.MaxWidth), body padding, the pinned grid.
+        // The panel body as PanelWindow builds it: 884 wide (PanelPlacement.WidthFor(8)), body padding, the pinned grid.
         var all = LoadAll();
         var (scroller, grid) = Body(all, Enumerable.Range(0, 8).Select(_ => new Border { Height = tileHeight }), 500);
 
@@ -314,7 +312,7 @@ public class ThemeDictionaryTests
             grid.Items.Add(tile);
         var body = new StackPanel { Margin = (Thickness)all["BodyPadding"], Children = { grid } };
         var scroller = new ScrollViewer { Resources = all, Style = (Style)all["BodyScrollViewerStyle"], Content = body };
-        var host = new Border { Width = OttoStart.Panel.PanelPlacement.MaxWidth, Height = height, Child = scroller };
+        var host = new Border { Width = OttoStart.Panel.PanelPlacement.WidthFor(8), Height = height, Child = scroller };
         host.Measure(new Size(host.Width, host.Height));
         host.Arrange(new Rect(0, 0, host.Width, host.Height));
         host.UpdateLayout();
@@ -339,14 +337,14 @@ public class ThemeDictionaryTests
         Assert.Equal(12.0, all["ResetFontSize"]);
         Assert.Equal(13.0, all["MenuGlyphFontSize"]);
 
-        // A menu item: 32 high, the item radius 6; the disabled look is Ink42 (the dimmest text token).
+        // A menu item: 32 high, the item radius 6; the disabled look is Ink50 (the dimmest text token).
         var item = new Button { Resources = all, Style = (Style)all["MenuItemStyle"] };
         item.ApplyTemplate();
         Assert.Equal(32, item.Height);
         Assert.Equal(ClickMode.Release, item.ClickMode); // press and release must both be on the item
         Assert.Equal(new CornerRadius(6), Assert.IsType<Border>(VisualTreeHelper.GetChild(item, 0)).CornerRadius);
         item.IsEnabled = false;
-        Assert.Equal(((SolidColorBrush)all["Ink42Brush"]).Color, ((SolidColorBrush)item.Foreground).Color);
+        Assert.Equal(((SolidColorBrush)all["Ink50Brush"]).Color, ((SolidColorBrush)item.Foreground).Color);
 
         // Save: accent fill, OnIcon text, SemiBold.
         var save = new Button { Resources = all, Style = (Style)all["PopupSaveButtonStyle"] };

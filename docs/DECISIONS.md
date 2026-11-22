@@ -500,3 +500,22 @@ per-edge anchoring, height % of work area; Win/Ctrl+Esc/Start click toggle the m
 Pin to Start expands Pinned when the new pin would be hidden). Takeover ships off. Otto asked for the full build +
 install overnight without check-ins.
 **Why:** Otto reviewed the brief; the handoff matches it; overrides keep working mechanisms.
+
+## 2026-11-21 — R1 judgment calls: settings, geometry, settings window
+**Decision:**
+- Width cap is now work area − 16 DIPs (README section 1), replacing the old 94 %; height is `round(clear height × %)`
+  where the clear area is the work area also kept clear of an auto-hide taskbar. Centered centres in the clear area on
+  every taskbar edge; Left keeps the per-edge anchoring (right taskbar: 8 from the taskbar).
+- Settings live in memory (`Host/AppSettings`) after one load at start; the panel reads `Current` on every open
+  (`PanelController` takes a `Func<Settings>`), the settings window writes through `Update`. `ReplaceStartButtonChanged`
+  (bool) is the seam R3 subscribes to. A corrupt settings.json is not moved aside (unlike state.json): defaults, replaced
+  by the next save.
+- "Start Otto Start when I sign in" is on while any `OttoStart` Run value exists (whichever copy it points at), read from
+  the registry whenever the window opens; settings.json `startAtSignIn` only mirrors it. **Restore defaults leaves it
+  alone** (the install registers it; a restore must not silently remove Otto's start-up).
+- Pinned collapsed count = columns × `VisibleRows` (R1 sets `VisibleRows` = the rows setting; R2's row reduction sets it
+  lower). Newly installed shows the newest floor(columns / 2).
+- Stepper and height slider are templated `Slider`s (RangeValue pattern, arrow keys free); toggle knob slides in 90 ms
+  always (no animations-off check). Ink45/Ink42 removed; disabled menu items now use Ink50 (so no GrayText in high
+  contrast; they look like enabled items there).
+**Why:** Smallest change that fits the existing code and keeps R2/R3 seams clean.

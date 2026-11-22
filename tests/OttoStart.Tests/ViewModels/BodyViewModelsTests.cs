@@ -1,7 +1,9 @@
 using System.Collections.Specialized;
 using OttoStart.Core.Inventory;
+using OttoStart.Core.Settings;
 using OttoStart.Core.State;
 using OttoStart.Icons;
+using OttoStart.Panel;
 using OttoStart.ViewModels;
 
 namespace OttoStart.Tests.ViewModels;
@@ -376,6 +378,37 @@ public class BodyViewModelsTests
 
         Assert.Same(c, Assert.Single(newly.Items));
         Assert.Equal([NotifyCollectionChangedAction.Remove, NotifyCollectionChangedAction.Remove], events);
+    }
+
+    [Theory]
+    [InlineData(8, 4)]
+    [InlineData(7, 3)]
+    [InlineData(6, 3)]
+    [InlineData(5, 2)]
+    [InlineData(4, 2)]
+    public void Newly_OneRowOfHalfTheColumns_NewestNApps(int columns, int cells)
+    {
+        var inventory = Inventory(Enumerable.Range(0, 6).Select(i => App($"a{i}", $"App{i}", installed: DaysAgo(0, hour: 11 - i))).ToArray());
+        var panel = NewPanel();
+        panel.Update(new StartState(), inventory, isReady: true);
+
+        panel.ApplySettings(new Settings { PinnedColumns = columns });
+
+        Assert.Equal(cells, panel.NewlyInstalled.Columns);
+        Assert.Equal(Enumerable.Range(0, cells).Select(i => $"App{i}"), Names(panel.NewlyInstalled.Items)); // newest first, the rest not shown
+        Assert.Equal(columns, panel.Pinned.Columns);
+        Assert.Equal(cells, NavLayout.From(panel).Find(NavZone.NewlyInstalled)!.Columns);
+    }
+
+    [Fact]
+    public void ApplySettings_RowsAndColumns_DriveThePinnedGrid()
+    {
+        var panel = NewPanel();
+
+        panel.ApplySettings(new Settings { PinnedColumns = 5, PinnedRowsMax = 2 });
+
+        Assert.Equal(10, panel.Pinned.CollapsedCount);
+        Assert.Equal(5, panel.Pinned.Columns);
     }
 
     [Fact]

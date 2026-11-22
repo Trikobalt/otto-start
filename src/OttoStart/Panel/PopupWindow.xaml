@@ -28,7 +28,7 @@
         <BooleanToVisibilityConverter x:Key="VisibleIfTrue" />
         <panel:ResourceKeyConverter x:Key="ResourceKey" />
 
-        <!-- Menu item: the 16 px icon column (Ink70; Ink42 when disabled), 10 gap, the label. -->
+        <!-- Menu item: the 16 px icon column (Ink70; Ink50 when disabled), 10 gap, the label. -->
         <DataTemplate DataType="{x:Type vm:MenuItemViewModel}">
             <Button Style="{StaticResource MenuItemStyle}" Command="{Binding Command}" IsEnabled="{Binding IsEnabled}"
                     AutomationProperties.Name="{Binding Label}">
@@ -46,7 +46,7 @@
             </Button>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding IsEnabled}" Value="False">
-                    <Setter TargetName="Glyph" Property="panel:ItemText.Ink" Value="{DynamicResource Ink42Brush}" />
+                    <Setter TargetName="Glyph" Property="panel:ItemText.Ink" Value="{DynamicResource Ink50Brush}" />
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>

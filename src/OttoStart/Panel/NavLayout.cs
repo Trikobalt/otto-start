@@ -51,15 +51,15 @@ public sealed class NavLayout
         var sections = new List<NavSection>();
         if (pinned.HasMore && !pinned.IsDragging)
             sections.Add(new NavSection(NavZone.ShowAll, [pinned]));
-        sections.Add(new NavSection(NavZone.Pinned, pinned.Tiles.ToList<object>(), 8));
+        sections.Add(new NavSection(NavZone.Pinned, pinned.Tiles.ToList<object>(), pinned.Columns));
         if (pinned.OpenFolder is { } folder)
         {
             sections.Add(new NavSection(NavZone.FolderClose, [folder]));
-            sections.Add(new NavSection(NavZone.Folder, folder.Items.ToList<object>(), 8));
+            sections.Add(new NavSection(NavZone.Folder, folder.Items.ToList<object>(), pinned.Columns));
         }
 
         if (panel.NewlyInstalled.HasItems)
-            sections.Add(new NavSection(NavZone.NewlyInstalled, panel.NewlyInstalled.Items.ToList<object>(), 3));
+            sections.Add(new NavSection(NavZone.NewlyInstalled, panel.NewlyInstalled.Items.ToList<object>(), panel.NewlyInstalled.Columns));
 
         var all = panel.All;
         if (all.Folders.Count > 0)

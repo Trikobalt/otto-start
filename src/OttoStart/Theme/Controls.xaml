@@ -128,7 +128,7 @@
     <!-- The pinned grid and the open folder's grid (PinnedView): 8 columns (DECISIONS 2026-10-18). Rows is left unset, so
          the grid takes only the rows its tiles fill (ceil(count / 8)) and grows row by row; no empty rows are reserved. -->
     <ItemsPanelTemplate x:Key="PinnedGridPanel">
-        <UniformGrid Columns="8" />
+        <UniformGrid Columns="{Binding DataContext.Columns, RelativeSource={RelativeSource AncestorType={x:Type panel:PinnedView}}, FallbackValue=8}" />
     </ItemsPanelTemplate>
 
     <!-- The panel body: vertical scrolling only, the 8 px bar at the panel's right edge, no corner box. The content spans
@@ -491,7 +491,7 @@
          white text. The item reached with the arrow keys shows the same highlight, like Windows menus, plus the keyboard focus outline
          (step 13). Hovering never moves keyboard focus.
          Disabled (Run as administrator for packaged and .url apps; Pin/Rename before the state is loaded): text and icon
-         in Ink42, the dimmest text token, and no highlight. The content (icon column + label) is in PopupWindow.xaml. -->
+         in Ink50, the dimmest text token, and no highlight. The content (icon column + label) is in PopupWindow.xaml. -->
     <Style x:Key="MenuItemStyle" TargetType="Button">
         <Setter Property="OverridesDefaultStyle" Value="True" />
         <!-- A click runs an item only when press and release are both on it (power safety rule). -->
@@ -527,7 +527,7 @@
                 <Setter Property="panel:ItemText.IsHighlighted" Value="True" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Foreground" Value="{DynamicResource Ink42Brush}" />
+                <Setter Property="Foreground" Value="{DynamicResource Ink50Brush}" />
                 <Setter Property="Cursor" Value="Arrow" />
             </Trigger>
         </Style.Triggers>
@@ -651,5 +651,362 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+    <!-- ===== Settings window controls (round 3 README section 7). Colours only from Colors.xaml, so high contrast follows. ===== -->
+    <Duration x:Key="ToggleSlideDuration">0:0:0.09</Duration>
+
+    <!-- Toggle switch: 40 x 20, radius 10. Off: 1 px Ink60 border, clear track, 12 px Ink78 knob 3 from the left. On: Accent track and
+         border, 14 px OnIcon knob 3 from the right; the knob slides in 90 ms. A ToggleButton (Toggle pattern); its name is set by the user. -->
+    <Style x:Key="ToggleSwitchStyle" TargetType="ToggleButton">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Width" Value="40" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Grid>
+                        <Border x:Name="Track" CornerRadius="10" BorderThickness="1" Background="Transparent"
+                                BorderBrush="{DynamicResource Ink60Brush}" />
+                        <Ellipse x:Name="Knob" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                 Fill="{DynamicResource Ink78Brush}" IsHitTestVisible="False">
+                            <Ellipse.RenderTransform>
+                                <TranslateTransform x:Name="KnobSlide" X="3" />
+                            </Ellipse.RenderTransform>
+                        </Ellipse>
+                        <Border x:Name="FocusRing" Margin="{StaticResource FocusRingMargin}" BorderThickness="{StaticResource FocusRingThickness}"
+                                BorderBrush="{DynamicResource FocusOutlineBrush}" CornerRadius="14" Visibility="Collapsed" IsHitTestVisible="False" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="Knob" Property="Width" Value="14" />
+                            <Setter TargetName="Knob" Property="Height" Value="14" />
+                            <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource OnIconBrush}" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="KnobSlide" Storyboard.TargetProperty="X" To="23"
+                                                         Duration="{StaticResource ToggleSlideDuration}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="KnobSlide" Storyboard.TargetProperty="X" To="3"
+                                                         Duration="{StaticResource ToggleSlideDuration}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Stepper button: 32 x 32, radius 7, 1 px BorderStrong, Fill5, glyph 15 Ink; Fill10 on hover; 0.4 opacity when disabled. -->
+    <Style x:Key="StepperButtonStyle" TargetType="RepeatButton">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+        <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border x:Name="Chrome" Background="{DynamicResource Fill5Brush}" BorderBrush="{DynamicResource BorderStrongBrush}"
+                            BorderThickness="1" CornerRadius="{StaticResource TextButtonRadius}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Fill10Brush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Stepper: a Slider (RangeValue pattern; Up/Down/Left/Right change it by 1) shown as [-] value [+]: value 13.5, 40 wide, centred,
+         tabular figures. The buttons are disabled at the ends of the range. Focus outline around the whole control. -->
+    <Style x:Key="StepperStyle" TargetType="Slider">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="IsSnapToTickEnabled" Value="True" />
+        <Setter Property="TickFrequency" Value="1" />
+        <Setter Property="SmallChange" Value="1" />
+        <Setter Property="LargeChange" Value="1" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Slider">
+                    <Grid>
+                        <StackPanel Orientation="Horizontal">
+                            <RepeatButton Style="{StaticResource StepperButtonStyle}" Command="Slider.DecreaseSmall" Content="&#xE738;">
+                                <RepeatButton.IsEnabled>
+                                    <MultiBinding Converter="{x:Static panel:NotEqualConverter.Instance}">
+                                        <Binding Path="Value" RelativeSource="{RelativeSource TemplatedParent}" />
+                                        <Binding Path="Minimum" RelativeSource="{RelativeSource TemplatedParent}" />
+                                    </MultiBinding>
+                                </RepeatButton.IsEnabled>
+                            </RepeatButton>
+                            <TextBlock Width="40" TextAlignment="Center" VerticalAlignment="Center" FontSize="{StaticResource RowNameFontSize}"
+                                       Foreground="{DynamicResource InkBrush}" Typography.NumeralAlignment="Tabular"
+                                       Text="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, StringFormat=0}" />
+                            <RepeatButton Style="{StaticResource StepperButtonStyle}" Command="Slider.IncreaseSmall" Content="&#xE710;">
+                                <RepeatButton.IsEnabled>
+                                    <MultiBinding Converter="{x:Static panel:NotEqualConverter.Instance}">
+                                        <Binding Path="Value" RelativeSource="{RelativeSource TemplatedParent}" />
+                                        <Binding Path="Maximum" RelativeSource="{RelativeSource TemplatedParent}" />
+                                    </MultiBinding>
+                                </RepeatButton.IsEnabled>
+                            </RepeatButton>
+                        </StackPanel>
+                        <Border x:Name="FocusRing" Margin="{StaticResource FocusRingMargin}" BorderThickness="{StaticResource FocusRingThickness}"
+                                BorderBrush="{DynamicResource FocusOutlineBrush}" CornerRadius="{StaticResource FocusRingTextButtonRadius}"
+                                Visibility="Collapsed" IsHitTestVisible="False" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Slider parts: the filled part (accent, 4 high, radius 2), the empty part (clear; the track behind is Fill10) and the 16 px accent thumb. -->
+    <Style x:Key="SliderFillStyle" TargetType="RepeatButton">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border Height="4" CornerRadius="2,0,0,2" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="SliderPageStyle" TargetType="RepeatButton">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border Height="16" Background="Transparent" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="SliderThumbStyle" TargetType="Thumb">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Width" Value="16" />
+        <Setter Property="Height" Value="16" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                    <Ellipse Fill="{DynamicResource AccentBrush}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Menu height slider: 220 wide in all, the track beside the value text ("75 %", 13.5, 40 wide, right-aligned). Step 5. -->
+    <Style x:Key="HeightSliderStyle" TargetType="Slider">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="IsSnapToTickEnabled" Value="True" />
+        <Setter Property="TickFrequency" Value="5" />
+        <Setter Property="SmallChange" Value="5" />
+        <Setter Property="LargeChange" Value="5" />
+        <Setter Property="Width" Value="220" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Slider">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="40" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Height="24" Margin="0,0,8,0">
+                            <Border Height="4" CornerRadius="2" Background="{DynamicResource Fill10Brush}" VerticalAlignment="Center" />
+                            <Track x:Name="PART_Track">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Style="{StaticResource SliderFillStyle}" Command="Slider.DecreaseLarge" />
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Style="{StaticResource SliderThumbStyle}" />
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Style="{StaticResource SliderPageStyle}" Command="Slider.IncreaseLarge" />
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                            <Border x:Name="FocusRing" Margin="-4,0,-4,0" BorderThickness="{StaticResource FocusRingThickness}"
+                                    BorderBrush="{DynamicResource FocusOutlineBrush}" CornerRadius="14" Visibility="Collapsed" IsHitTestVisible="False" />
+                        </Grid>
+                        <TextBlock Grid.Column="1" TextAlignment="Right" VerticalAlignment="Center" FontSize="{StaticResource RowNameFontSize}"
+                                   Foreground="{DynamicResource InkBrush}" Typography.NumeralAlignment="Tabular"
+                                   Text="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, StringFormat={}{0:0} %}" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Drop-down list item: height 32, padding 10,0, radius 6, 13 px Ink92; Hover fill and white text while highlighted, like the popup menu items. -->
+    <Style x:Key="SettingsComboItemStyle" TargetType="ComboBoxItem">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Height" Value="{StaticResource MenuItemHeight}" />
+        <Setter Property="Padding" Value="{StaticResource MenuItemPadding}" />
+        <Setter Property="Foreground" Value="{DynamicResource Ink92Brush}" />
+        <Setter Property="FontSize" Value="{StaticResource TextFontSize}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBoxItem">
+                    <Border x:Name="Chrome" Background="Transparent" CornerRadius="{StaticResource MenuItemRadius}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource HoverBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource InkHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Drop-down: height 32, min width 140, radius 7, 1 px BorderStrong, Fill5, 13 px; the list is the popup surface (SurfaceRaised,
+         BorderPopup, radius 10). -->
+    <Style x:Key="SettingsComboBoxStyle" TargetType="ComboBox">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="MinWidth" Value="140" />
+        <Setter Property="FontSize" Value="{StaticResource TextFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource Ink92Brush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="ItemContainerStyle" Value="{StaticResource SettingsComboItemStyle}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBox">
+                    <Grid>
+                        <Border x:Name="Chrome" Background="{DynamicResource Fill5Brush}" BorderBrush="{DynamicResource BorderStrongBrush}"
+                                BorderThickness="1" CornerRadius="{StaticResource TextButtonRadius}" />
+                        <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press" OverridesDefaultStyle="True"
+                                      IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border Background="Transparent" />
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <ContentPresenter Margin="12,0,32,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                          Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" />
+                        <TextBlock Text="{StaticResource CaretOpenGlyph}" FontFamily="{StaticResource IconFont}" FontSize="10"
+                                   Foreground="{DynamicResource Ink80Brush}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   Margin="0,0,12,0" IsHitTestVisible="False" />
+                        <Border x:Name="FocusRing" Margin="{StaticResource FocusRingMargin}" BorderThickness="{StaticResource FocusRingThickness}"
+                                BorderBrush="{DynamicResource FocusOutlineBrush}" CornerRadius="{StaticResource FocusRingTextButtonRadius}"
+                                Visibility="Collapsed" IsHitTestVisible="False" />
+                        <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True"
+                               Focusable="False" PopupAnimation="None" VerticalOffset="4">
+                            <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" Padding="4"
+                                    Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource BorderPopupBrush}"
+                                    BorderThickness="1" CornerRadius="10">
+                                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Fill10Brush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Footer buttons. "Restore defaults": 13 px accent text, no background, no hover fill. Close: height 32, padding 0,16, radius 7,
+         1 px BorderStrong, transparent, 13 px; hover Hover. -->
+    <Style x:Key="LinkButtonStyle" TargetType="Button" BasedOn="{StaticResource TextButtonStyle}">
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="DialogButtonStyle" TargetType="Button" BasedOn="{StaticResource TextButtonStyle}">
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Foreground" Value="{DynamicResource Ink92Brush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource BorderStrongBrush}"
+                                BorderThickness="1" CornerRadius="{StaticResource TextButtonRadius}" Padding="16,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False" />
+                        </Border>
+                        <Border x:Name="FocusRing" Margin="{StaticResource FocusRingMargin}" BorderThickness="{StaticResource FocusRingThickness}"
+                                BorderBrush="{DynamicResource FocusOutlineBrush}" CornerRadius="{StaticResource FocusRingTextButtonRadius}"
+                                Visibility="Collapsed" IsHitTestVisible="False" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A settings row: min height 56, padding 8 vertical, 1 px Rule underneath (none on a section's last row). -->
+    <Style x:Key="SettingsRowStyle" TargetType="Border">
+        <Setter Property="MinHeight" Value="56" />
+        <Setter Property="Padding" Value="0,8" />
+        <Setter Property="BorderBrush" Value="{DynamicResource RuleBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style x:Key="SettingsLastRowStyle" TargetType="Border" BasedOn="{StaticResource SettingsRowStyle}">
+        <Setter Property="BorderThickness" Value="0" />
     </Style>
 </ResourceDictionary>

@@ -1,6 +1,6 @@
 <!--
-  The Newly installed section (handoff "Section header", "Newly installed"): top line, header, and the 3-column grid
-  of cells (32 px icon with the accent New dot, name and date line). The whole section is collapsed while the list is
+  The Newly installed section (handoff "Section header", "Newly installed"): top line, header, and one row of
+  floor(columns / 2) equal cells (32 px icon with the accent New dot, name and date line). The whole section is collapsed while the list is
   empty. DataContext: ViewModels.NewlyInstalledViewModel.
   Cells are Buttons (click = launch); step 11 attaches the right-click menu to the same template.
 -->
@@ -32,12 +32,12 @@
             <TextBlock Text="Newly installed" Style="{StaticResource SectionLabelStyle}" />
         </Border>
 
-        <!-- 3 columns, 2 px gaps (cell margin 1), 16 below. -->
+        <!-- One row of floor(pinned columns / 2) cells filling the width, 2 px gaps (cell margin 1), 16 below. -->
         <panel:ItemsGroup x:Name="Cells" Role="List" AutomationProperties.Name="Newly installed">
         <ItemsControl ItemsSource="{Binding Items}" Margin="{StaticResource NewlyInstalledGridMargin}" Focusable="False">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
-                    <UniformGrid Columns="3" />
+                    <UniformGrid Rows="1" Columns="{Binding DataContext.Columns, RelativeSource={RelativeSource AncestorType={x:Type panel:NewlyInstalledView}}, FallbackValue=4}" />
                 </ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>

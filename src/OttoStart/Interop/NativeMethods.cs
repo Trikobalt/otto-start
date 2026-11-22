@@ -255,6 +255,12 @@ internal static class NativeMethods
         public IntPtr LParam;
     }
 
+    /// <summary>DWMWA_USE_IMMERSIVE_DARK_MODE: dark title bar.</summary>
+    public const int DwmwaUseImmersiveDarkMode = 20;
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool AllowSetForegroundWindow(uint processId);

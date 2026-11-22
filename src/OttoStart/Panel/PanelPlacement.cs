@@ -1,27 +1,32 @@
+using OttoStart.Core.Settings;
+
 namespace OttoStart.Panel;
 
 /// <summary>
-/// The panel's size and position on a monitor (handoff "Shell and window", overrides #6). Pure math on
-/// physical pixels, so it is unit-tested; <see cref="ScreenQuery"/> supplies the real monitor data.
+/// The panel's size and position on a monitor (handoff "Shell and window", round 3 README section 1 and overrides #3).
+/// Pure math on physical pixels, so it is unit-tested; <see cref="ScreenQuery"/> supplies the real monitor data.
 /// <list type="bullet">
-/// <item>Width = min(884, 94% of the clear area's width): 8 columns of 106 + 36 body padding (DECISIONS 2026-10-18, widened 10 %).</item>
-/// <item>Height (fixed, DECISIONS 2026-10-14, 2026-10-18) = 75 % of the monitor's height (the whole monitor, not the
-/// work area; whole pixels, rounded down), capped at clear height − 16 (8 above and below). It doesn't change with the
-/// content.</item>
-/// <item>Bottom taskbar (and no taskbar): left edge 8 from the clear area's left (DECISIONS 2026-10-18; was centred),
-/// bottom edge 8 above the taskbar. Top taskbar: left edge 8 from the left, top edge 8 below it. Left/right taskbar:
-/// 8 from the taskbar, bottom edge 8 above the bottom of the screen.</item>
+/// <item>Width = columns × 106 + 36 (Pinned columns from the settings, 4 to 8; 8 columns = 884), capped at the clear
+/// area's width − 16.</item>
+/// <item>Height (fixed, DECISIONS 2026-10-14) = <c>round(clear height × menu height % / 100)</c> (the work area, no longer
+/// the whole monitor; default 75 %), capped at clear height − 16 (8 above and below). It doesn't change with the content.</item>
+/// <item>Bottom taskbar (and no taskbar): left edge 8 from the clear area's left, or centred in the clear area when the
+/// position is Centered; bottom edge 8 above the taskbar. Top taskbar: same, top edge 8 below it. Left/right taskbar: 8
+/// from the taskbar (or centred), bottom edge 8 above the bottom of the screen.</item>
 /// <item>The clear area is the work area, also kept clear of the taskbar itself: with an auto-hide taskbar
 /// the work area is the whole monitor, so the taskbar's thickness is taken off its edge.</item>
 /// </list>
 /// </summary>
 public static class PanelPlacement
 {
-    /// <summary>Maximum panel width in DIPs.</summary>
-    public const double MaxWidth = 884;
+    /// <summary>Width of one Pinned column in DIPs (tiles never stretch).</summary>
+    public const double ColumnWidth = 106;
 
-    /// <summary>The panel never takes more than this share of the clear area's width.</summary>
-    public const double WidthFraction = 0.94;
+    /// <summary>Body padding (18 each side) added to the columns' width.</summary>
+    public const double BodyPadding = 36;
+
+    /// <summary>Panel width in DIPs for a Pinned column count: columns × 106 + 36.</summary>
+    public static double WidthFor(int columns) => columns * ColumnWidth + BodyPadding;
 
     /// <summary>Space between the panel and the taskbar (and the opposite screen edge), DIPs.</summary>
     public const double Gap = 8;
@@ -35,17 +40,21 @@ public static class PanelPlacement
     public const double ShadowAbove = 60;
     public const double ShadowBelow = 120;
 
-    public static PanelGeometry Compute(PixelRect monitor, PixelRect workArea, PixelRect? taskbar, double scale)
+    public static PanelGeometry Compute(PixelRect monitor, PixelRect workArea, PixelRect? taskbar, double scale,
+        Settings? settings = null)
     {
+        settings = (settings ?? Settings.Default).Clamped();
         if (!(scale > 0))
             scale = 1;
         var edge = taskbar is { } bar ? EdgeOf(monitor, bar) : TaskbarEdge.Bottom;
         var clear = ClearArea(monitor, workArea, taskbar);
         var gap = Px(Gap, scale);
-        var width = Math.Max(0, Math.Min(Px(MaxWidth, scale), (int)Math.Round(clear.Width * WidthFraction)));
-        var height = Math.Max(0, Math.Min(monitor.Height * 3 / 4, clear.Height - 2 * gap));
+        var width = Math.Max(0, Math.Min(Px(WidthFor(settings.PinnedColumns), scale), clear.Width - 2 * gap));
+        var height = Math.Max(0, Math.Min((int)Math.Round(clear.Height * settings.MenuHeightPercent / 100.0), clear.Height - 2 * gap));
 
-        var left = edge == TaskbarEdge.Right ? clear.Right - gap - width : clear.Left + gap;
+        var left = settings.Position == MenuPosition.Center
+            ? clear.Left + (clear.Width - width) / 2
+            : edge == TaskbarEdge.Right ? clear.Right - gap - width : clear.Left + gap;
         var anchor = edge == TaskbarEdge.Top ? clear.Top + gap : clear.Bottom - gap;
 
         var shadow = new PixelRect(Px(ShadowSide, scale), Px(ShadowAbove, scale), Px(ShadowSide, scale), Px(ShadowBelow, scale));

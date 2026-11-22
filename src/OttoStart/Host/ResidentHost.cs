@@ -85,6 +85,9 @@ public sealed class ResidentHost : IDisposable
     /// </summary>
     public event Action? TimeChanged;
 
+    /// <summary>Raised on the UI thread when the tray's "Settings..." was chosen (the app opens the settings window).</summary>
+    public event Action? SettingsRequested;
+
     /// <summary>Raised on the UI thread when the tray's Exit was chosen, after <see cref="Dispose"/>.</summary>
     public event Action? ExitRequested;
 
@@ -108,7 +111,7 @@ public sealed class ResidentHost : IDisposable
         _packageWatcher = new PackageWatcher(_packageDebouncer.Trigger, Log);
         Log.Info(_packageWatcher.IsActive ? "PackageCatalog events: subscribed" : "PackageCatalog events: unavailable");
 
-        _tray = new TrayIcon(Exit);
+        _tray = new TrayIcon(() => SettingsRequested?.Invoke(), Exit);
 
         // System messages: environment changes and session end. The guard must come after Application.Run
         // has created WPF's hidden window (Start is called from OnStartup).
