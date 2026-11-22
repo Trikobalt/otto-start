@@ -13,6 +13,8 @@ _Last updated: 2026-11-22 by orchestrator_
   `Directory.Build.props`; tested via temp installs (install, version in log, uninstall, cross-variant). See install/README.md.
 - **1.0.1 (2026-11-22):** app icons from `design/handoff/2026-11-22-icons/` (exe, launcher, Settings window, tray with
   light/dark glyph by taskbar theme, swapped on theme/HC/display change). Installed on Otto's PC; not yet on the website.
+- **Fix (1.0.1):** menu stayed open after a click elsewhere when opened from the Start button (AttachThreadInput
+  fallback; no Deactivated). Panel/ForegroundWatch.cs closes it when another app's window takes the foreground. Otto to test.
 - v1 notes: `docs/HISTORY.md`. Latest review: `docs/REVIEW.md` (all 8 findings fixed in f51029d).
 
 ## Rules in force

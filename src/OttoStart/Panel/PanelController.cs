@@ -57,6 +57,10 @@ public sealed class PanelController : IDisposable, IPanelCloser
     private int _opening;
     private int _hiding;
     private readonly DragActivation _drag = new();
+    private readonly ForegroundWatch _foregroundWatch;
+    private readonly uint _ownProcessId = (uint)Environment.ProcessId;
+    /// <summary>The panel (or one of our windows) has been the foreground window since this open.</summary>
+    private bool _hadForeground;
     private bool _disposed;
 
     /// <param name="guard">The host's toggle-race guard; deactivate-hides are reported to it.</param>
@@ -94,6 +98,10 @@ public sealed class PanelController : IDisposable, IPanelCloser
                     break;
             }
         };
+        _foregroundWatch = new ForegroundWatch(OnForegroundChanged);
+        if (!_foregroundWatch.IsActive)
+            log.Warn("Foreground watch: SetWinEventHook failed; the menu closes on Deactivated only");
+        _panel.Activated += (_, _) => _hadForeground = true;
         _panel.DragStarted += () =>
         {
             if (_drag.OnDragStarted(_popups.IsOpen))
@@ -269,6 +277,7 @@ public sealed class PanelController : IDisposable, IPanelCloser
         if (_disposed)
             return;
         _disposed = true;
+        _foregroundWatch.Dispose();
         _popups.Dispose();
         _panel.AllowClose = true;
         _shadow.AllowClose = true;
@@ -330,10 +339,12 @@ public sealed class PanelController : IDisposable, IPanelCloser
         // Row reduction (handoff §6) on the real layout, before the first frame is drawn.
         _panel.FitPinnedRows();
         var foreground = GetForegroundWindow() == _panel.Handle;
+        _hadForeground = foreground;
         if (!foreground)
         {
             var step = ForceForeground();
             foreground = step is not null;
+            _hadForeground = foreground;
             if (step is not null)
                 _log.Info($"Panel activated by the fallback: {step} (no foreground rights reached us)");
         }
@@ -397,6 +408,29 @@ public sealed class PanelController : IDisposable, IPanelCloser
 
         bool IsForeground() => GetForegroundWindow() == _panel.Handle;
         static bool IsKeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+    }
+
+    /// <summary>
+    /// The foreground moved to another process's window (<see cref="ForegroundWatch"/>). Re-checked at Input priority, so a
+    /// stale event (one from before this open, or a passing switch) acts on the foreground as it is now. Closes like a
+    /// Deactivated, so the toggle guard also hears of it.
+    /// </summary>
+    private void OnForegroundChanged()
+    {
+        if (!_toggle.IsOpen)
+            return;
+        _panel.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () =>
+        {
+            var (window, pid) = ForegroundWatch.Current();
+            if (pid == _ownProcessId)
+            {
+                _hadForeground = true;
+                return;
+            }
+
+            if (ForegroundWatch.ShouldClose(_toggle.IsOpen, _drag.IsDragging, _hadForeground, window, pid, _ownProcessId))
+                Apply(_toggle.OnDeactivated(), "foreground moved to another app");
+        });
     }
 
     private void Hide(string reason)

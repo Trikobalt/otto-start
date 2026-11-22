@@ -604,3 +604,10 @@ ApplicationIcon of both OttoStart.exe and the launcher (the taskbar pin) and the
 theme's window colour decides), loaded at the small-icon size for the system DPI. HostWindow raises TrayLookChanged on
 WM_SETTINGCHANGE "ImmersiveColorSet", WM_SYSCOLORCHANGE and WM_DISPLAYCHANGE. Icons are WPF resources loaded with
 `/OttoStart;component/` pack URIs so tests (no Application) can load them too. Version bumped to 1.0.1.
+
+## 2026-11-22 — Close on foreground change, not only on Deactivated
+Otto found the menu stayed open after a click elsewhere. Log: those opens were from the Start-button takeover, activated
+by the AttachThreadInput fallback, and no Deactivated came. `Panel/ForegroundWatch` (EVENT_SYSTEM_FOREGROUND, out of
+context, skips our own process) closes the open menu like a Deactivated when another process's window becomes the
+foreground, once the menu has had the foreground since opening; not during a drag. Re-checked at Input priority, so stale
+events act on the current foreground.
