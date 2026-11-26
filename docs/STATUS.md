@@ -3,6 +3,7 @@
 _Last updated: 2026-11-22 by orchestrator_
 
 ## Where things stand
+- **Deep review of released 1.0.1 (2026-11-26, docs/REVIEW.md): safe to keep distributing; 5 should-fix items for 1.0.2, awaiting Otto's go.**
 - **Round 3 built, reviewed, fixed and installed (2026-11-22, installed copy = ceb1373):** left strip beside All
   (Settings / Windows Start menu / Power), search full width, settings window (tray "Settings…" or the gear), layout
   settings with automatic Pinned row reduction, Newly installed as one row, hidden-pin fix, Start-button takeover
