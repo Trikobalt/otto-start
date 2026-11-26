@@ -1,66 +1,65 @@
-# Review: round 3 (R1 e8bdcc2, R2 06f0164, R3 b4342df), 2026-11-21
+# Deep review: released 1.0.1 (v1.0.1 / fc5fe91), 2026-11-26
 
-Build clean (0 warnings). `dotnet test --filter "Category!=Integration"`: 430 Core + 931 App tests pass. Not run live (hooks are
-system-wide on Otto's desktop; nothing synthesized).
+_Safety, security and stability review of what users download. Two independent read-only reviews (Codex at xhigh effort, Claude
+Opus), every finding below checked in the code by the orchestrator; severities are the orchestrator's (both reviewers' own ratings
+differed: Codex rated higher, Opus lower). Previous review moved to HISTORY.md._
 
-**Verdict: approve with fixes.** No blocker in the filters, the swallow logic or hook lifetime. One major risk (dummy-key
-ordering) and one major robustness gap (activation fallback). Both are unverified live per STATUS, so fix then hand-test.
+**Verdict: safe to keep distributing.** No finding deletes or corrupts user data outside Otto Start's own program folder, no
+command injection, no network/update code, no third-party packages in the shipping projects, HKCU only, no elevation. Fix the
+"Should fix" items in a 1.0.2.
 
-## Findings
+Orchestrator checks: build 0 warnings; tests 430 Core + 957 app pass (one timing test, StartMenuWatcherTests
+AddOrRemoveShortcut_UpdatesInventoryWithinAboutOneSecond, failed once at 1.89 s under heavy machine load, passed 3/3 alone: flaky
+tolerance); `dotnet list package --vulnerable --include-transitive` clean; the public downloads on devlab hash to the local release
+artifacts (eff0f5ee... self-contained, ff8e0fdc... runtime) and their scripts equal the v1.0.1 sources; no .pdb/keys/secrets in the
+zips; OttoStart.exe, OttoStartLauncher.exe and the .ps1 files are not Authenticode-signed.
 
-1. **major** Takeover/StartKeyFilter.cs:313 (`OnWinDown` returns `InjectDummy`), StartButtonHooks.cs:169. The dummy key is
-   injected from inside the hook while the Win *down* is still being processed. A SendInput made inside an LL hook is
-   handled before the event being hooked finishes (the order AutoHotkey relies on for its mask key). The shell then sees
-   dummy down, dummy up, Win down, Win up: the dummy is not between Win down and Win up, so Windows' Start menu can still
-   open at the Win up, on top of Otto Start. Fix: inject at the lone Win *up* instead. In `OnWinUp`, when `lone`, return
-   `new HookDecision(false, InjectDummy: true, Toggle: LoneWin)`; remove `InjectDummy` from `OnWinDown`. The hook already
-   injects before returning `CallNextHookEx`, so the shell sees Win down, dummy, Win up. Update `StartKeyFilterTests`
-   (the dummy moves from the down to the lone up; none on a shortcut up). Hand-test: tap Win, confirm the real Start never
-   flashes; Win+E, Win+X, Win+D still work.
-2. **major** PanelController.cs:~350 `ForceForeground`. On the question you asked: the tagged dummy at Win down would not
-   help. SendInput goes to the foreground app's queue, and the foreground rule asks whether *this* process got the last
-   input, so it grants Otto Start nothing. `AttachThreadInput` to the foreground thread is a legitimate, widely used
-   route and should stay first. Gap: it fails when the foreground window is elevated (UIPI; `attached` false) and
-   occasionally on 11. Then the panel shows without focus; Esc and deactivation can't close it (the log line says so).
-   Fix: if still not foreground, send a tagged Alt tap with a tagged VK 0xE8 between (down Alt, down 0xE8, up 0xE8,
-   up Alt; use `InjectedInput`, extend it with `SendAltTap`), then call `SetForegroundWindow` again. Alt alone would
-   open the foreground app's menu bar, hence the key between. Only when no Win key is held. Log which step worked.
-   Do not use SPI_SETFOREGROUNDLOCKTIMEOUT (global side effect).
-3. **minor** StartButtonHooks.cs:81. If `_ready.Wait(5 s)` times out, `TryInstall` returns null but the thread may later
-   install both hooks and run forever with no owner. Fix: on timeout set a `_cancelled` flag the thread checks after
-   `SetWindowsHookEx` (unhook and return), and post WM_QUIT once `_threadId` is known.
-4. **minor** StartKeyFilter.cs:361. A mouse press (or wheel) while Win is held does not mark a combination, so Win+click
-   then release toggles Otto Start; Windows does not open Start there. Fix: in the mouse hook, call a new
-   `StartKeyFilter.OnMouseDown()` that sets `_combination` when `IsWinHeld` (hook thread, same as the key filter), plus a test.
-5. **minor** StartButtonHooks.cs:167,194. `Marshal.PtrToStructure` boxes on every key and every mouse move (up to 1 kHz) in
-   a system-wide callback; GC pauses on a Highest-priority thread add input latency. Fix: read through an `unsafe` pointer
-   (`*(MsLlHookStruct*)lParam`), or `Marshal.PtrToStructure(lParam, ref existing)`.
-6. **minor** Theme/Controls.xaml:660-710. The toggle knob slides in 90 ms regardless of
-   `SystemParameters.ClientAreaAnimation`. Fix: bind the duration (or skip the storyboard) when animations are off.
-   Check high contrast on the knob and track in the same pass.
-7. **minor** SettingsWindowController / StartupRegistration.cs:36. `IsEnabled` reads the Run value only. Task Manager's
-   Startup "Disable" writes `StartupApproved\Run` and leaves the Run value, so the toggle shows On while Windows will not
-   start the app (the doc comment claims otherwise). Fix: also read `HKCU\...\Explorer\StartupApproved\Run`
-   (`OttoStart` binary, first byte odd = disabled) and show Off; writing On removes that value (or sets it to 0x02).
-8. **minor** Takeover/StartKeyFilter.cs:337. After a missed Esc up (elevated window), a new Ctrl+Esc is read as a repeat
-   of the swallowed Esc and swallowed without toggling once. Self-heals on the next press. Accept and document, or
-   clear `_escSwallowed` when Ctrl was released since (track Ctrl up).
+## Should fix (1.0.2)
+1. **Upgrade from a folder with `[` or `]` in its path wipes the install.** `install/package/Install.ps1:90-95`: old files are deleted,
+   then `Copy-Item -Path (Join-Path $appSrc '*')` treats the brackets as a wildcard and silently copies nothing (reproduced:
+   no error, 0 files). The next step fails, leaving an empty install folder that the Run value, shortcut and Apps entry point at.
+   Fix: `Copy-Item -LiteralPath` on the folder contents (e.g. `Get-ChildItem -LiteralPath $appSrc | Copy-Item -Destination ... -Recurse`),
+   and copy to a sibling staging folder then swap, so a failed upgrade keeps the old install (also covers disk-full / antivirus).
+   Same delete-then-copy in `install/install.ps1:395-399`. (Codex: high; Opus: low, without the bracket case.)
+2. **No guard against running elevated.** `src/OttoStart/Program.cs:22-48` (the install scripts refuse elevation, the app does not).
+   Started via "Run as administrator", every app launched from the menu inherits the admin token; later normal starts cannot open
+   the elevated instance's named objects (`SingleInstance.TryAcquire`, no catch) and crash, so the pin does nothing. Fix: exit with
+   a message when elevated; wrap TryAcquire. (Both reviewers.)
+3. **A start-up failure leaves a zombie process.** `src/OttoStart/App.xaml.cs:49` `async void OnStartup` + the dispatcher handler at
+   :253 marks every exception handled. An exception during start-up (tray icon, host window, panel warm-up) is logged and swallowed:
+   the process keeps the single-instance mutex, maybe with no tray icon; repeats at every sign-in. Fix: try/catch the start-up body,
+   log, `Shutdown(1)`. (Opus.)
+4. **Install.cmd / Uninstall.cmd call `powershell` by name after `cd` into the package folder**: cmd.exe searches the current folder
+   first, so a `powershell.exe` placed next to the scripts would run instead. Needs a tampered package, so low risk, but the fix is
+   one word: `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`. (Codex.)
+5. **Unsigned binaries; installer strips Mark of the Web.** `Install.ps1:45` runs `Unblock-File` on everything under the package
+   folder; the global keyboard/mouse hooks + SendInput of the takeover feature look like a keylogger to antivirus heuristics.
+   Recommend Authenticode signing (Azure Trusted Signing, or SignPath's free tier for open source); publish SHA256SUMS on the
+   download page. (Both.)
 
-## Checked, no defect found
-- Swallow pairing: Win and modifier events are never swallowed; Esc down/up and click down/up are paired by flags
-  (`_escSwallowed`, `_swallowUp`) that outlive map changes and hook removal. Tagged input passes untouched. Ctrl+Shift+Esc,
-  Win+Esc, Alt+Esc and right-click pass. Only left-down inside the cached Start rect is taken.
-- Hook thread: callbacks do no UIA, locking or file I/O; logging goes to the thread pool; the toggle only
-  `Dispatcher.BeginInvoke`s. The locator publishes an immutable map through `Volatile` (safe). Hooks are unhooked on the
-  owning thread; `Dispose` is idempotent; the OS removes hooks if the process dies.
-- Coordinates: the manifest is PerMonitorV2, so LL mouse points and UIA rects are both physical pixels.
-- Toggle guard: Win up and Start click go through `RequestToggle`, so a deactivation-then-toggle race is ignored as designed.
-- Settings store: tolerant parse, clamp, atomic temp-and-move, corrupt file gives defaults. `AppSettings` raises the
-  takeover event only on change. Restore defaults keeps the sign-in toggle. One settings window (activate or restore).
-- Row reduction and `StickyStack` are pure, correct at the edges (rows floor at 1, offset clamped). Tab order ends at the
-  strip, so Shift+Tab from Search lands on Power.
+## Low
+- Upgrade re-creates the Run value even if the user turned start-at-sign-in off, and removes the Task Manager "disabled" mark
+  (`Install.ps1:118`, `StartupRegistration.cs:45`); uninstall leaves `StartupApproved\Run\OttoStart`. (Codex; Opus noted the leftover.)
+- Install overwrites an existing `Otto Start.lnk` that points elsewhere, and uninstall then deletes it (`common.ps1:235,263`). (Codex.)
+- Runtime check can pass without a usable x64 Desktop Runtime: any `10.*` folder incl. previews; ARM64 / x86-only `dotnet` on PATH
+  (`Install.ps1:23-35`). Install then reports success but the app fails to start. (Both.)
+- Self-contained zip bundles .NET 10.0.15: needs a rebuild for each .NET security patch (runtime variant rolls forward). (Opus.)
+- With takeover on, a hung UI thread keeps eating the Win key / Start click (`StartButtonHooks.cs:191-196, 233-237`); fix idea: UI
+  heartbeat, pass through when stale. Takeover can also take a click on the Start-button area meant for an overlay window. (Both.)
+- One stalled shell launch (offline share) blocks further launches through the shared LaunchGate until it returns (`SystemActions.cs:152`). (Codex.)
+- A settings.json locked at start-up loads defaults; the next change saves defaults over the valid file (`SettingsStore.cs:32-44`). (Codex.)
+- A Start Menu subfolder that stays access-denied for 24 h+ loses its pins/renames (by design "always inaccessible = complete",
+  `StartMenuScanner.cs:78-83`; Codex rated high, but it needs a folder ACL change that lasts a day).
+- "Start at sign-in" ticked in a copy run from the extracted zip leaves a dangling Run value after the zip folder is deleted
+  (`StartupRegistration.cs:331`). (Opus.)
+- Upgrade/uninstall delete everything in the program folder (`%LOCALAPPDATA%\Programs\OttoStart`, marker-guarded): files a user
+  puts there themselves are lost. Normal installer behaviour; Codex rated it critical. Worth one line in README.txt.
+- Uninstall that cannot delete locked files has already removed the Apps entry and shortcut (`Uninstall.ps1:56`). (Codex.)
+- `--icon-dump` overwrites files of the same name in its output folder; `.url` IconIndex parsed culture-sensitively (`ShortcutReader.cs:102`).
 
-## Tests
-Pure helpers cover the key filter (repeat, missed up, shortcuts, Ctrl+Esc variants), the click filter, the map, the settings
-store (corrupt, clamp) and row reduction. Missing: Win+mouse (finding 4), the dummy at the up (finding 1), hook lifecycle
-(timeout, double Dispose); the last needs the `IStartButtonHooks` seam, which exists.
+## Checked and OK (both reviewers)
+Shortcuts only read (STGM_READ, no Resolve, no property writes); state/settings saved atomically, corrupt/newer files moved aside;
+recursive deletes only in marker/empty folders, `-LiteralPath`, re-checked before the wipe; processes asked to exit (WM_ENDSESSION),
+never killed; registry values/shortcut removed only if they point into the install folder; no command lines built from file
+contents; packaged apps via AUMID; hooks fail open, never log keystrokes, unhooked on dispose; power actions without force flags;
+single-instance objects per user+session; background threads catch; logs roll at 1 MB; culture-invariant formats.
