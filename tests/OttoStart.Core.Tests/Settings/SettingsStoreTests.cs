@@ -92,6 +92,21 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(File.Exists(FilePath + ".tmp"));
     }
 
+    [Fact]
+    public void Load_WhenTheFileIsLocked_GivesDefaultsAndDisablesSavesForThisStore()
+    {
+        var store = new SettingsStore(FilePath);
+        var saved = new Model { PinnedColumns = 5 };
+        Assert.True(store.Save(saved));
+
+        using (new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Equal(Model.Default, store.Load());
+
+        Assert.False(store.Save(new Model { PinnedColumns = 7 }));
+        Assert.Equal(saved, new SettingsStore(FilePath).Load());
+        Assert.False(File.Exists(FilePath + ".tmp"));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("not json")]

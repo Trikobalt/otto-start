@@ -20,6 +20,8 @@
     <!-- Linked, so the launcher and the app build the object names with the same code. -->
     <Compile Include="..\OttoStart\Host\InstanceNames.cs" Link="Host\InstanceNames.cs" />
     <Compile Include="..\OttoStart\Host\OpenMenuSwitch.cs" Link="Host\OpenMenuSwitch.cs" />
+    <Compile Include="..\OttoStart\Host\Logger.cs" Link="Host\Logger.cs" />
+    <Compile Include="..\OttoStart.Core\DataFolder.cs" Link="Core\DataFolder.cs" />
   </ItemGroup>
 
   <ItemGroup>

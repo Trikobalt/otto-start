@@ -48,44 +48,58 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
-        base.OnStartup(e);
-        ShutdownMode = ShutdownMode.OnExplicitShutdown;
-
-        // Hidden debugging aid: --icon-dump <dir> [--scale <dpi scale>] [--workers <n>] writes every app
-        // icon as PNG (see IconDump) and exits.
-        if (e.Args.Length >= 2 && e.Args[0] == "--icon-dump")
+        try
         {
-            var dir = e.Args[1];
-            var exitCode = 0;
-            try
+            base.OnStartup(e);
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+            // Hidden debugging aid: --icon-dump <dir> [--scale <dpi scale>] [--workers <n>] writes every app
+            // icon as PNG (see IconDump) and exits.
+            if (e.Args.Length >= 2 && e.Args[0] == "--icon-dump")
             {
-                var scale = double.Parse(Option(e.Args, "--scale") ?? "1", CultureInfo.InvariantCulture);
-                var workers = Option(e.Args, "--workers") is { } w
-                    ? int.Parse(w, CultureInfo.InvariantCulture)
-                    : IconCache.DefaultWorkerCount;
-                await IconDump.RunAsync(dir, scale, workers);
-            }
-            catch (Exception ex)
-            {
-                exitCode = 1;
+                var dir = e.Args[1];
+                var exitCode = 0;
                 try
                 {
-                    Directory.CreateDirectory(dir);
-                    File.WriteAllText(Path.Combine(dir, "error.txt"), ex.ToString());
+                    var scale = double.Parse(Option(e.Args, "--scale") ?? "1", CultureInfo.InvariantCulture);
+                    var workers = Option(e.Args, "--workers") is { } w
+                        ? int.Parse(w, CultureInfo.InvariantCulture)
+                        : IconCache.DefaultWorkerCount;
+                    await IconDump.RunAsync(dir, scale, workers);
                 }
-                catch (Exception) { }
+                catch (Exception ex)
+                {
+                    exitCode = 1;
+                    try
+                    {
+                        Directory.CreateDirectory(dir);
+                        File.WriteAllText(Path.Combine(dir, "error.txt"), ex.ToString());
+                    }
+                    catch (Exception) { }
+                }
+
+                Shutdown(exitCode);
+                return;
             }
 
-            Shutdown(exitCode);
-            return;
-        }
+            if (Instance is not { } instance)
+            {
+                Shutdown(1);
+                return;
+            }
 
-        if (Instance is null)
+            StartResident(instance);
+        }
+        catch (Exception ex)
         {
+            Log.Error("Otto Start failed during start-up", ex);
+            ReleaseResidentResources();
             Shutdown(1);
-            return;
         }
+    }
 
+    private void StartResident(SingleInstance instance)
+    {
         // The app lives in the tray until Exit; the panel window is created now (hidden) and only toggled.
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
@@ -101,7 +115,7 @@ public partial class App : Application
         Log.Info($"Settings: {SettingsStore.Describe(Settings.Current)}");
         SettingsWindow = new SettingsWindowController(Settings, new StartupRegistration(new RegistryRunKey(), Environment.ProcessPath!), Log);
 
-        Host = new ResidentHost(Dispatcher, Instance, Log);
+        Host = new ResidentHost(Dispatcher, instance, Log);
         Host.SettingsRequested += SettingsWindow.Show;
         Host.ExitRequested += () =>
         {
@@ -245,10 +259,27 @@ public partial class App : Application
     {
         SystemParameters.StaticPropertyChanged -= OnSystemParameterChanged;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
-        Takeover?.Dispose();
-        Panel?.Dispose();
-        Host?.Dispose();
+        ReleaseResidentResources();
         base.OnExit(e);
+    }
+
+    private void ReleaseResidentResources()
+    {
+        Release(Takeover);
+        Release(Panel);
+        Release(Host);
+
+        void Release(IDisposable? resource)
+        {
+            try
+            {
+                resource?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Failed to release {resource?.GetType().Name} at shutdown", ex);
+            }
+        }
     }
 
     /// <summary>A bug in a handler must not end the resident app: log it and keep running.</summary>

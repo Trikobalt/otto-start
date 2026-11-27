@@ -8,6 +8,12 @@ background (icon in the notification area) and opens from a taskbar button.
 Windows 10 or 11, 64-bit.
 {{REQUIREMENTS}}
 
+CHECK THE DOWNLOAD
+------------------
+In PowerShell, run Get-FileHash -LiteralPath '.\OttoStart-{{VERSION}}-win-x64.zip' -Algorithm SHA256
+using the actual name of your downloaded zip. Compare the Hash to the value next to
+that filename in the SHA256SUMS.txt download.
+
 HOW TO INSTALL
 --------------
 1. Extract this whole zip somewhere (right-click it > Extract All...).
@@ -22,11 +28,12 @@ HOW TO INSTALL
 4. Click the pinned icon to open the menu; click it again or press Esc to close it.
    No taskbar pin? "Otto Start" is also in the Windows Start menu's app list.
 
-Otto Start starts by itself when you sign in. To quit it: right-click its icon in the
+Otto Start starts by itself when you sign in after a new install. To quit it, right-click its icon in the
 notification area (maybe under the ^ arrow) > Exit. Settings are in the same menu.
 
 Installing again (a newer version, or the other download variant) upgrades in place and
-keeps your settings.
+keeps your settings and start-at-sign-in choice.
+Upgrade and uninstall remove all program-folder contents. Keep your own files elsewhere.
 
 WHERE THINGS ARE
 ----------------

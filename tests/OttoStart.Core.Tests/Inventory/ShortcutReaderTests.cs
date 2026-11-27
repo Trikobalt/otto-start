@@ -1,3 +1,4 @@
+using System.Globalization;
 using OttoStart.Core.Inventory;
 
 namespace OttoStart.Core.Tests.Inventory;
@@ -127,6 +128,24 @@ public sealed class ShortcutReaderTests : IDisposable
         var path = _fx.WriteFile(_fx.CommonRoot, "Broken.url", "[InternetShortcut]\nIconIndex=0\n");
 
         Assert.Null(ShortcutReader.ReadUrl(path));
+    }
+
+    [Fact]
+    public void ReadUrl_ParsesNegativeIconIndexWithInvariantCulture()
+    {
+        var path = _fx.WriteFile(_fx.CommonRoot, "App.url", "[InternetShortcut]\nURL=https://example.com\nIconIndex=-2\n");
+        var original = CultureInfo.CurrentCulture;
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NegativeSign = "~";
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+            Assert.Equal(-2, ShortcutReader.ReadUrl(path)!.IconIndex);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 
     [Fact]

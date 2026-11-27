@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Security;
+using System.Security.Principal;
+using System.Windows;
 using OttoStart.Host;
 
 namespace OttoStart;
@@ -21,6 +24,16 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        using (var identity = WindowsIdentity.GetCurrent())
+        {
+            if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
+            {
+                MessageBox.Show("Otto Start should not be run as administrator; start it normally.", "Otto Start",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return 1;
+            }
+        }
+
         var log = new Logger(Logger.DefaultPath);
         if (args.Length == 1 && args[0] is "--register-startup" or "--unregister-startup")
         {
@@ -32,7 +45,18 @@ public static class Program
         if (args.Length >= 1 && args[0] == "--icon-dump")
             return RunApp(null, log);
 
-        using var instance = SingleInstance.TryAcquire();
+        SingleInstance? acquired;
+        try
+        {
+            acquired = SingleInstance.TryAcquire();
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException)
+        {
+            log.Error("Access denied to Otto Start's single-instance objects", ex);
+            return 1;
+        }
+
+        using var instance = acquired;
         if (instance is null)
         {
             // How long this process took from creation to the signal: part of the click-to-panel latency.

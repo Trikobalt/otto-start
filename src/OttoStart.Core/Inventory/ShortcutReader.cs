@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using OttoStart.Core.Interop;
@@ -99,7 +100,8 @@ internal static class ShortcutReader
                 url ??= NullIfEmpty(value);
             else if (key.Equals("IconFile", StringComparison.OrdinalIgnoreCase))
                 iconFile ??= NullIfEmpty(value);
-            else if (key.Equals("IconIndex", StringComparison.OrdinalIgnoreCase) && int.TryParse(value, out var index))
+            else if (key.Equals("IconIndex", StringComparison.OrdinalIgnoreCase) &&
+                     int.TryParse(value, CultureInfo.InvariantCulture, out var index))
                 iconIndex = index;
         }
 

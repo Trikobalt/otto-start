@@ -1,3 +1,4 @@
+using System.IO.Packaging;
 using OttoStart.Host;
 
 namespace OttoStart.Tests.Host;
@@ -16,6 +17,7 @@ public class TrayIconTests
     [InlineData(false, 32)]
     public void TryLoad_GivesTheFrameForThatSize(bool lightTaskbar, int size)
     {
+        _ = PackUriHelper.UriSchemePack; // Register pack:// for resource loads outside a WPF Application.
         using var icon = TrayIcon.TryLoad(lightTaskbar, size);
         Assert.NotNull(icon);
         Assert.Equal(size, icon.Width);

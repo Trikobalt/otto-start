@@ -8,7 +8,7 @@ namespace OttoStart.Core.Settings;
 /// <list type="bullet">
 /// <item><b>Load never throws.</b> A missing, unreadable or corrupt file gives the defaults; a field that is missing or of
 /// the wrong type falls back to its default; numbers are clamped (<see cref="Settings.Clamped"/>). A corrupt file is left
-/// in place until the next save replaces it.</item>
+/// in place until the next save replaces it. An I/O error reading the file disables saves for this store.</item>
 /// <item><b>Saving is atomic:</b> temp file, flushed, then renamed over settings.json. Returns false on an I/O error
 /// (the old file stays intact); never throws for I/O errors.</item>
 /// </list>
@@ -18,6 +18,7 @@ public sealed class SettingsStore
     private const int Version = 1;
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
+    private bool _readOnly;
 
     public SettingsStore(string path) => FilePath = Path.GetFullPath(path);
 
@@ -35,14 +36,22 @@ public sealed class SettingsStore
         {
             return Parse(File.ReadAllBytes(FilePath));
         }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return Settings.Default;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            _readOnly = true;
             return Settings.Default;
         }
     }
 
     public bool Save(Settings settings)
     {
+        if (_readOnly)
+            return false;
+
         var json = Serialize(settings.Clamped());
         try
         {

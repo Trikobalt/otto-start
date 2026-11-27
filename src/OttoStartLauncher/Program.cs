@@ -13,7 +13,8 @@ internal static class Program
     {
         try
         {
-            return Launcher.Run(InstanceNames.DefaultPrefix, AppContext.BaseDirectory, Launcher.StartProcess, Launcher.CursorPosition);
+            return Launcher.Run(InstanceNames.DefaultPrefix, AppContext.BaseDirectory, Launcher.StartProcess, Launcher.CursorPosition,
+                new Logger(Logger.DefaultPath));
         }
         catch (Exception)
         {

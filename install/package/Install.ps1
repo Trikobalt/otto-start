@@ -3,7 +3,7 @@
 Installs Otto Start from this download package for the current user (no building; see install\package.ps1 in the source).
 
 .DESCRIPTION
-Copies app\ into %LOCALAPPDATA%\Programs\OttoStart, registers start at login, adds the entry in Settings > Apps, starts
+Copies app\ into %LOCALAPPDATA%\Programs\OttoStart, registers start at login on first install, adds the entry in Settings > Apps, starts
 Otto Start and opens the folder with OttoStartLauncher.exe selected. Run it again to upgrade (or to switch between the two
 package variants); settings in %LOCALAPPDATA%\OttoStart are kept.
 The -NoStartup / -NoExplorer / -NoStart / -InstallDir / -UninstallKeyName switches exist for testing.
@@ -21,17 +21,17 @@ param(
 . (Join-Path $PSScriptRoot 'common.ps1')
 
 function Test-DesktopRuntime10 {
-    $roots = @($env:DOTNET_ROOT, (Join-Path $env:ProgramFiles 'dotnet')) | Where-Object { $_ }
-    foreach ($r in $roots) {
-        $d = Join-Path $r 'shared\Microsoft.WindowsDesktop.App'
-        if ((Test-Path -LiteralPath $d) -and @(Get-ChildItem -LiteralPath $d -Directory -Filter '10.*').Count -gt 0) {
-            return $true
-        }
-    }
-    if (Get-Command dotnet -ErrorAction SilentlyContinue) {
-        return @(& dotnet --list-runtimes | Where-Object { $_ -match '^Microsoft\.WindowsDesktop\.App 10\.' }).Count -gt 0
-    }
-    return $false
+    $architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+    if ($architecture -notin 'X64', 'Arm64') { return $false }
+    $programFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+    $dotnet = Join-Path $programFiles 'dotnet'
+    if ($architecture -eq 'Arm64') { $dotnet = Join-Path $dotnet 'x64' }
+    $desktop = Join-Path $dotnet 'shared\Microsoft.WindowsDesktop.App'
+    if (-not (Test-Path -LiteralPath $desktop -PathType Container)) { return $false }
+    return @(Get-ChildItem -LiteralPath $desktop -Directory | Where-Object {
+        $_.Name -match '^10\.[0-9]+\.[0-9]+$' -and
+            (Test-Path -LiteralPath (Join-Path $_.FullName 'Microsoft.WindowsDesktop.App.deps.json') -PathType Leaf)
+    }).Count -gt 0
 }
 
 try {
@@ -45,7 +45,8 @@ try {
     # --- Checks ---------------------------------------------------------------------------------------------------
     Write-Step 'Preparing the files'
     # Files from a downloaded zip carry the "mark of the web"; remove it so Windows doesn't warn about each file.
-    Get-ChildItem -LiteralPath $PSScriptRoot -Recurse -File -Force | Unblock-File -ErrorAction SilentlyContinue
+    Get-ChildItem -LiteralPath $PSScriptRoot -Recurse -File -Force |
+        ForEach-Object { Unblock-File -LiteralPath $_.FullName -ErrorAction SilentlyContinue }
     $appSrc = Join-Path $PSScriptRoot 'app'
     if (-not (Test-Path -LiteralPath (Join-Path $appSrc 'OttoStart.exe'))) {
         throw 'The app folder is missing. Extract the whole zip first (do not run Install.cmd from inside the zip), then run it again.'
@@ -80,33 +81,16 @@ try {
 
     # --- Copy -----------------------------------------------------------------------------------------------------
     Write-Step "Installing to $InstallDir"
-    New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-    $marker = Join-Path $InstallDir $OttoStartMarkerName
-    if (-not (Test-Path -LiteralPath $marker)) {
-        Set-Content -LiteralPath $marker -Value 'Created by the Otto Start installer. Marks this folder as safe to replace or remove.'
-    }
-    for ($attempt = 1; ; $attempt++) {
-        try {
-            # Everything but the marker is replaced, so files of an older version (or of the other variant) don't linger.
-            Get-ChildItem -LiteralPath $InstallDir -Force | Where-Object { $_.Name -ne $OttoStartMarkerName } |
-                Remove-Item -Recurse -Force
-            Copy-Item -Path (Join-Path $appSrc '*') -Destination $InstallDir -Recurse -Force
-            Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Uninstall.ps1'), (Join-Path $PSScriptRoot 'common.ps1') -Destination $InstallDir -Force
-            break
-        }
-        catch {
-            if ($attempt -ge 120) { throw }
-            if ($attempt -eq 1) { Write-Host '    Some files are still in use; waiting up to a minute for Windows to release them...' }
-            Start-Sleep -Milliseconds 500
-        }
-    }
+    $isUpgrade = Test-Path -LiteralPath (Join-Path $InstallDir $OttoStartMarkerName) -PathType Leaf
+    Install-OttoStartFiles $InstallDir $appSrc @((Join-Path $PSScriptRoot 'Uninstall.ps1'), (Join-Path $PSScriptRoot 'common.ps1'))
 
     $app = Join-Path $InstallDir 'OttoStart.exe'
     $launcher = Join-Path $InstallDir 'OttoStartLauncher.exe'
 
     # --- Apps list entry ------------------------------------------------------------------------------------------
     Write-Step 'Adding Otto Start to Settings > Apps'
-    $uninstallCmd = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $InstallDir 'Uninstall.ps1') + '" -Pause'
+    $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $uninstallCmd = '"' + $powershell + '" -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $InstallDir 'Uninstall.ps1') + '" -Pause'
     if ($UninstallKeyName -ne 'OttoStart') { $uninstallCmd += " -UninstallKeyName $UninstallKeyName" }
     if ($ShortcutName -ne 'Otto Start') { $uninstallCmd += " -ShortcutName ""$ShortcutName""" }
     Set-OttoStartUninstallEntry $UninstallKeyName $InstallDir $version $uninstallCmd
@@ -119,9 +103,12 @@ try {
     if ($NoStartup) {
         Write-Step 'Skipping start at login (-NoStartup)'
     }
+    elseif ($isUpgrade) {
+        Write-Step 'Keeping the existing start-at-login setting'
+    }
     else {
         Write-Step 'Registering start at login'
-        $code = Invoke-OttoStartSwitch $app '--register-startup'
+        $code = Start-OttoStart $app '--register-startup'
         if ($code -ne 0) {
             Write-Warning "Registering start at login failed (exit code $code); see $OttoStartDataDir\log.txt."
         }
@@ -139,7 +126,7 @@ try {
         }
         else {
             Write-Step 'Starting Otto Start'
-            Start-Process -FilePath $app -WorkingDirectory $InstallDir
+            Start-OttoStart $app
         }
     }
 
@@ -158,7 +145,7 @@ try {
     Write-Host '  Pin OttoStartLauncher.exe, not OttoStart.exe: the launcher opens the menu much faster.'
     Write-Host ''
     Write-Host 'Click the pin to open the menu; click it again or press Esc to close it. Exit: tray icon > Exit.'
-    if (-not $NoStartup) {
+    if (-not $NoStartup -and -not $isUpgrade -and $code -eq 0) {
         Write-Host 'Otto Start will start by itself when you sign in.'
     }
     Write-Host "Settings and the log stay in $OttoStartDataDir. To remove Otto Start: Settings > Apps, or Uninstall.cmd."

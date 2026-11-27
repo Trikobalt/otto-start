@@ -4,10 +4,10 @@ Builds Otto Start from this repository and installs it for the current user.
 
 .DESCRIPTION
 1. Checks for the .NET SDK and the .NET 10 Desktop Runtime.
-2. Publishes OttoStart (Release, framework-dependent) and OttoStartLauncher (Release, Native AOT) to a staging folder.
+2. Publishes OttoStart (Release, framework-dependent) and OttoStartLauncher (Release, Native AOT) to a build folder.
 3. Asks a running Otto Start to exit (it saves its state first; nothing is killed).
-4. Replaces the contents of the install folder (default %LOCALAPPDATA%\Programs\OttoStart).
-5. Registers start at login (OttoStart.exe --register-startup), unless -NoStartup.
+4. Stages the new files and swaps them into the install folder (default %LOCALAPPDATA%\Programs\OttoStart).
+5. Registers start at login on first install (OttoStart.exe --register-startup), unless -NoStartup.
 6. Starts Otto Start and opens the install folder with OttoStartLauncher.exe selected, ready to pin.
 Safe to run again: it upgrades in place. Settings and the log in %LOCALAPPDATA%\OttoStart are never touched.
 
@@ -37,7 +37,7 @@ if (-not $InstallDir) {
 }
 $InstallDir = Resolve-OttoStartDir $InstallDir
 Assert-NotElevated
-$root = Split-Path $PSScriptRoot -Parent
+$root = [IO.Path]::GetDirectoryName($PSScriptRoot)
 
 # --- 1. Prerequisites -------------------------------------------------------------------------------------------------
 Write-Step 'Checking .NET'
@@ -97,35 +97,9 @@ try {
 
     # --- 4. Copy ----------------------------------------------------------------------------------------------------
     Write-Step "Installing to $InstallDir"
-    # Checked again right before the wipe: the build above takes a while.
-    if (-not (Test-OttoStartInstallDir $InstallDir)) {
-        throw "$InstallDir now contains files that were not installed by this script. Nothing was changed."
-    }
-    New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-    $marker = Join-Path $InstallDir $OttoStartMarkerName
-    if (-not (Test-Path -LiteralPath $marker)) {
-        Set-Content -LiteralPath $marker -Value 'Created by Otto Start install\install.ps1. Marks this folder as safe to replace or remove.'
-    }
-    # Replace everything, so files from an older version don't linger. Retried: a launcher that was just clicked may
-    # hold its exe open for a few milliseconds.
-    for ($attempt = 1; ; $attempt++) {
-        try {
-            # The marker stays, so a half-finished copy can still be retried or uninstalled.
-            Get-ChildItem -LiteralPath $InstallDir -Force | Where-Object { $_.Name -ne $OttoStartMarkerName } |
-                Remove-Item -Recurse -Force
-            Copy-Item -Path (Join-Path $stage 'app\*') -Destination $InstallDir -Recurse -Force
-            Get-ChildItem -LiteralPath $launcherOut -File | Where-Object { $_.Extension -ne '.pdb' } |
-                Copy-Item -Destination $InstallDir -Force
-            break
-        }
-        catch {
-            # Up to 60 s: a short-lived snapshot copy of a just-exited OttoStart.exe (antivirus / Windows Error
-            # Reporting; it can't be stopped) can hold its DLLs for 20 s or so.
-            if ($attempt -ge 120) { throw }
-            if ($attempt -eq 1) { Write-Host '    Some files are still in use; waiting up to a minute for Windows to release them...' }
-            Start-Sleep -Milliseconds 500
-        }
-    }
+    $isUpgrade = Test-Path -LiteralPath (Join-Path $InstallDir $OttoStartMarkerName) -PathType Leaf
+    $launcherFiles = @(Get-ChildItem -LiteralPath $launcherOut -File | Where-Object { $_.Extension -ne '.pdb' })
+    Install-OttoStartFiles $InstallDir (Join-Path $stage 'app') $launcherFiles.FullName
 }
 finally {
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
@@ -135,7 +109,7 @@ $app = Join-Path $InstallDir 'OttoStart.exe'
 $launcher = Join-Path $InstallDir 'OttoStartLauncher.exe'
 
 # --- Start menu shortcut (only for the normal install folder, so test installs never replace the real one) ----------
-if ([IO.Path]::GetFullPath($InstallDir).TrimEnd('') -ieq [IO.Path]::GetFullPath($OttoStartDefaultInstallDir).TrimEnd('')) {
+if ($InstallDir -ieq $OttoStartDefaultInstallDir) {
     Write-Step 'Adding Otto Start to the Windows Start menu'
     Set-OttoStartMenuShortcut 'Otto Start' $InstallDir
 }
@@ -144,9 +118,12 @@ if ([IO.Path]::GetFullPath($InstallDir).TrimEnd('') -ieq [IO.Path]::GetFullPath(
 if ($NoStartup) {
     Write-Step 'Skipping start at login (-NoStartup)'
 }
+elseif ($isUpgrade) {
+    Write-Step 'Keeping the existing start-at-login setting'
+}
 else {
     Write-Step 'Registering start at login'
-    $code = Invoke-OttoStartSwitch $app '--register-startup'
+    $code = Start-OttoStart $app '--register-startup'
     if ($code -ne 0) {
         Write-Warning "Registering start at login failed (exit code $code); see $OttoStartDataDir\log.txt."
     }
@@ -160,7 +137,7 @@ if ($others.Count -gt 0) {
 }
 else {
     Write-Step 'Starting Otto Start'
-    Start-Process -FilePath $app -WorkingDirectory $InstallDir
+    Start-OttoStart $app
 }
 
 if (-not $NoExplorer) {
@@ -179,7 +156,7 @@ Write-Host '  Pin OttoStartLauncher.exe, not OttoStart.exe: the launcher opens t
 Write-Host '  If you pinned an older OttoStart.exe before, unpin that one (right-click it > Unpin from taskbar).'
 Write-Host ''
 Write-Host 'Click the pin to open the menu; click it again or press Esc to close it. Exit: tray icon > Exit.'
-if (-not $NoStartup) {
+if (-not $NoStartup -and -not $isUpgrade -and $code -eq 0) {
     Write-Host 'Otto Start will start by itself when you sign in.'
 }
 Write-Host "Settings and the log stay in $OttoStartDataDir."
