@@ -197,7 +197,11 @@ function Install-OttoStartFiles([string]$InstallDir, [string]$AppSource, [string
             if (-not (Test-OttoStartInstallDir $InstallDir)) {
                 throw "$InstallDir contains files that Otto Start did not put there (no $OttoStartMarkerName)."
             }
-            [IO.Directory]::Move($InstallDir, $backup)
+            try { [IO.Directory]::Move($InstallDir, $backup) }
+            catch {
+                throw ("A file in $InstallDir is in use, so it cannot be replaced. Exit Otto Start (tray icon > Exit), close any " +
+                    "window showing that folder, and run this again. The installed version was not changed.")
+            }
         }
         try {
             [IO.Directory]::Move($staging, $InstallDir)
