@@ -3,7 +3,7 @@
 _Last updated: 2026-11-22 by orchestrator_
 
 ## Where things stand
-- **1.0.2 fixes upgrade rollback and bracketed paths, sign-in and shortcut preservation, retryable uninstall, x64 runtime detection, PowerShell command paths, elevated launches and start-up failure handling, settings file protection, and icon index parsing. It adds checksum instructions and is awaiting orchestrator install test and Otto's go.**
+- **1.0.2 fixes upgrade rollback and bracketed paths, sign-in and shortcut preservation, retryable uninstall, x64 runtime detection, PowerShell command paths, elevated launches and start-up failure handling, settings file protection, and icon index parsing. It adds checksum instructions. Orchestrator-checked 2026-11-26: build 0 warnings, tests 437 Core + 958 app pass (watcher timing test flaky, 3/3 alone); package install tests in a temp folder with test key/shortcut names (1.0.1 -> 1.0.2 upgrade from a bracketed folder, variant switch, locked-file upgrade fails with the old install intact, locked-file uninstall keeps the Apps entry then retry, foreign shortcut kept); real Otto Start untouched. Test packages: `test-builds.0.2\`. Not tested: elevated launch (needs UAC). Awaiting Otto's go to release.**
 - **Round 3 built, reviewed, fixed and installed (2026-11-22, installed copy = ceb1373):** left strip beside All
   (Settings / Windows Start menu / Power), search full width, settings window (tray "Settings…" or the gear), layout
   settings with automatic Pinned row reduction, Newly installed as one row, hidden-pin fix, Start-button takeover
