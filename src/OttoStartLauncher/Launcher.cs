@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.MemoryMappedFiles;
+using System.Security;
 using OttoStart.Host;
 using OttoStartLauncher.Interop;
 
@@ -44,7 +45,9 @@ internal static class Launcher
     /// <param name="start">Starts the app at the given path with the given arguments; false if that failed.</param>
     /// <param name="cursor">The cursor position at the click (physical pixels), or null if unknown. Read only when the
     /// app is started.</param>
-    public static int Run(string prefix, string directory, Func<string, string, bool> start, Func<(int X, int Y)?>? cursor = null)
+    /// <param name="log">The shared Otto Start log.</param>
+    public static int Run(string prefix, string directory, Func<string, string, bool> start, Func<(int X, int Y)?>? cursor = null,
+        Logger? log = null)
     {
         try
         {
@@ -62,6 +65,11 @@ internal static class Launcher
             if (!File.Exists(path))
                 return AppMissing;
             return start(path, OpenMenuSwitch.Arguments(cursor?.Invoke())) ? Started : StartFailed;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException)
+        {
+            log?.Error("Access denied to Otto Start's single-instance objects in the launcher", ex);
+            return Failed;
         }
         catch (Exception)
         {

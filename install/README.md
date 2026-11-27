@@ -10,8 +10,8 @@ powershell -ExecutionPolicy Bypass -File install\install.ps1
 ```
 
 This builds Otto Start (Release), asks a running Otto Start to exit (it saves first; nothing is killed), installs into
-`%LOCALAPPDATA%\Programs\OttoStart`, registers start at login, starts Otto Start, and opens the install folder with
-`OttoStartLauncher.exe` selected. Run it again any time to upgrade in place.
+`%LOCALAPPDATA%\Programs\OttoStart`, registers start at login on first install, starts Otto Start, and opens the install folder with
+`OttoStartLauncher.exe` selected. Run it again any time to upgrade in place and keep the existing start-at-login setting.
 
 Then pin the launcher: right-click `OttoStartLauncher.exe` → **Pin to taskbar** (on Windows 11, if the item isn't in the
 menu, choose **Show more options** first). Pin the launcher, not `OttoStart.exe`.
@@ -32,7 +32,7 @@ without them the script builds a slower launcher and warns.
 powershell -ExecutionPolicy Bypass -File install\uninstall.ps1
 ```
 
-Stops Otto Start, removes start at login and deletes the install folder (`-InstallDir` if you used another one). Your
+Stops Otto Start, deletes the install folder (`-InstallDir` if you used another one), and removes its start-at-login registration. Your
 settings and the log in `%LOCALAPPDATA%\OttoStart` are kept. Unpin the launcher from the taskbar yourself.
 
 ## Release packages
@@ -52,15 +52,18 @@ and shows it in the Settings footer). The script writes to `artifacts\` (gitigno
   installer checks and offers the download page.
 - `SHA256SUMS.txt`
 
+To verify a download, run `Get-FileHash -LiteralPath '.\OttoStart-<version>-win-x64.zip' -Algorithm SHA256` in PowerShell.
+Use the actual name of the zip you downloaded and compare the `Hash` to the value beside that filename in `SHA256SUMS.txt`.
+
 Each zip holds a folder `OttoStart-<version>` with `app\` (published app + the Native AOT launcher), `Install.cmd`,
 `Uninstall.cmd`, `Install.ps1`, `Uninstall.ps1`, `common.ps1`, `version.txt`, `variant.txt` and `README.txt` (for
 non-technical users). Sources: `install\package\` and `common.ps1`. `Install.ps1` refuses an elevated shell, unblocks the
 files, copies into `%LOCALAPPDATA%\Programs\OttoStart` (marker rules as above; installing the other variant over an
-existing install replaces the files), registers start at login, adds the Settings > Apps entry
+existing install replaces the files), registers start at login on first install, adds the Settings > Apps entry
 (`HKCU\...\Uninstall\OttoStart`) and a Start menu shortcut (`%APPDATA%\...\Start Menu\Programs\Otto Start.lnk`, to the
 launcher), starts Otto Start and opens Explorer on the launcher. `Uninstall.ps1` (also copied into
-the install folder, and run from Settings > Apps) stops Otto Start, removes the Run value (only if it points into the folder)
-the Apps entry and the shortcut (each only if it belongs to this folder), and deletes the folder; run from inside it, it first copies itself to `%TEMP%`. Settings in
+the install folder, and run from Settings > Apps) stops Otto Start and deletes the folder, then removes the Run value,
+the Apps entry and the shortcut that belong to this install. When run from inside the install folder, it first copies itself to `%TEMP%`. Settings in
 `%LOCALAPPDATA%\OttoStart` are kept.
 
 Test switches (both scripts): `-InstallDir <dir>`, `-UninstallKeyName <name>` (use a test name, never the real

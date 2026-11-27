@@ -69,7 +69,7 @@ function Write-Step([string]$Text) {
 # Otto Start processes in this session. -UnderPath: only those running from that folder.
 # Processes whose path can't be read are left out: on this machine a protected snapshot copy of OttoStart.exe (antivirus /
 # Windows Error Reporting) sometimes lingers for ~20 s after an OttoStart.exe ends. It runs none of our code, can't be
-# stopped, and only matters because it holds the DLLs open (the copy steps retry for that).
+# stopped, and only matters because it holds the DLLs open.
 function Get-OttoStartProcess([string]$UnderPath) {
     $session = (Get-Process -Id $PID).SessionId
     $all = @(Get-Process -Name 'OttoStart' -ErrorAction SilentlyContinue |
@@ -125,6 +125,10 @@ function Test-OttoStartInstallDir([string]$Dir) {
     if (-not (Test-Path -LiteralPath $Dir)) {
         return $true
     }
+    $folder = Get-Item -LiteralPath $Dir -Force
+    if (-not $folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        return $false
+    }
     $items = @(Get-ChildItem -LiteralPath $Dir -Force)
     if ($items.Count -eq 0) {
         return $true
@@ -135,7 +139,11 @@ function Test-OttoStartInstallDir([string]$Dir) {
 # Resolves -InstallDir against the PowerShell location (not the process's current directory, which "cd" doesn't change).
 function Resolve-OttoStartDir([string]$Dir) {
     $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Dir)
-    return [IO.Path]::GetFullPath($full).TrimEnd('\')
+    $full = [IO.Path]::GetFullPath($full).TrimEnd('\')
+    if ($full -eq [IO.Path]::GetPathRoot($full).TrimEnd('\')) {
+        throw 'Choose an install folder below the drive or share root.'
+    }
+    return $full
 }
 
 # Otto Start must run unelevated: an elevated instance can't be signalled by the taskbar launcher and can't be seen or
@@ -147,41 +155,131 @@ function Assert-NotElevated {
     }
 }
 
-# Runs OttoStart.exe with one switch (--register-startup / --unregister-startup) and returns its exit code.
-# OttoStart.exe is a GUI program, so it must be waited for explicitly.
-function Invoke-OttoStartSwitch([string]$Exe, [string]$Switch) {
-    $p = Start-Process -FilePath $Exe -ArgumentList $Switch -WorkingDirectory (Split-Path $Exe) -Wait -PassThru
-    return $p.ExitCode
+# Starts OttoStart.exe with a literal working directory. For a switch, also wait and return the exit code.
+function Start-OttoStart([string]$Exe, [string]$Switch = '') {
+    $info = [Diagnostics.ProcessStartInfo]::new($Exe, $Switch)
+    $info.WorkingDirectory = [IO.Path]::GetDirectoryName($Exe)
+    $info.UseShellExecute = $false
+    $p = [Diagnostics.Process]::Start($info)
+    try {
+        if ($Switch) {
+            $p.WaitForExit()
+            return $p.ExitCode
+        }
+    }
+    finally { $p.Dispose() }
 }
 
-# Deletes the install folder (the caller has checked Test-OttoStartInstallDir). Retried: see the note in install.ps1.
-function Remove-OttoStartInstallDir([string]$InstallDir) {
+# Copy everything before touching the old install. Directory.Move renames these siblings without replacing a target.
+function Install-OttoStartFiles([string]$InstallDir, [string]$AppSource, [string[]]$ExtraFiles) {
+    $parent = [IO.Path]::GetDirectoryName($InstallDir)
+    $id = [Guid]::NewGuid().ToString('N')
+    $staging = Join-Path $parent ('.ottostart-stage-' + $id)
+    $backup = Join-Path $parent ('.ottostart-backup-' + $id)
+    if (Test-Path -LiteralPath $staging) { throw "Staging folder already exists: $staging" }
+    [void][IO.Directory]::CreateDirectory($staging)
+    try {
+        Set-Content -LiteralPath (Join-Path $staging $OttoStartMarkerName) -Value 'Created by the Otto Start installer. Marks this folder as safe to replace or remove.'
+        foreach ($item in Get-ChildItem -LiteralPath $AppSource -Force) {
+            if ($item.Name -ne $OttoStartMarkerName) {
+                Copy-Item -LiteralPath $item.FullName -Destination $staging -Recurse -Force
+            }
+        }
+        if ($ExtraFiles) { Copy-Item -LiteralPath $ExtraFiles -Destination $staging -Force }
+        foreach ($exe in 'OttoStart.exe', 'OttoStartLauncher.exe') {
+            if (-not (Test-Path -LiteralPath (Join-Path $staging $exe) -PathType Leaf)) {
+                throw "The staged install is missing $exe."
+            }
+        }
+
+        $hadFolder = Test-Path -LiteralPath $InstallDir
+        if ($hadFolder) {
+            if (-not (Test-OttoStartInstallDir $InstallDir)) {
+                throw "$InstallDir contains files that Otto Start did not put there (no $OttoStartMarkerName)."
+            }
+            try { [IO.Directory]::Move($InstallDir, $backup) }
+            catch {
+                throw ("A file in $InstallDir is in use, so it cannot be replaced. Exit Otto Start (tray icon > Exit), close any " +
+                    "window showing that folder, and run this again. The installed version was not changed.")
+            }
+        }
+        try {
+            [IO.Directory]::Move($staging, $InstallDir)
+        }
+        catch {
+            if ($hadFolder) {
+                try { [IO.Directory]::Move($backup, $InstallDir) }
+                catch { throw "Could not restore $InstallDir. The previous install is still in ${backup}: $($_.Exception.Message)" }
+            }
+            throw
+        }
+        if ($hadFolder) { Clear-OttoStartSwapDir $backup }
+    }
+    finally {
+        Clear-OttoStartSwapDir $staging
+    }
+}
+
+function Clear-OttoStartSwapDir([string]$Dir) {
+    try { Remove-OttoStartInstallDir $Dir -NoRetry }
+    catch { Write-Warning "Could not remove ${Dir}: $($_.Exception.Message)" }
+}
+
+# Keep the marker and Apps uninstaller until the program files are gone, so a locked file can be retried.
+function Remove-OttoStartInstallDir([string]$InstallDir, [switch]$NoRetry) {
     if (-not (Test-Path -LiteralPath $InstallDir)) {
         return
     }
+    $retryNames = @($OttoStartMarkerName, 'Uninstall.ps1', 'common.ps1')
     for ($attempt = 1; ; $attempt++) {
+        if (-not (Test-OttoStartInstallDir $InstallDir)) {
+            throw "$InstallDir was not created by the Otto Start installer (no $OttoStartMarkerName)."
+        }
         try {
-            Remove-Item -LiteralPath $InstallDir -Recurse -Force
+            Get-ChildItem -LiteralPath $InstallDir -Force |
+                Where-Object { $_.Name -notin $retryNames } |
+                ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force }
+
+            # The final folder removal can also fail after deleting some of these files.
+            $retryFiles = @{}
+            foreach ($name in $retryNames) {
+                $path = Join-Path $InstallDir $name
+                if (Test-Path -LiteralPath $path -PathType Leaf) { $retryFiles[$path] = [IO.File]::ReadAllBytes($path) }
+            }
+            try { Remove-Item -LiteralPath $InstallDir -Recurse -Force }
+            catch {
+                if (Test-Path -LiteralPath $InstallDir -PathType Container) {
+                    foreach ($path in $retryFiles.Keys) {
+                        if (-not (Test-Path -LiteralPath $path)) { [IO.File]::WriteAllBytes($path, $retryFiles[$path]) }
+                    }
+                }
+                throw
+            }
             return
         }
         catch {
+            if ($NoRetry) { throw }
             # Up to 60 s: a short-lived snapshot copy of a just-exited OttoStart.exe (antivirus / Windows Error
             # Reporting; it can't be stopped) can hold its DLLs for 20 s or so.
-            if ($attempt -ge 120) { throw }
+            if ($attempt -ge 120) {
+                throw "Could not remove $InstallDir. Close anything using its files and retry uninstalling. $($_.Exception.Message)"
+            }
             if ($attempt -eq 1) { Write-Host '    Some files are still in use; waiting up to a minute for Windows to release them...' }
             Start-Sleep -Milliseconds 500
         }
     }
 }
 
-# Removes the HKCU Run value "OttoStart" only if it points into the install folder. (Not "OttoStart.exe
-# --unregister-startup": that removes the value whatever it points at, so uninstalling a test copy would remove the real
-# install's start at login.)
+# Removes the HKCU Run value "OttoStart" and its StartupApproved mark only if the Run value points into this install folder.
 function Remove-OttoStartRunValue([string]$InstallDir) {
     $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
     $value = (Get-ItemProperty -LiteralPath $runKey -Name 'OttoStart' -ErrorAction SilentlyContinue).OttoStart
     if ($value -and $value.Trim().Trim('"').StartsWith($InstallDir + '\', [StringComparison]::OrdinalIgnoreCase)) {
         Remove-ItemProperty -LiteralPath $runKey -Name 'OttoStart'
+        $approvalKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+        if ($null -ne (Get-ItemProperty -LiteralPath $approvalKey -Name 'OttoStart' -ErrorAction SilentlyContinue)) {
+            Remove-ItemProperty -LiteralPath $approvalKey -Name 'OttoStart'
+        }
     }
     elseif ($value) {
         Write-Host "    Left as it is: start at login points at another copy ($value)."
@@ -194,7 +292,7 @@ $OttoStartUninstallKeyParent = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\
 
 function Set-OttoStartUninstallEntry([string]$KeyName, [string]$InstallDir, [string]$Version, [string]$UninstallCommand) {
     $key = Join-Path $OttoStartUninstallKeyParent $KeyName
-    New-Item -Path $key -Force | Out-Null
+    New-Item -Path $OttoStartUninstallKeyParent -Name $KeyName -Force | Out-Null
     $sizeKb = [int]((Get-ChildItem -LiteralPath $InstallDir -Recurse -File -Force | Measure-Object -Property Length -Sum).Sum / 1KB)
     $values = [ordered]@{
         DisplayName     = 'Otto Start'
@@ -236,6 +334,10 @@ function Set-OttoStartMenuShortcut([string]$Name, [string]$InstallDir) {
     $path = Join-Path $OttoStartProgramsDir "$Name.lnk"
     $shell = New-Object -ComObject WScript.Shell
     $lnk = $shell.CreateShortcut($path)
+    if ((Test-Path -LiteralPath $path) -and -not (Test-OttoStartShortcutTarget $lnk.TargetPath $InstallDir)) {
+        Write-Warning "Leaving the existing Start menu shortcut at $path because it points outside $InstallDir."
+        return
+    }
     $lnk.TargetPath = Join-Path $InstallDir 'OttoStartLauncher.exe'
     $lnk.WorkingDirectory = $InstallDir
     $lnk.IconLocation = (Join-Path $InstallDir 'OttoStart.exe') + ',0'
@@ -259,6 +361,12 @@ function Update-ShellIcons {
     }
 }
 
+function Test-OttoStartShortcutTarget([string]$Target, [string]$InstallDir) {
+    if (-not $Target -or -not [IO.Path]::IsPathRooted($Target)) { return $false }
+    try { return [IO.Path]::GetFullPath($Target).StartsWith($InstallDir + '\', [StringComparison]::OrdinalIgnoreCase) }
+    catch [ArgumentException], [NotSupportedException] { return $false }
+}
+
 # Removes the shortcut, but only if it points into this folder (another copy's shortcut stays).
 function Remove-OttoStartMenuShortcut([string]$Name, [string]$InstallDir) {
     $path = Join-Path $OttoStartProgramsDir "$Name.lnk"
@@ -266,7 +374,7 @@ function Remove-OttoStartMenuShortcut([string]$Name, [string]$InstallDir) {
         return
     }
     $target = (New-Object -ComObject WScript.Shell).CreateShortcut($path).TargetPath
-    if ($target -and ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($target)).TrimEnd('\') -ieq $InstallDir)) {
+    if (Test-OttoStartShortcutTarget $target $InstallDir) {
         Remove-Item -LiteralPath $path -Force
     }
     else {

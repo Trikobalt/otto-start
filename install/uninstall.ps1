@@ -3,8 +3,8 @@
 Removes Otto Start for the current user.
 
 .DESCRIPTION
-Asks the installed Otto Start to exit (it saves its state first; nothing is killed), removes start at login
-(OttoStart.exe --unregister-startup), and deletes the install folder. Your settings and the log in
+Asks the installed Otto Start to exit (it saves its state first; nothing is killed), deletes the install folder,
+and removes start at login and the Start menu shortcut if they belong to this install. Your settings and the log in
 %LOCALAPPDATA%\OttoStart are kept. Safe to run again.
 
 .PARAMETER InstallDir
@@ -35,14 +35,13 @@ if (-not (Stop-OttoStart $InstallDir)) {
     throw 'Otto Start did not exit within 15 seconds. Exit it from its tray icon (right-click > Exit) and run this again.'
 }
 
-Write-Step 'Removing start at login'
-Remove-OttoStartRunValue $InstallDir
-
-Write-Step 'Removing the Start menu shortcut'
-Remove-OttoStartMenuShortcut 'Otto Start' $InstallDir
-
 Write-Step "Removing $InstallDir"
 Remove-OttoStartInstallDir $InstallDir
+
+Write-Step 'Removing start at login'
+Remove-OttoStartRunValue $InstallDir
+Write-Step 'Removing the Start menu shortcut'
+Remove-OttoStartMenuShortcut 'Otto Start' $InstallDir
 
 Write-Host ''
 Write-Host 'Otto Start is uninstalled.' -ForegroundColor Green

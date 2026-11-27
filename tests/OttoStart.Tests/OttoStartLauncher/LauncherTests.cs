@@ -1,11 +1,13 @@
 extern alias launcher;
 
 using System.IO;
+using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Windows.Threading;
 using OttoStart.Host;
 using OttoStart.Tests.Host;
 using Launcher = launcher::OttoStartLauncher.Launcher;
+using LauncherLogger = launcher::OttoStart.Host.Logger;
 using LauncherNames = launcher::OttoStart.Host.InstanceNames;
 using LauncherSwitch = launcher::OttoStart.Host.OpenMenuSwitch;
 
@@ -74,6 +76,22 @@ public class LauncherTests
             owner.StartListening(Dispatcher.CurrentDispatcher);
             Assert.True(UiThread.PumpUntil(() => signals == 1, TimeSpan.FromSeconds(2)));
         });
+    }
+
+    [Fact]
+    public void Running_WithAnInaccessibleToggleEvent_LogsAndExitsCleanly()
+    {
+        var name = UniqueName();
+        using var dir = new TempDir();
+        var log = new LauncherLogger(Path.Combine(dir.Path, "log.txt"));
+        using var mutex = new Mutex(initiallyOwned: false, InstanceNames.Mutex(name));
+        using var identity = WindowsIdentity.GetCurrent();
+        var security = new EventWaitHandleSecurity();
+        security.AddAccessRule(new EventWaitHandleAccessRule(identity.User!, EventWaitHandleRights.Modify, AccessControlType.Deny));
+        using var signal = EventWaitHandleAcl.Create(false, EventResetMode.AutoReset, InstanceNames.ToggleEvent(name), out _, security);
+
+        Assert.Equal(Launcher.Failed, Launcher.Run(name, dir.Path, (_, _) => throw new InvalidOperationException("not called"), log: log));
+        Assert.Contains("Access denied to Otto Start's single-instance objects", File.ReadAllText(log.FilePath));
     }
 
     [Fact]

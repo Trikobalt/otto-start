@@ -3,7 +3,7 @@
 _Last updated: 2026-11-22 by orchestrator_
 
 ## Where things stand
-- **Deep review of released 1.0.1 (2026-11-26, docs/REVIEW.md): safe to keep distributing; 5 should-fix items for 1.0.2, awaiting Otto's go.**
+- **1.0.2 fixes upgrade rollback and bracketed paths, sign-in and shortcut preservation, retryable uninstall, x64 runtime detection, PowerShell command paths, elevated launches and start-up failure handling, settings file protection, and icon index parsing. It adds checksum instructions and is awaiting orchestrator install test and Otto's go.**
 - **Round 3 built, reviewed, fixed and installed (2026-11-22, installed copy = ceb1373):** left strip beside All
   (Settings / Windows Start menu / Power), search full width, settings window (tray "Settings…" or the gear), layout
   settings with automatic Pinned row reduction, Newly installed as one row, hidden-pin fix, Start-button takeover
@@ -16,6 +16,10 @@ _Last updated: 2026-11-22 by orchestrator_
   light/dark glyph by taskbar theme, swapped on theme/HC/display change). Released 2026-11-22: devlab startmenu page + downloads (tag v1.0.1).
 - **Fix (1.0.1):** menu stayed open after a click elsewhere when opened from the Start button (AttachThreadInput
   fallback; no Deactivated). Panel/ForegroundWatch.cs closes it when another app's window takes the foreground. Otto tested: fixed.
+- **1.0.2 changes**
+  - Stage upgrades before swapping folders, preserve sign-in and existing shortcuts, and allow uninstall to be retried after a file lock.
+  - Use Windows PowerShell by full path, require a released x64 Desktop Runtime for the runtime package, and document SHA-256 verification.
+  - Refuse elevated launches, exit cleanly on start-up errors, preserve locked settings, and parse shortcut icon indices consistently across locales.
 - v1 notes: `docs/HISTORY.md`. Latest review: `docs/REVIEW.md` (all 8 findings fixed in f51029d).
 
 ## Rules in force
