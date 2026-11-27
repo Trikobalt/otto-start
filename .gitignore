@@ -7,3 +7,4 @@ dist/
 .vs/
 .claude/worktrees/
 artifacts/
+test-builds/
