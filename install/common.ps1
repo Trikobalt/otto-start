@@ -197,10 +197,17 @@ function Install-OttoStartFiles([string]$InstallDir, [string]$AppSource, [string
             if (-not (Test-OttoStartInstallDir $InstallDir)) {
                 throw "$InstallDir contains files that Otto Start did not put there (no $OttoStartMarkerName)."
             }
-            try { [IO.Directory]::Move($InstallDir, $backup) }
-            catch {
-                throw ("A file in $InstallDir is in use, so it cannot be replaced. Exit Otto Start (tray icon > Exit), close any " +
-                    "window showing that folder, and run this again. The installed version was not changed.")
+            # Windows can hold the folder for a moment after Otto Start exits (handles closing, antivirus scan): retry.
+            # Apps started by Otto Start 1.0.1 inherited this folder as their working folder and keep it open for as long
+            # as they run; then the folder cannot be renamed, but its files can be replaced: update in place instead.
+            $moved = $false
+            for ($attempt = 1; $attempt -le 6; $attempt++) {
+                try { [IO.Directory]::Move($InstallDir, $backup); $moved = $true; break }
+                catch { Start-Sleep -Milliseconds 500 }
+            }
+            if (-not $moved) {
+                Update-OttoStartFilesInPlace $InstallDir $staging $backup
+                return
             }
         }
         try {
@@ -218,6 +225,45 @@ function Install-OttoStartFiles([string]$InstallDir, [string]$AppSource, [string
     finally {
         Clear-OttoStartSwapDir $staging
     }
+}
+
+# Replace the contents of a folder that cannot be renamed: copy the old files to $Backup first, so a failure can put them back.
+function Update-OttoStartFilesInPlace([string]$InstallDir, [string]$Staging, [string]$Backup) {
+    [void][IO.Directory]::CreateDirectory($Backup)
+    try {
+        foreach ($item in Get-ChildItem -LiteralPath $InstallDir -Force) {
+            Copy-Item -LiteralPath $item.FullName -Destination $Backup -Recurse -Force
+        }
+        try {
+            foreach ($item in Get-ChildItem -LiteralPath $InstallDir -Force) {
+                if ($item.Name -ne $OttoStartMarkerName) { Remove-Item -LiteralPath $item.FullName -Recurse -Force }
+            }
+            foreach ($item in Get-ChildItem -LiteralPath $Staging -Force) {
+                Copy-Item -LiteralPath $item.FullName -Destination $InstallDir -Recurse -Force
+            }
+        }
+        catch {
+            $reason = $_.Exception.Message
+            try {
+                foreach ($item in Get-ChildItem -LiteralPath $InstallDir -Force) {
+                    if ($item.Name -ne $OttoStartMarkerName) { Remove-Item -LiteralPath $item.FullName -Recurse -Force }
+                }
+                foreach ($item in Get-ChildItem -LiteralPath $Backup -Force) {
+                    Copy-Item -LiteralPath $item.FullName -Destination $InstallDir -Recurse -Force
+                }
+            }
+            catch { throw "Could not restore $InstallDir. The previous install is still in ${Backup}: $($_.Exception.Message)" }
+            Clear-OttoStartSwapDir $Backup
+            throw ("A file in $InstallDir is in use, so it cannot be replaced ($reason). Exit Otto Start (tray icon > Exit) and " +
+                "run this again. The installed version was not changed.")
+        }
+    }
+    catch {
+        # Copying the old files failed before anything was changed: drop the partial backup.
+        if ($_.Exception.Message -notlike 'Could not restore*') { Clear-OttoStartSwapDir $Backup }
+        throw
+    }
+    Clear-OttoStartSwapDir $Backup
 }
 
 function Clear-OttoStartSwapDir([string]$Dir) {

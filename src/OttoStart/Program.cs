@@ -34,6 +34,10 @@ public static class Program
             }
         }
 
+        // Apps launched from the menu inherit this process's working folder when their shortcut has no "Start in".
+        // Started by the launcher it is the install folder, which those apps would then keep open (and block upgrades).
+        UseNeutralWorkingFolder();
+
         var log = new Logger(Logger.DefaultPath);
         if (args.Length == 1 && args[0] is "--register-startup" or "--unregister-startup")
         {
@@ -91,6 +95,23 @@ public static class Program
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
         {
             return "?";
+        }
+    }
+
+    /// <summary>Work from the user's profile folder (like a shortcut's default), never from the install folder.</summary>
+    private static void UseNeutralWorkingFolder()
+    {
+        try
+        {
+            var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (System.IO.Directory.Exists(profile))
+            {
+                Environment.CurrentDirectory = profile;
+            }
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // Keep the inherited folder: only a later upgrade is affected.
         }
     }
 }
