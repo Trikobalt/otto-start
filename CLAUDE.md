@@ -76,3 +76,7 @@ tests/OttoStart.Tests/       xUnit tests for the app (UseWPF; internals via Inte
   Tests that touch the file system use temp dirs, never the real Start Menu folders. Exception:
   tests marked `[Trait("Category", "Integration")]` may *read* the real machine (Start Menu,
   AppsFolder, packages). They never write to it, and they must not depend on the OS language or optional apps.
+
+## Remotes
+- `origin`: Forgejo on devlab (`ssh://git@git.ottodurant.com:2222/Otto/startmenu.git`).
+- `github`: https://github.com/Trikobalt/startmenu (private, added 2026-12-01). Push to both: `git push origin master --tags && git push github master --tags`.
