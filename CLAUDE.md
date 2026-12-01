@@ -79,4 +79,4 @@ tests/OttoStart.Tests/       xUnit tests for the app (UseWPF; internals via Inte
 
 ## Remotes
 - `origin`: Forgejo on devlab (`ssh://git@git.ottodurant.com:2222/Otto/startmenu.git`).
-- `github`: https://github.com/Trikobalt/startmenu (public since 2026-12-01; commits use the GitHub noreply email, history rewritten that day: old hashes before 2026-12-01 no longer exist). Push to both: `git push origin master --tags && git push github master --tags`.
+- `github`: https://github.com/Trikobalt/otto-start (renamed from startmenu; public since 2026-12-01; commits use the GitHub noreply email, history rewritten that day: old hashes before 2026-12-01 no longer exist). Push to both: `git push origin master --tags && git push github master --tags`.
