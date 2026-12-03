@@ -3,11 +3,11 @@
 _Last updated: 2026-12-03 by orchestrator_
 
 ## Where things stand
-- **1.0.3 (2026-12-03): released on devlab (Otto: "Upload it"), tag v1.0.3, pushed; installed on the home PC 2026-12-03; Otto to test with RDC.** Otto, on 1.0.1 with Remote Desktop Connection in full screen, clicked
+- **1.0.3 (2026-12-03): released on devlab (Otto: "Upload it"), tag v1.0.3, pushed; installed on the home PC 2026-12-03. Otto tested with full-screen RDC on his work PC 2026-12-03: PASS.** Otto, on 1.0.1 with Remote Desktop Connection in full screen, clicked
   the remote's Start button and got the host's Otto Start. Fix (Takeover/ScreenProbe.cs): a Start-button click only counts
   when the taskbar is the window under the pointer (WindowFromPoint root = Shell_TrayWnd/Shell_SecondaryTrayWnd), which also
   covers full-screen games/videos; Win and Ctrl+Esc pass untouched while full-screen mstsc (TscShellContainerClass) is in front.
-  Unit tests added; not tested live with RDC (Otto to test).
+  Unit tests added.
 - **GitHub:** public at https://github.com/Trikobalt/otto-start since 2026-12-01 (history rewritten to the noreply email).
 - **1.0.2 fixes upgrade rollback and bracketed paths, sign-in and shortcut preservation, retryable uninstall, x64 runtime detection, PowerShell command paths, elevated launches and start-up failure handling, settings file protection, and icon index parsing. It adds checksum instructions. Orchestrator-checked 2026-11-26: build 0 warnings, tests 437 Core + 958 app pass (watcher timing test flaky, 3/3 alone); package install tests in a temp folder with test key/shortcut names (1.0.1 -> 1.0.2 upgrade from a bracketed folder, variant switch, locked-file upgrade fails with the old install intact, locked-file uninstall keeps the Apps entry then retry, foreign shortcut kept); real Otto Start untouched. Test packages: `test-builds.0.2\`. Not tested: elevated launch (needs UAC). **Installed on Otto's PC 2026-11-26 (self-contained, over 1.0.1; Run value kept).** The first try found a real-world bug: apps opened from Otto Start 1.0.1 inherit the install folder as working folder (launcher sets it) and keep it open, so the folder swap failed (old install kept). Fixed: Otto Start now works from the user profile folder, and the installer replaces files in place (with backup + restore) when the folder cannot be renamed; tested with a process holding the folder. **Released 2026-11-26 on devlab (Otto's go): both zips, SHA-256 on the page, tag v1.0.2.**
 - **Round 3 built, reviewed, fixed and installed (2026-11-22, installed copy = ceb1373):** left strip beside All
