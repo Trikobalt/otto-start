@@ -3,7 +3,7 @@
 _Last updated: 2026-12-03 by orchestrator_
 
 ## Where things stand
-- **1.0.3 (2026-12-03): released on devlab (Otto: "Upload it"), tag v1.0.3, pushed; not installed here; Otto to test with RDC.** Otto, on 1.0.1 with Remote Desktop Connection in full screen, clicked
+- **1.0.3 (2026-12-03): released on devlab (Otto: "Upload it"), tag v1.0.3, pushed; installed on the home PC 2026-12-03; Otto to test with RDC.** Otto, on 1.0.1 with Remote Desktop Connection in full screen, clicked
   the remote's Start button and got the host's Otto Start. Fix (Takeover/ScreenProbe.cs): a Start-button click only counts
   when the taskbar is the window under the pointer (WindowFromPoint root = Shell_TrayWnd/Shell_SecondaryTrayWnd), which also
   covers full-screen games/videos; Win and Ctrl+Esc pass untouched while full-screen mstsc (TscShellContainerClass) is in front.
