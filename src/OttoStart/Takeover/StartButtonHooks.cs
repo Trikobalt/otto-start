@@ -34,8 +34,8 @@ internal sealed class StartButtonHooks : IStartButtonHooks
     private readonly Action<TakeoverTrigger, (int X, int Y)?> _toggle;
     private readonly Logger _log;
     private readonly StartButtonLocator _locator;
-    private readonly StartKeyFilter _keys = new(new AsyncKeyState());
-    private readonly StartClickFilter _clicks = new();
+    private readonly StartKeyFilter _keys = new(new AsyncKeyState(), ScreenProbe.RemoteDesktopHasKeyboard);
+    private readonly StartClickFilter _clicks = new(ScreenProbe.TaskbarIsAt);
     private readonly LowLevelHookProc _keyboardProc;
     private readonly LowLevelHookProc _mouseProc;
     private readonly WndProc _windowProc;

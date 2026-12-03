@@ -16,6 +16,8 @@ namespace OttoStart.Takeover;
 /// <item>Input Otto Start injected itself (<see cref="Interop.InjectedInput.Tag"/>) passes untouched and changes nothing.</item>
 /// <item>A missed Win up (the hook doesn't see input while an elevated window has focus) is recovered at the next Win down:
 /// the key state says the key is up, so the down is a fresh press, not a repeat.</item>
+/// <item>While another computer has the Windows keys (Remote Desktop in full screen), a fresh Win down and an Esc down
+/// pass untouched and start nothing: that press is the remote's.</item>
 /// </list>
 /// Not thread-safe: the hook thread only.
 /// </summary>
@@ -31,13 +33,20 @@ public sealed class StartKeyFilter
     public const int VkRControl = 0xA3;
 
     private readonly IKeyState _keys;
+    private readonly Func<bool> _remoteHasKeys;
     private bool _leftHeld;
     private bool _rightHeld;
     private bool _combination;
     private bool _escSwallowed;
     private bool _ctrlUpSinceEsc;
 
-    public StartKeyFilter(IKeyState keys) => _keys = keys;
+    /// <param name="remoteHasKeys">Does another computer get the Windows keys right now? Asked only at a fresh Win down
+    /// and an Esc down. Default: never.</param>
+    public StartKeyFilter(IKeyState keys, Func<bool>? remoteHasKeys = null)
+    {
+        _keys = keys;
+        _remoteHasKeys = remoteHasKeys ?? (() => false);
+    }
 
     /// <summary>A Win key is down (as far as the hook has seen).</summary>
     public bool IsWinHeld => _leftHeld || _rightHeld;
@@ -76,6 +85,9 @@ public sealed class StartKeyFilter
             SetHeld(vk, true);
             return HookDecision.Pass;
         }
+
+        if (_remoteHasKeys())
+            return HookDecision.Pass; // not held: its up passes too
 
         SetHeld(vk, true);
         _combination = _keys.IsDown(VkControl) || _keys.IsDown(VkShift) || _keys.IsDown(VkMenu);
@@ -126,7 +138,7 @@ public sealed class StartKeyFilter
             return HookDecision.Pass;
         }
 
-        if (!ctrlEsc)
+        if (!ctrlEsc || _remoteHasKeys())
             return HookDecision.Pass;
         _escSwallowed = true;
         _ctrlUpSinceEsc = false;

@@ -15,8 +15,37 @@ public class StartKeyFilterTests
 
     private readonly FakeKeys _keys = new();
     private readonly StartKeyFilter _filter;
+    private bool _remote;
 
-    public StartKeyFilterTests() => _filter = new StartKeyFilter(_keys);
+    public StartKeyFilterTests() => _filter = new StartKeyFilter(_keys, () => _remote);
+
+    [Fact]
+    public void RemoteDesktopFullScreen_WinAndCtrlEscAreTheRemotes()
+    {
+        _remote = true;
+        Assert.Equal(HookDecision.Pass, Down(VkLWin));
+        Assert.Equal(HookDecision.Pass, Up(VkLWin));
+        Assert.False(_filter.IsWinHeld);
+
+        _keys.Press(VkControl);
+        Assert.Equal(HookDecision.Pass, Down(VkEscape));
+        Assert.Equal(HookDecision.Pass, Up(VkEscape));
+        _keys.Release(VkControl);
+
+        // Back on this computer: a lone Win toggles again.
+        _remote = false;
+        Down(VkLWin);
+        Assert.Equal(TakeoverTrigger.LoneWin, Up(VkLWin).Toggle);
+    }
+
+    [Fact]
+    public void WinPressedHere_ThenRemoteTakesFocus_StillFinishesHere()
+    {
+        // The press started on this computer; where its up lands doesn't change whose press it was.
+        Down(VkLWin);
+        _remote = true;
+        Assert.Equal(TakeoverTrigger.LoneWin, Up(VkLWin).Toggle);
+    }
 
     [Theory]
     [InlineData(VkLWin)]

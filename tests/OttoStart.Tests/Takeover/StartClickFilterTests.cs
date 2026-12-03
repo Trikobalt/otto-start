@@ -63,6 +63,32 @@ public class StartClickFilterTests
     }
 
     [Fact]
+    public void StartButtonCoveredByAnotherWindow_ClickPasses()
+    {
+        // A full-screen Remote Desktop window over the taskbar: its own Start button is under the pointer.
+        var covered = true;
+        (int, int)? asked = null;
+        var filter = new StartClickFilter((x, y) => { asked = (x, y); return !covered; });
+        Assert.Equal(HookDecision.Pass, filter.OnLeftDown(20, 1410, ours: false, Map));
+        Assert.Equal((20, 1410), asked);
+        Assert.Equal(HookDecision.Pass, filter.OnLeftUp(ours: false));
+
+        covered = false;
+        Assert.True(filter.OnLeftDown(20, 1410, ours: false, Map).Swallow);
+        Assert.True(filter.OnLeftUp(ours: false).Swallow);
+    }
+
+    [Fact]
+    public void TaskbarCheck_AskedOnlyOnAStartButton()
+    {
+        var asks = 0;
+        var filter = new StartClickFilter((_, _) => { asks++; return true; });
+        filter.OnLeftDown(500, 1410, ours: false, Map);
+        filter.OnLeftDown(20, 500, ours: false, Map);
+        Assert.Equal(0, asks);
+    }
+
+    [Fact]
     public void NoRectanglesKnown_EverythingPasses()
     {
         Assert.Equal(HookDecision.Pass, _filter.OnLeftDown(20, 1410, ours: false, StartButtonMap.Empty));
