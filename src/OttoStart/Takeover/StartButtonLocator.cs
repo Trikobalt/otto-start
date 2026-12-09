@@ -130,7 +130,11 @@ internal sealed class StartButtonLocator : IDisposable
         _taskbarKey = key;
     }
 
-    /// <summary>The cached elements' rectangles; false if one is gone (explorer restarted, taskbar recreated).</summary>
+    /// <summary>
+    /// The cached elements' rectangles; false if one is gone (explorer restarted, taskbar recreated) or was not found by
+    /// the last search (the taskbar's content was still being built, e.g. right after sign-in or a Windows update), so
+    /// the caller searches again instead of leaving that Start button unknown until the taskbar windows change.
+    /// </summary>
     private bool TryReadRects(out PixelRect[] rects)
     {
         var list = new List<PixelRect>();
@@ -138,7 +142,11 @@ internal sealed class StartButtonLocator : IDisposable
         foreach (var (_, start) in _elements)
         {
             if (start is null)
+            {
+                ok = false;
                 continue;
+            }
+
             try
             {
                 var r = start.Current.BoundingRectangle;

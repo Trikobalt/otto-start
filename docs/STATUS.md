@@ -49,3 +49,7 @@ _Last updated: 2026-12-03 by orchestrator_
 1. FIXED 2026-11-22 — Strip "Windows Start menu" button: use the Windows 11 Start icon (four squares in a 2×2 grid, **blue like Windows**; high contrast uses system colours) instead of the handoff's list glyph (Otto 2026-11-22, screenshot of the taskbar Start icon).
 - 2026-12-08 (Otto, 1.0.3 on home PC): Otto Start became unresponsive; Otto had to exit it from the system-tray menu (tray
   still worked) and then restarted the PC. Not investigated yet: ask what he was doing, check the app log / Windows event log.
+- 2026-12-08 (Otto, after a Windows update): mouse click on Start stopped opening Otto Start (Win key still worked). Log:
+  "no StartButton under taskbar" for the primary taskbar at start-up (taskbar not built yet); the locator never searched
+  again. Fixed (uncommitted release): StartButtonLocator re-searches while a Start button is missing. Workaround on 1.0.3:
+  exit Otto Start from the tray and start it again. Needs a version bump + release when Otto wants it.
