@@ -51,5 +51,5 @@ _Last updated: 2026-12-03 by orchestrator_
   still worked) and then restarted the PC. Not investigated yet: ask what he was doing, check the app log / Windows event log.
 - 2026-12-08 (Otto, after a Windows update): mouse click on Start stopped opening Otto Start (Win key still worked). Log:
   "no StartButton under taskbar" for the primary taskbar at start-up (taskbar not built yet); the locator never searched
-  again. Fixed (uncommitted release): StartButtonLocator re-searches while a Start button is missing. Workaround on 1.0.3:
+  again. Fixed in 5cd9f56 (not released): StartButtonLocator re-searches while a Start button is missing. Workaround on 1.0.3:
   exit Otto Start from the tray and start it again. Needs a version bump + release when Otto wants it.
