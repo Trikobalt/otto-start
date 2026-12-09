@@ -2,7 +2,7 @@
   <!-- The single version source (DECISIONS 2026-11-22 "Release packages"): the app, Core and the launcher all take it.
        install\package.ps1 reads it for the zip names. -->
   <PropertyGroup>
-    <Version>1.0.3</Version>
+    <Version>1.0.4</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 </Project>
