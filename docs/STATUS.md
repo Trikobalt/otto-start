@@ -47,3 +47,5 @@ _Last updated: 2026-12-03 by orchestrator_
 
 ## Issues logged (round 3)
 1. FIXED 2026-11-22 — Strip "Windows Start menu" button: use the Windows 11 Start icon (four squares in a 2×2 grid, **blue like Windows**; high contrast uses system colours) instead of the handoff's list glyph (Otto 2026-11-22, screenshot of the taskbar Start icon).
+- 2026-12-08 (Otto, 1.0.3 on home PC): Otto Start became unresponsive; Otto had to exit it from the system-tray menu (tray
+  still worked) and then restarted the PC. Not investigated yet: ask what he was doing, check the app log / Windows event log.
